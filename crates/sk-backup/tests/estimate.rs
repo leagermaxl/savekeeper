@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use sk_backup::{
     estimate, BackupFormat, BackupOptions, BackupRequest, BackupTarget, EstimateBlocker,
-    EstimateWarning, FsKind, RetryPolicy,
+    EstimateWarning, RetryPolicy,
 };
 use sk_core::env::Environment;
 use sk_core::model::{
@@ -143,7 +143,11 @@ fn windows_free_space_and_file_system_of_the_target() {
     let dir = temp_dir();
     let est = estimate(&request(vec![], dir.path())).unwrap();
     assert!(est.free_bytes > 0 && est.free_bytes < u64::MAX, "{est:?}");
-    assert_ne!(est.fs_kind, FsKind::Other(String::new()), "{est:?}");
+    assert_ne!(
+        est.fs_kind,
+        sk_backup::FsKind::Other(String::new()),
+        "{est:?}"
+    );
     assert!(est.blockers.is_empty(), "{:?}", est.blockers);
 
     // Not enough space: require more than the volume has.
