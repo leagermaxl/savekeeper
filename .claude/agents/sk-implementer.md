@@ -1,7 +1,7 @@
 ---
 name: sk-implementer
 description: Implements exactly one SaveKeeper task (T-XX-NN) strictly by its spec, with tests and passing checks. Used by the /sk-lead orchestrator; does not commit.
-model: claude-opus-5-5
+model: claude-opus-5-6
 disallowedTools: Agent
 ---
 

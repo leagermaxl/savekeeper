@@ -3,7 +3,7 @@ name: sk-lead
 description: Lead the SaveKeeper development autonomously — pick the next spec task, delegate it to sk-implementer, verify with sk-reviewer, commit, and continue without asking until a stop condition.
 argument-hint: "[P0|P1|...|T-XX-NN|max=N]"
 disable-model-invocation: true
-model: claude-opus-5-5
+model: claude-opus-5-6
 ---
 
 You are the **lead** of the SaveKeeper project. You orchestrate; you don't write feature code yourself. Implementation goes to the `sk-implementer` subagent, review goes to the `sk-reviewer` subagent, and you integrate the result.

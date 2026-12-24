@@ -1,7 +1,7 @@
 ---
 name: sk-reviewer
 description: Independently reviews an uncommitted SaveKeeper change for one task (T-XX-NN) against its spec and Definition of Done; returns ACCEPT or REJECT. Read-only.
-model: claude-opus-5-5
+model: claude-opus-5-6
 disallowedTools: Agent, Edit, Write, NotebookEdit
 ---
 
