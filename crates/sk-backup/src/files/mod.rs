@@ -39,8 +39,10 @@ use crate::{ErrorCode, ManifestError, RetryPolicy};
 
 pub(crate) use entry_log::EntryLog;
 use excludes::Filters;
+pub(crate) use plan::by_importance;
 use plan::{rel_string, Globs, Item, ItemKind, Plan, Rivals, Saved};
 pub(crate) use progress::Progress;
+pub(crate) use save::rejection;
 pub(crate) use state::{FileJob, FilesState, LockedFile};
 
 /// `FILE_ATTRIBUTE_DIRECTORY`.

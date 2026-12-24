@@ -8,7 +8,7 @@
 | Крейт(ы) | `sk-backup` (оркестрация — `sk-engine::BackupJob`) |
 | Зависит от | SPEC-01, SPEC-02, SPEC-03, SPEC-06, SPEC-09 |
 | Используется в | SPEC-11, SPEC-13, SPEC-14 |
-| Последнее изменение | 2026-12-24 (§4.1: `excludes_names_only` в `BackupContext`; §4.3: уточнения фазы файлов — T-10-07); 2026-12-24 (§4.5: порядок результата `find_lockers`, длинные пути — T-10-06); 2026-12-24 (§4.1: `BackupContext`, `ExportRunner` возвращает `ExportResult`; §4.3: реестр через `sk-core::registry`; §4.5: FFI Restart Manager в `sk-core::win`, привязка процессов к файлам — согласовано до T-10-06..10); 2026-11-21 (§4.3, NFR-10-05: открытие источника, `HashingReader`, atime — T-10-05); 2026-11-21 (§4.3: `ArchiveSink`, детали zip и dir; зависимость `zip` 9 — SPEC-01 §4.2, T-10-04); 2026-11-21 (§4.6: уточнения оценки — T-10-03); 2026-11-21 (§4.2: правила экранирования имён и семантика `original_name` — T-10-02); 2026-11-21 (§4.4: код ошибки `cloud_only` в списке кодов, как в FR-10-15 и §5 — T-10-01); 2026-10-10 (T-10-09: `params` экспортёра `checklist` из находок — SPEC-06 §4.7); 2026-10-10 (FR-10-15: cloud-only файлы не открываются и не скачиваются); 2026-10-10 (имя файла экспорта winget — `winget.json`, как в SPEC-06 §4.3); 2026-10-01 (пример `environment` в манифесте по SPEC-02 §6; закрыт вопрос по `EnvironmentSnapshot`) |
+| Последнее изменение | 2026-12-24 (§4.3: коды и статусы фазы реестра; §4.4: `size` и `blake3` файла `.reg` в `ManifestFinding` — T-10-08); 2026-12-24 (§4.1: `excludes_names_only` в `BackupContext`; §4.3: уточнения фазы файлов — T-10-07); 2026-12-24 (§4.5: порядок результата `find_lockers`, длинные пути — T-10-06); 2026-12-24 (§4.1: `BackupContext`, `ExportRunner` возвращает `ExportResult`; §4.3: реестр через `sk-core::registry`; §4.5: FFI Restart Manager в `sk-core::win`, привязка процессов к файлам — согласовано до T-10-06..10); 2026-11-21 (§4.3, NFR-10-05: открытие источника, `HashingReader`, atime — T-10-05); 2026-11-21 (§4.3: `ArchiveSink`, детали zip и dir; зависимость `zip` 9 — SPEC-01 §4.2, T-10-04); 2026-11-21 (§4.6: уточнения оценки — T-10-03); 2026-11-21 (§4.2: правила экранирования имён и семантика `original_name` — T-10-02); 2026-11-21 (§4.4: код ошибки `cloud_only` в списке кодов, как в FR-10-15 и §5 — T-10-01); 2026-10-10 (T-10-09: `params` экспортёра `checklist` из находок — SPEC-06 §4.7); 2026-10-10 (FR-10-15: cloud-only файлы не открываются и не скачиваются); 2026-10-10 (имя файла экспорта winget — `winget.json`, как в SPEC-06 §4.3); 2026-10-01 (пример `environment` в манифесте по SPEC-02 §6; закрыт вопрос по `EnvironmentSnapshot`) |
 
 ## 1. Цель
 
@@ -227,6 +227,11 @@ flowchart TD
 - Коды: 206 → `path_too_long`, NotFound → `not_found`, PermissionDenied → `access_denied`, 32/33 → `locked[]`, прочее → `io`.
 - `changed_during_read`: прочитано не столько байт, сколько было при открытии, или у открытого дескриптора изменились размер или mtime; если метаданные не читаются повторно — `true`.
 
+Фаза реестра, уточнения (T-10-08):
+- Порядок находок — как в фазе файлов. У ошибок реестра `source = null`.
+- Ключа нет → `skipped` + `not_found`; `key_state = AccessDenied` → `failed` + `access_denied`; код выхода ≠ 0 или таймаут → `failed` + `export_failed`; ошибка временного файла → `failed` + `io`. Ключ без значений → `complete`.
+- `write_reg_values` пишет сразу в контейнер через сериализатор `sk_system::reg_values_file` (SPEC-06 §4.1). Временная папка для `reg.exe` — параметр фазы: она существует. Обычный путь длиннее MAX_PATH `reg.exe` не принимает, поэтому путь короткий либо расширенный (`\\?\`).
+
 Фаза файлов, уточнения (T-10-07):
 - **Исключения** — как в `measure`: если корень находки покрыт исключением по полному пути (`explicit_root`, SPEC-03 §4.5), обход идёт с `excludes_names_only`, иначе с `excludes`. Лимитов глубины и числа записей у обхода в бэкапе нет.
 - **Порядок** категорий — SPEC-09 §4.8; при равенстве — порядок отчёта.
@@ -281,6 +286,8 @@ flowchart TD
       "category": "app_config",
       "target": { "kind": "registry", "hive": "hkcu", "key": "Software\\SimonTatham\\PuTTY", "recursive": true },
       "archive_path": "registry/5c1e0a9d3b2f7e61.reg",
+      "size": 4312,                     // размер и blake3 файла .reg (только registry)
+      "blake3": "77ac…64hex",
       "status": "complete"
     }
   ],
@@ -323,6 +330,7 @@ flowchart TD
 
 - Для `manifest.json` генерируется JSON Schema (`schemars`) в `specs/schemas/backup-manifest-v1.schema.json`. Этот файл — контракт для SPEC-13.
 - `source` всегда `PathTemplate` (SPEC-02 §3). Абсолютные пути с именем пользователя в манифест не попадают.
+- Для `Target::Registry` в `ManifestFinding` заполняются `archive_path`, `size` и `blake3` файла `.reg` (необязательные поля; нет файла — нет полей). Верификация проверяет их наравне с `entries` и `exports.files`; в `totals.files` и `totals.bytes` файл учитывается.
 - Коды ошибок (`code`): `access_denied`, `not_found`, `locked`, `io`, `path_too_long`, `name_invalid`, `export_failed`, `elevation_denied`, `cloud_only`, `cancelled`.
 - Типы в Rust: `BackupManifest`, `ManifestFinding`, `ManifestEntry`, `ManifestExport`, `LockedEntry`, `ManifestError`, `Verification` — `serde` + `specta`.
 - Большие манифесты (≥ 100 тыс. записей) пишутся потоково: записи `entries` накапливаются во временном файле JSON Lines (`.partial/entries.jsonl`) и при финализации склеиваются в итоговый JSON без загрузки в память.
@@ -434,7 +442,7 @@ pub struct LockingProcess { pub pid: u32, pub name: String, pub app_name: String
 - [x] **T-10-05** — Открытие исходных файлов с шарингом и ретраями (FR-10-05), `HashingReader` (blake3 tee), проверка `changed_during_read`. *Зависит:* T-10-04.
 - [x] **T-10-06** — Restart Manager: `sk-core::win::restart_manager` (SPEC-02 §3.8) и `sk-backup::lockers::find_lockers` + заглушка для не-Windows. *Готово, когда:* Windows-тест с блокирующим дочерним процессом.
 - [x] **T-10-07** — Фаза файлов: ленивое перечисление через `FsScanner::walk` (SPEC-03), порядок по категории и score, дедуп, проверка отмены, `entries.jsonl`. *Зависит:* T-10-05, SPEC-03 T-03-xx (walk).
-- [ ] **T-10-08** — Фаза реестра: `reg.exe export` + `write_reg_values` для нерекурсивного случая. *Готово, когда:* Windows-тест.
+- [x] **T-10-08** — Фаза реестра: `reg.exe export` + `write_reg_values` для нерекурсивного случая. *Готово, когда:* Windows-тест.
 - [ ] **T-10-09** — Фаза экспортов через `ExportRunner`, обработка `requires_elevation` (вызов хелпера SPEC-14 через колбэк `ElevationBroker`). Перед `checklist` (выполняется последним) заполняет его `params` по выбранным находкам (SPEC-06 §4.7): `credentials`, `browsers`, `unpushed_repos`, `cloud_only_files`. *Зависит:* SPEC-06 §4.1, SPEC-14 T-14-05.
 - [ ] **T-10-10** — `BackupSession`: `begin/retry_locked/finalize/abort`, атомарность `.partial` → rename, суффиксы имён, `StalePartial`. *Зависит:* T-10-07..09.
 - [ ] **T-10-11** — Верификация (повторное чтение zip/dir, сравнение blake3). *Зависит:* T-10-10.

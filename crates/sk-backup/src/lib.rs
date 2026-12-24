@@ -6,6 +6,7 @@ mod estimate;
 mod files;
 mod lockers;
 mod manifest;
+mod registry;
 mod schema;
 mod serde_util;
 mod sink;

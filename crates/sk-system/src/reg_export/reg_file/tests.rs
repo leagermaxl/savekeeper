@@ -45,6 +45,24 @@ fn empty_key_is_header_and_section() {
 }
 
 #[test]
+fn values_of_one_key_leave_out_subkeys() {
+    let mut registry = MemRegistry::new();
+    registry
+        .set_string(RegHive::Hkcu, KEY, "Name", "value")
+        .set_string(RegHive::Hkcu, &format!(r"{KEY}\Sub"), "x", "1");
+    assert_eq!(
+        serialize_values(&registry, RegHive::Hkcu, KEY).unwrap(),
+        lines(&[
+            REG_FILE_HEADER,
+            "",
+            r"[HKEY_CURRENT_USER\Software\Vendor\App]",
+            r#""Name"="value""#,
+            "",
+        ])
+    );
+}
+
+#[test]
 fn keys_depth_first_with_values_in_reader_order() {
     let mut registry = MemRegistry::new();
     registry

@@ -57,6 +57,26 @@ pub(crate) fn serialize_branch(
     key: &str,
     cancel: &CancellationToken,
 ) -> Result<String, ExportError> {
+    serialize(registry, hive, key, true, cancel)
+}
+
+/// The `.reg` text of `hive\key` alone: its values, without subkeys. Otherwise the same
+/// as [`serialize_branch`].
+pub(crate) fn serialize_values(
+    registry: &dyn RegistryReader,
+    hive: RegHive,
+    key: &str,
+) -> Result<String, ExportError> {
+    serialize(registry, hive, key, false, &CancellationToken::new())
+}
+
+fn serialize(
+    registry: &dyn RegistryReader,
+    hive: RegHive,
+    key: &str,
+    recursive: bool,
+    cancel: &CancellationToken,
+) -> Result<String, ExportError> {
     let key = normalize_key(key);
     let mut out = String::new();
     out.push_str(REG_FILE_HEADER);
@@ -88,6 +108,9 @@ pub(crate) fn serialize_branch(
             out.push_str(CRLF);
         }
 
+        if !recursive {
+            break;
+        }
         let subkeys = registry.subkeys(hive, &path);
         for name in subkeys.iter().rev() {
             if has_line_break(name) {

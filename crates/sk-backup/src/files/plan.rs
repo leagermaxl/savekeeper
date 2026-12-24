@@ -2,6 +2,7 @@
 //! selected file findings, the most important first, and who writes a file
 //! that several of them cover.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -215,11 +216,7 @@ impl<'a> Plan<'a> {
                 Target::Registry { .. } | Target::SystemExport { .. } => None,
             })
             .collect();
-        items.sort_by(|a, b| {
-            category_rank(a.finding.category)
-                .cmp(&category_rank(b.finding.category))
-                .then_with(|| score(b.finding).total_cmp(&score(a.finding)))
-        });
+        items.sort_by(|a, b| by_importance(a.finding, b.finding));
 
         let mut roots = PathSet::new();
         let mut by_root: HashMap<PathBuf, Vec<usize>> = HashMap::new();
@@ -330,6 +327,14 @@ impl<'p, 'a> Rivals<'p, 'a> {
                     && eq_ci(path, item.root)
             })
     }
+}
+
+/// Write order of findings (§4.3): by category (SPEC-09 §4.8), then by score,
+/// highest first.
+pub(crate) fn by_importance(a: &Finding, b: &Finding) -> Ordering {
+    category_rank(a.category)
+        .cmp(&category_rank(b.category))
+        .then_with(|| score(b).total_cmp(&score(a)))
 }
 
 fn score(finding: &Finding) -> f32 {

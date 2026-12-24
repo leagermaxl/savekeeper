@@ -59,7 +59,6 @@ pub(crate) fn finding_dir(id: &FindingId) -> String {
 }
 
 /// Archive path of a registry finding: `registry/<id>.reg`.
-#[cfg_attr(not(test), allow(dead_code))] // Registry phase, T-10-08.
 pub(crate) fn registry_path(id: &FindingId) -> String {
     format!("{REGISTRY_DIR}/{}.reg", id.as_str())
 }

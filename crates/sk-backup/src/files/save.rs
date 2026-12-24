@@ -269,7 +269,7 @@ impl FilePhase<'_> {
 
 /// Text of a `name_invalid` error if the container rejected only this entry;
 /// `Err` if the phase must stop.
-fn rejection(e: SinkError) -> Result<String, FilesError> {
+pub(crate) fn rejection(e: SinkError) -> Result<String, FilesError> {
     match e {
         SinkError::Duplicate(_) | SinkError::InvalidPath(_) => Ok(e.to_string()),
         SinkError::Cancelled => Err(FilesError::Cancelled),

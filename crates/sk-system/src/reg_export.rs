@@ -74,6 +74,26 @@ pub async fn export_registry(
         .await
 }
 
+/// The content of a `.reg` file (UTF-16LE with BOM) with the values of `hive\key` alone,
+/// without its subkeys, which `reg.exe export` cannot do. Used by the backup for
+/// `Target::Registry` with `recursive = false` (SPEC-10 §4.3).
+///
+/// The values are read through `registry` and written by the own serializer,
+/// so its limits apply: a value whose name contains a line break is left out (logged),
+/// strings end at the first NUL. A key without values gives its section
+/// alone.
+///
+/// Errors: [`ExportError::NotAvailable`] when the key does not exist;
+/// [`ExportError::Io`] (`PermissionDenied`) when it cannot be read.
+pub fn reg_values_file(
+    registry: &dyn RegistryReader,
+    hive: RegHive,
+    key: &str,
+) -> Result<Vec<u8>, ExportError> {
+    let text = reg_file::serialize_values(registry, hive, key)?;
+    Ok(reg_file::encode_reg_file(&text))
+}
+
 /// `reg export` with replaceable process runner and registry (tests).
 #[derive(Clone)]
 pub(crate) struct RegExport {

@@ -114,6 +114,12 @@ pub struct ManifestFinding {
     /// Path of the single archive file: `registry/<id>.reg` (registry targets).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archive_path: Option<String>,
+    /// Size of the file at `archive_path` in bytes (registry targets).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
+    /// BLAKE3 of the file at `archive_path`, 64 hex characters (registry targets).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blake3: Option<String>,
     /// What was written for the finding (file targets).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stats: Option<ManifestFindingStats>,

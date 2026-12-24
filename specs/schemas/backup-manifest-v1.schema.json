@@ -807,6 +807,13 @@
             "null"
           ]
         },
+        "blake3": {
+          "description": "BLAKE3 of the file at `archive_path`, 64 hex characters (registry targets).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "category": {
           "$ref": "#/$defs/Category",
           "description": "Kind of data."
@@ -818,6 +825,15 @@
         "sensitivity": {
           "$ref": "#/$defs/Sensitivity",
           "description": "How sensitive the data is."
+        },
+        "size": {
+          "description": "Size of the file at `archive_path` in bytes (registry targets).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "stats": {
           "anyOf": [

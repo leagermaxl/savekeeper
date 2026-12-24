@@ -1,4 +1,4 @@
-//! Result of the file phase, kept in the backup session until `finalize`:
+//! Result of the write phases, kept in the backup session until `finalize`:
 //! enough to retry the locked files and to build the manifest (SPEC-10 §4.1, §4.4).
 
 use std::collections::BTreeMap;
@@ -9,7 +9,8 @@ use sk_core::template::PathTemplate;
 
 use crate::archive_path::ArchivePath;
 use crate::{
-    FindingStatus, LockedEntry, LockedProcess, ManifestError, ManifestFindingStats, ManifestTotals,
+    ExportFile, FindingStatus, LockedEntry, LockedProcess, ManifestError, ManifestFindingStats,
+    ManifestTotals,
 };
 
 /// A source file to copy.
@@ -97,7 +98,8 @@ impl FindingOutcome {
     }
 }
 
-/// State of the file phase. The entries themselves are in `entries.jsonl`.
+/// State of the write phases (the registry phase adds its findings to the same
+/// one). The entries of files are in `entries.jsonl`.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct FilesState {
     /// Outcomes of the findings that were started; a finding the phase did not
@@ -105,6 +107,9 @@ pub(crate) struct FilesState {
     pub findings: BTreeMap<FindingId, FindingOutcome>,
     /// Locked files.
     pub locked: Vec<LockedFile>,
+    /// `registry/<id>.reg` of the registry findings that are saved
+    /// (`archive_path`, `size` and `blake3` of `ManifestFinding`).
+    pub registry: BTreeMap<FindingId, ExportFile>,
     /// Errors, for `errors[]`.
     pub errors: Vec<ManifestError>,
 }

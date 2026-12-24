@@ -9,6 +9,8 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+# `BranchExporter` of the registry phase is async, as `export_registry` (SPEC-10 §4.3).
+async-trait.workspace = true
 # blake3 of every entry, hashed while it is copied (SPEC-10 §4.3, FR-10-02).
 blake3.workspace = true
 # `include`/`exclude` of a `FileSet` for `FsScanner::walk` (SPEC-10 §4.3).
@@ -21,6 +23,8 @@ serde.workspace = true
 # `params` of system exports in the manifest (SPEC-10 §4.4).
 serde_json.workspace = true
 sk-core.workspace = true
+# `.reg` export of registry findings (SPEC-06 §4.5, SPEC-10 §4.3).
+sk-system.workspace = true
 specta.workspace = true
 thiserror.workspace = true
 # Timestamps of the manifest (RFC 3339); `local-offset`: local DOS times of zip entries.
@@ -33,11 +37,13 @@ zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }
 [dev-dependencies]
 # Snapshots of the manifest example and its JSON Schema (SPEC-10 T-10-01, SPEC-12 FR-12-04).
 insta.workspace = true
+# `RegTestKey` of the registry phase tests (SPEC-10 T-10-08, SPEC-12 §4.2).
+sk-testkit.workspace = true
 # Temporary target folders of the `estimate` tests, under `target/tmp` (SPEC-10 T-10-03).
 tempfile.workspace = true
 time = { workspace = true, features = ["macros"] }
-# Event channel of the file phase tests.
-tokio = { workspace = true, features = ["sync"] }
+# Event channel of the phase tests; runtime of the async registry phase tests.
+tokio = { workspace = true, features = ["macros", "rt", "sync"] }
 
 [lints]
 workspace = true

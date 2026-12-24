@@ -72,6 +72,8 @@ fn example() -> Value {
                 },
                 "sensitivity": "low",
                 "archive_path": "registry/5c1e0a9d3b2f7e61.reg",
+                "size": 4312,
+                "blake3": "77ac0e5b1d2f4a6c8e90b3d5f7192a4c6e8fa1b3c5d7e9f0123456789abcdef0",
                 "status": "complete"
             },
             {

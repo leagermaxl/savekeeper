@@ -7,7 +7,8 @@
 //! [`SystemCollector`] runs detection and planning of all exporters in the scan.
 //! [`enrich`] (or [`enrich_with_registry`]) fills `Environment.installed_programs` in the
 //! Environment phase (§4.4).
-//! [`export_registry`] exports a registry branch to a `.reg` file (§4.5).
+//! [`export_registry`] exports a registry branch to a `.reg` file (§4.5),
+//! [`reg_values_file`] builds one with the values of a single key.
 //!
 //! [`detect`]: SystemExporter::detect
 //! [`plan`]: SystemExporter::plan
@@ -30,7 +31,7 @@ pub use exporter::{
     Availability, ExportContext, ExportResult, ExportedFile, RestoreHint, SystemExporter,
 };
 pub use installed::{enrich, enrich_with_registry};
-pub use reg_export::export_registry;
+pub use reg_export::{export_registry, reg_values_file};
 pub use registry::{exporter, registry};
 /// The `system` configuration section (SPEC-01 §4.8.2), defined in `sk-core`.
 pub use sk_core::config::SystemConfig;
