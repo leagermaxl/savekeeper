@@ -2,16 +2,16 @@
 //! driver packages of the driver store, restored with `pnputil /add-driver` (SPEC-13
 //! FR-13-12).
 //!
-//! The export needs administrator rights (FR-06-03): without them `detect` returns
-//! [`Availability::NeedsElevation`] and `run` returns [`ExportError::NeedsElevation`]
-//! without starting `pnputil`; the elevated run goes through the helper of SPEC-14
-//! (T-06-12).
+//! The export needs administrator rights (FR-06-03) and goes only through the elevation
+//! broker of SPEC-14 §4.5, also when this process has the rights already: `pnputil` must
+//! not write as administrator into a folder the user can write to. `elevated_task` names
+//! the task and `elevated_result` turns its outcome into the export result; `run` is
+//! always [`ExportError::NeedsElevation`].
 
 #[cfg(test)]
 mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -20,13 +20,13 @@ use std::time::Duration;
 use async_trait::async_trait;
 use sk_core::env::Environment;
 use sk_core::model::{Category, Finding, Sensitivity};
+use sk_core::win::elevation::{ElevatedOutcome, ElevatedTask};
+use sk_core::CancellationToken;
 
 use super::{describe_file, failure_text, plan_finding, unavailable, warning, Plan, NOT_WINDOWS};
-use crate::cmd::{run_blocking, Cmd, CmdRunner, SystemCmdRunner};
+use crate::cmd::{run_blocking, Cmd, CmdOutput, CmdRunner, SystemCmdRunner};
 use crate::error::ExportError;
-use crate::exporter::{
-    Availability, ExportContext, ExportResult, ExportedFile, RestoreHint, SystemExporter,
-};
+use crate::exporter::{Availability, ExportContext, ExportResult, RestoreHint, SystemExporter};
 use crate::reg_export::windir;
 
 /// Exporter identifier.
@@ -49,13 +49,10 @@ pub(crate) const ISSUE_EXIT_CODE: &str = "issue.system.drivers_export_exit_code"
 /// 250 ms with 125 packages). A timeout leaves the size unknown.
 const DETECT_TIMEOUT: Duration = Duration::from_millis(500);
 
-/// Timeout of the export (FR-06-04).
-const EXPORT_TIMEOUT: Duration = Duration::from_secs(600);
-
 /// Size estimate of one exported driver package (SPEC-06 §4.3: ~5 MB).
 const ESTIMATE_BYTES_PER_DRIVER: u64 = 5 * 1024 * 1024;
 
-/// `pnputil /export-driver *` into the target folder.
+/// Third-party driver packages, exported by an elevated task.
 pub(crate) struct DriversExporter {
     runner: Arc<dyn CmdRunner>,
 }
@@ -140,55 +137,75 @@ impl SystemExporter for DriversExporter {
         plan_finding(plan, avail)
     }
 
-    /// Runs `{WINDIR}\System32\pnputil.exe /export-driver * <target_dir>` (timeout 600 s)
-    /// and returns every file it wrote (one subfolder per package).
-    ///
-    /// Without administrator rights (`ctx.elevated` or `env.is_elevated`) it is
-    /// [`ExportError::NeedsElevation`] and nothing is started. Exported files with a
-    /// non-zero exit code are a success with the warning
-    /// `issue.system.drivers_export_exit_code`; no file at all is
-    /// [`ExportError::ProcessFailed`] for a non-zero exit code and
-    /// [`ExportError::NotAvailable`] otherwise. On cancellation or timeout the files
-    /// written so far stay; the backup marks them incomplete (SPEC-06 §5, SPEC-10).
+    /// Always [`ExportError::NeedsElevation`]; nothing is started, whatever the rights of
+    /// this process are. The export is [`elevated_task`](Self::elevated_task).
     async fn run(
         &self,
-        ctx: &ExportContext<'_>,
+        _ctx: &ExportContext<'_>,
         _params: &serde_json::Value,
     ) -> Result<ExportResult, ExportError> {
-        if ctx.cancel.is_cancelled() {
-            return Err(ExportError::Cancelled);
-        }
-        if !(ctx.elevated || ctx.env.is_elevated) {
-            return Err(ExportError::NeedsElevation);
-        }
-        let exe = pnputil_exe(ctx.env);
-        let Some(program) = exe.as_deref().and_then(Path::to_str) else {
-            return Err(ExportError::Io(io::Error::new(
-                io::ErrorKind::NotFound,
-                "pnputil.exe not found: the Windows folder is unknown",
-            )));
-        };
-        std::fs::create_dir_all(ctx.target_dir)?;
-        let cmd = Cmd::new(program)
-            .args(["/export-driver", "*"])
-            .args([OsString::from(ctx.target_dir)])
-            .timeout(EXPORT_TIMEOUT);
-        let output = self.runner.run(cmd, ctx.cancel).await?;
+        Err(ExportError::NeedsElevation)
+    }
 
-        let files = exported_files(ctx.target_dir)?;
-        if files.is_empty() {
-            return Err(if output.code == 0 {
+    /// `ElevatedTask::ExportDrivers`: `pnputil /export-driver *` into a folder of
+    /// administrators, then a copy to `out_dir` with the rights of the user (SPEC-14
+    /// §4.5.3).
+    fn elevated_task(&self, out_dir: &Path) -> Option<ElevatedTask> {
+        Some(ElevatedTask::ExportDrivers {
+            out_dir: out_dir.to_path_buf(),
+        })
+    }
+
+    /// The files the task reports, sorted (one subfolder per package).
+    ///
+    /// Files with a non-zero exit code are a success with the warning
+    /// `issue.system.drivers_export_exit_code`; no file at all is
+    /// [`ExportError::ProcessFailed`] for a non-zero exit code and
+    /// [`ExportError::NotAvailable`] otherwise. A reported file that is missing or
+    /// outside `out_dir` is [`ExportError::Io`].
+    fn elevated_result(
+        &self,
+        out_dir: &Path,
+        outcome: &ElevatedOutcome,
+        cancel: &CancellationToken,
+    ) -> Result<ExportResult, ExportError> {
+        let mut rel_paths = outcome
+            .files
+            .iter()
+            .map(|file| file.strip_prefix(out_dir).map(Path::to_path_buf))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "an exported file is outside the target folder",
+                )
+            })?;
+        if rel_paths.is_empty() {
+            return Err(if outcome.exit_code == 0 {
                 ExportError::NotAvailable
             } else {
+                let output = CmdOutput {
+                    code: outcome.exit_code,
+                    stdout: outcome.stdout_tail.clone(),
+                    ..CmdOutput::default()
+                };
                 ExportError::ProcessFailed {
                     code: output.code,
                     stderr: failure_text(&output),
                 }
             });
         }
+        rel_paths.sort();
+        let mut files = Vec::with_capacity(rel_paths.len());
+        for rel_path in rel_paths {
+            if cancel.is_cancelled() {
+                return Err(ExportError::Cancelled);
+            }
+            files.push(describe_file(out_dir, rel_path)?);
+        }
         let mut warnings = Vec::new();
-        if output.code != 0 {
-            let args = BTreeMap::from([("code".to_owned(), output.code.to_string())]);
+        if outcome.exit_code != 0 {
+            let args = BTreeMap::from([("code".to_owned(), outcome.exit_code.to_string())]);
             warnings.push(warning(ISSUE_EXIT_CODE, args));
         }
         Ok(ExportResult {
@@ -238,29 +255,4 @@ fn is_published_name(word: &str) -> bool {
         .strip_prefix("oem")
         .and_then(|rest| rest.strip_suffix(".inf"))
         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
-}
-
-/// Every file under `dir`, relative to it, sorted; links are not followed.
-fn exported_files(dir: &Path) -> io::Result<Vec<ExportedFile>> {
-    let mut rel_paths = Vec::new();
-    collect_files(dir, Path::new(""), &mut rel_paths)?;
-    rel_paths.sort();
-    rel_paths
-        .into_iter()
-        .map(|rel_path| describe_file(dir, rel_path))
-        .collect()
-}
-
-fn collect_files(root: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> io::Result<()> {
-    for entry in std::fs::read_dir(root.join(rel))? {
-        let entry = entry?;
-        let rel_path = rel.join(entry.file_name());
-        let file_type = entry.file_type()?;
-        if file_type.is_dir() {
-            collect_files(root, &rel_path, out)?;
-        } else if file_type.is_file() {
-            out.push(rel_path);
-        }
-    }
-    Ok(())
 }

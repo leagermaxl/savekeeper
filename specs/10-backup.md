@@ -8,7 +8,7 @@
 | Крейт(ы) | `sk-backup` (оркестрация — `sk-engine::BackupJob`) |
 | Зависит от | SPEC-01, SPEC-02, SPEC-03, SPEC-06, SPEC-09 |
 | Используется в | SPEC-11, SPEC-13, SPEC-14 |
-| Последнее изменение | 2026-12-24 (§4.3: коды и статусы фазы реестра; §4.4: `size` и `blake3` файла `.reg` в `ManifestFinding` — T-10-08); 2026-12-24 (§4.1: `excludes_names_only` в `BackupContext`; §4.3: уточнения фазы файлов — T-10-07); 2026-12-24 (§4.5: порядок результата `find_lockers`, длинные пути — T-10-06); 2026-12-24 (§4.1: `BackupContext`, `ExportRunner` возвращает `ExportResult`; §4.3: реестр через `sk-core::registry`; §4.5: FFI Restart Manager в `sk-core::win`, привязка процессов к файлам — согласовано до T-10-06..10); 2026-11-21 (§4.3, NFR-10-05: открытие источника, `HashingReader`, atime — T-10-05); 2026-11-21 (§4.3: `ArchiveSink`, детали zip и dir; зависимость `zip` 9 — SPEC-01 §4.2, T-10-04); 2026-11-21 (§4.6: уточнения оценки — T-10-03); 2026-11-21 (§4.2: правила экранирования имён и семантика `original_name` — T-10-02); 2026-11-21 (§4.4: код ошибки `cloud_only` в списке кодов, как в FR-10-15 и §5 — T-10-01); 2026-10-10 (T-10-09: `params` экспортёра `checklist` из находок — SPEC-06 §4.7); 2026-10-10 (FR-10-15: cloud-only файлы не открываются и не скачиваются); 2026-10-10 (имя файла экспорта winget — `winget.json`, как в SPEC-06 §4.3); 2026-10-01 (пример `environment` в манифесте по SPEC-02 §6; закрыт вопрос по `EnvironmentSnapshot`) |
+| Последнее изменение | 2026-12-24 (§4.1, §4.3: экспорты с правами через `elevated_task` — SPEC-06 T-06-12); 2026-12-24 (§4.3: коды и статусы фазы реестра; §4.4: `size` и `blake3` файла `.reg` в `ManifestFinding` — T-10-08); 2026-12-24 (§4.1: `excludes_names_only` в `BackupContext`; §4.3: уточнения фазы файлов — T-10-07); 2026-12-24 (§4.5: порядок результата `find_lockers`, длинные пути — T-10-06); 2026-12-24 (§4.1: `BackupContext`, `ExportRunner` возвращает `ExportResult`; §4.3: реестр через `sk-core::registry`; §4.5: FFI Restart Manager в `sk-core::win`, привязка процессов к файлам — согласовано до T-10-06..10); 2026-11-21 (§4.3, NFR-10-05: открытие источника, `HashingReader`, atime — T-10-05); 2026-11-21 (§4.3: `ArchiveSink`, детали zip и dir; зависимость `zip` 9 — SPEC-01 §4.2, T-10-04); 2026-11-21 (§4.6: уточнения оценки — T-10-03); 2026-11-21 (§4.2: правила экранирования имён и семантика `original_name` — T-10-02); 2026-11-21 (§4.4: код ошибки `cloud_only` в списке кодов, как в FR-10-15 и §5 — T-10-01); 2026-10-10 (T-10-09: `params` экспортёра `checklist` из находок — SPEC-06 §4.7); 2026-10-10 (FR-10-15: cloud-only файлы не открываются и не скачиваются); 2026-10-10 (имя файла экспорта winget — `winget.json`, как в SPEC-06 §4.3); 2026-10-01 (пример `environment` в манифесте по SPEC-02 §6; закрыт вопрос по `EnvironmentSnapshot`) |
 
 ## 1. Цель
 
@@ -132,7 +132,11 @@ pub trait ExportRunner: Send + Sync {
     /// ExportResult и ExportError — типы sk-system: файлы с размером и blake3, warnings, restore_hint.
     async fn run(&self, exporter_id: &str, params: &serde_json::Value, out_dir: &Path, cancel: &CancellationToken)
         -> Result<ExportResult, ExportError>;
-    fn requires_elevation(&self, exporter_id: &str) -> bool;
+    /// Задача хелпера; None — обычный `run` (SPEC-06 §4.1 SystemExporter::elevated_task).
+    fn elevated_task(&self, exporter_id: &str, out_dir: &Path) -> Option<ElevatedTask>;
+    /// ExportResult из итога задачи хелпера (SystemExporter::elevated_result в `spawn_blocking`).
+    async fn elevated_result(&self, exporter_id: &str, out_dir: &Path, outcome: ElevatedOutcome, cancel: &CancellationToken)
+        -> Result<ExportResult, ExportError>;
 }
 
 /// Повтор только для заблокированных файлов из результата (FR-10-06). Работает с .partial до финализации.
@@ -210,7 +214,7 @@ flowchart TD
   H5 --> H6
 ```
 
-1. **Порядок фаз:** экспорты → реестр → файлы. Экспорты быстрые, и если что-то пойдёт не так, пользователь узнает об этом рано. Экспорт, требующий прав (`requires_elevation` и `!env.is_elevated`), выполняется через elevation-хелпер (SPEC-14 §4.5). Если пользователь отказал в UAC, экспорт записывается в `errors` с кодом `elevation_denied`, бэкап продолжается.
+1. **Порядок фаз:** экспорты → реестр → файлы. Экспорты быстрые, и если что-то пойдёт не так, пользователь узнает об этом рано. Экспорт, у которого `elevated_task` возвращает задачу, всегда выполняется через `BackupContext.elevation` (SPEC-14 §4.5; у процесса с правами — `AlreadyElevatedBroker`), прямой `run` для него не вызывается. Если пользователь отказал в UAC, экспорт записывается в `errors` с кодом `elevation_denied`, бэкап продолжается.
 2. **Реестр:** `sk_system::export_registry` (SPEC-06 §4.1), то есть `reg.exe export "<HIVE>\<key>" <tmp>.reg /y` (надёжнее и совместимее собственного сериализатора). `recursive=false` не поддерживается `reg.exe`. В этом случае используется собственный экспорт значений ключа в формат `.reg` v5 (функция `write_reg_values`); значения читаются через `RegistryReader::values` (SPEC-02 §3.4), без `winreg`. Код выхода ≠ 0 записывается в `errors`.
 3. **Файлы:** для каждой находки в порядке `category order → score desc` (важное первым: при нехватке времени и отмене важное уже записано):
    - перечисление через `FsScanner::walk(root, include, exclude)` (SPEC-03 §4.1) — итератор, без материализации списка;
@@ -443,7 +447,7 @@ pub struct LockingProcess { pub pid: u32, pub name: String, pub app_name: String
 - [x] **T-10-06** — Restart Manager: `sk-core::win::restart_manager` (SPEC-02 §3.8) и `sk-backup::lockers::find_lockers` + заглушка для не-Windows. *Готово, когда:* Windows-тест с блокирующим дочерним процессом.
 - [x] **T-10-07** — Фаза файлов: ленивое перечисление через `FsScanner::walk` (SPEC-03), порядок по категории и score, дедуп, проверка отмены, `entries.jsonl`. *Зависит:* T-10-05, SPEC-03 T-03-xx (walk).
 - [x] **T-10-08** — Фаза реестра: `reg.exe export` + `write_reg_values` для нерекурсивного случая. *Готово, когда:* Windows-тест.
-- [ ] **T-10-09** — Фаза экспортов через `ExportRunner`, обработка `requires_elevation` (вызов хелпера SPEC-14 через колбэк `ElevationBroker`). Перед `checklist` (выполняется последним) заполняет его `params` по выбранным находкам (SPEC-06 §4.7): `credentials`, `browsers`, `unpushed_repos`, `cloud_only_files`. *Зависит:* SPEC-06 §4.1, SPEC-14 T-14-05.
+- [ ] **T-10-09** — Фаза экспортов через `ExportRunner`, экспорты с `elevated_task` через `ElevationBroker` (SPEC-14). Перед `checklist` (выполняется последним) заполняет его `params` по выбранным находкам (SPEC-06 §4.7): `credentials`, `browsers`, `unpushed_repos`, `cloud_only_files`. *Зависит:* SPEC-06 §4.1, SPEC-14 T-14-05.
 - [ ] **T-10-10** — `BackupSession`: `begin/retry_locked/finalize/abort`, атомарность `.partial` → rename, суффиксы имён, `StalePartial`. *Зависит:* T-10-07..09.
 - [ ] **T-10-11** — Верификация (повторное чтение zip/dir, сравнение blake3). *Зависит:* T-10-10.
 - [ ] **T-10-12** — Шифрование age (потоковое) + файл-инструкция рядом. *Зависит:* T-10-11.

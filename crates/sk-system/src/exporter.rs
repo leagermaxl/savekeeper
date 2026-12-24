@@ -8,6 +8,7 @@ use sk_core::config::SystemConfig;
 use sk_core::env::Environment;
 use sk_core::events::EventSink;
 use sk_core::model::{Finding, ScanIssue};
+use sk_core::win::elevation::{ElevatedOutcome, ElevatedTask};
 use sk_core::CancellationToken;
 
 use crate::error::ExportError;
@@ -49,6 +50,33 @@ pub trait SystemExporter: Send + Sync {
         ctx: &ExportContext<'_>,
         params: &serde_json::Value,
     ) -> Result<ExportResult, ExportError>;
+
+    /// The task that does this export with administrator rights, writing into `out_dir`
+    /// (SPEC-06 T-06-12, SPEC-14 §4.5.3); `None` if the export never asks for them.
+    ///
+    /// An export with a task always runs through an `ElevationBroker`, never through
+    /// [`run`](Self::run): the answer does not depend on the rights of this process. `out_dir` becomes
+    /// [`ExportContext::target_dir`]; the elevated task wants it to exist, to be empty,
+    /// on a local disk and given by its real path.
+    fn elevated_task(&self, out_dir: &Path) -> Option<ElevatedTask> {
+        let _ = out_dir;
+        None
+    }
+
+    /// Turns the outcome of [`elevated_task`](Self::elevated_task) for `out_dir` into the
+    /// result of the export.
+    ///
+    /// Blocking: it reads every exported file to hash it. `cancel` is checked between
+    /// files. [`ExportError::NotAvailable`] for an exporter without an elevated task.
+    fn elevated_result(
+        &self,
+        out_dir: &Path,
+        outcome: &ElevatedOutcome,
+        cancel: &CancellationToken,
+    ) -> Result<ExportResult, ExportError> {
+        let _ = (out_dir, outcome, cancel);
+        Err(ExportError::NotAvailable)
+    }
 }
 
 /// Result of [`SystemExporter::detect`].
@@ -75,7 +103,7 @@ pub enum Availability {
     },
 }
 
-/// Everything [`SystemExporter::run`] gets from its caller (SPEC-10 or the elevation helper).
+/// Everything [`SystemExporter::run`] gets from its caller (SPEC-10).
 #[derive(Debug, Clone, Copy)]
 pub struct ExportContext<'a> {
     /// Environment of the scanned machine.
@@ -86,7 +114,8 @@ pub struct ExportContext<'a> {
     pub cancel: &'a CancellationToken,
     /// Progress and log events.
     pub events: &'a EventSink,
-    /// Whether the exporter runs inside the elevated helper (SPEC-14).
+    /// Whether the exporter runs with administrator rights, in addition to
+    /// `env.is_elevated`. The elevation helper (SPEC-14) does not call exporters.
     pub elevated: bool,
     /// The `system` section of the configuration (SPEC-01 §4.8.2), e.g. the timeout of
     /// `winget export` (`winget_timeout_s`).

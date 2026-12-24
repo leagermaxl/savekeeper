@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use sk_core::config::SystemConfig;
 use sk_core::env::Environment;
 use sk_core::model::Finding;
+use sk_core::win::elevation::{ElevatedOutcome, ElevatedTask};
 use sk_core::CancellationToken;
 
 use super::{exporter, find, registry};
@@ -100,6 +101,29 @@ fn registry_lists_exporters_in_catalogue_order() {
             "git-bundle",
         ]
     );
+}
+
+/// Only `drivers` asks for administrator rights; `wifi` and `disks-info` degrade with a
+/// warning instead (SPEC-06 T-06-12).
+#[test]
+fn only_drivers_has_an_elevated_task() {
+    let out_dir = Path::new("/backup/system/x");
+    let cancel = CancellationToken::new();
+    for exporter in registry() {
+        let task = exporter.elevated_task(out_dir);
+        if exporter.id() == "drivers" {
+            let out_dir = out_dir.to_path_buf();
+            assert_eq!(task, Some(ElevatedTask::ExportDrivers { out_dir }));
+        } else {
+            assert_eq!(task, None, "{}", exporter.id());
+            let result = exporter.elevated_result(out_dir, &ElevatedOutcome::default(), &cancel);
+            assert!(
+                matches!(result, Err(ExportError::NotAvailable)),
+                "{}: {result:?}",
+                exporter.id()
+            );
+        }
+    }
 }
 
 #[test]
