@@ -14,6 +14,7 @@ pub(crate) mod known_folders;
 pub mod process;
 #[cfg(windows)]
 pub(crate) mod registry;
+pub mod restart_manager;
 pub mod single_instance;
 #[cfg(windows)]
 pub(crate) mod system;

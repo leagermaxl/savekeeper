@@ -1,6 +1,6 @@
 //! User, token, OS version and processes.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use windows::core::PWSTR;
 use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
@@ -175,11 +175,21 @@ fn ui_language() -> String {
 
 /// Lowercase executable names of running processes, sorted, without duplicates.
 pub(crate) fn running_processes() -> Vec<String> {
+    let names: BTreeSet<String> = process_names()
+        .into_values()
+        .map(|name| name.to_lowercase())
+        .collect();
+    names.into_iter().collect()
+}
+
+/// Executable names of running processes by process id; empty if the process
+/// snapshot is unavailable. Processes without a name are skipped.
+pub(crate) fn process_names() -> BTreeMap<u32, String> {
+    let mut names = BTreeMap::new();
     // SAFETY: a process snapshot takes no pointers.
     let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
-        return Vec::new();
+        return names;
     };
-    let mut names = BTreeSet::new();
     let mut entry = PROCESSENTRY32W {
         dwSize: size_of::<PROCESSENTRY32W>() as u32,
         ..Default::default()
@@ -187,14 +197,14 @@ pub(crate) fn running_processes() -> Vec<String> {
     // SAFETY: `snapshot` is open and `entry.dwSize` is set as required.
     let mut ok = unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok();
     while ok {
-        let name = from_wide(&entry.szExeFile).to_string_lossy().to_lowercase();
+        let name = from_wide(&entry.szExeFile).to_string_lossy().into_owned();
         if !name.is_empty() {
-            names.insert(name);
+            names.insert(entry.th32ProcessID, name);
         }
         // SAFETY: as above.
         ok = unsafe { Process32NextW(snapshot, &mut entry) }.is_ok();
     }
     // SAFETY: `snapshot` was opened above and is not used afterwards.
     let _ = unsafe { CloseHandle(snapshot) };
-    names.into_iter().collect()
+    names
 }

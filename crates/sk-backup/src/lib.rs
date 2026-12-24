@@ -3,6 +3,7 @@
 mod archive_path;
 mod error;
 mod estimate;
+mod lockers;
 mod manifest;
 mod schema;
 mod serde_util;
@@ -12,6 +13,7 @@ mod types;
 
 pub use error::BackupError;
 pub use estimate::estimate;
+pub use lockers::{find_lockers, LockingProcess, RmError};
 pub use manifest::{
     BackupManifest, EntryFlag, EntryKind, ErrorCode, ExportFile, ExportStatus, FileAttribute,
     FindingStatus, LockedEntry, LockedProcess, ManifestContainer, ManifestEntry, ManifestError,
@@ -21,6 +23,8 @@ pub use manifest::{
 pub use schema::manifest_json_schema;
 /// Backup container format (`config.backup.format`, SPEC-01 §4.8.2).
 pub use sk_core::config::BackupFormat;
+/// Kind of a locking application, as Restart Manager reports it (SPEC-02 §3.8).
+pub use sk_core::win::restart_manager::RmAppType;
 pub use types::{
     BackupEstimate, BackupOptions, BackupRequest, BackupResult, BackupStatus, BackupTarget,
     EstimateBlocker, EstimateWarning, FsKind, FsLimitSubject, Passphrase, RetryPolicy,
