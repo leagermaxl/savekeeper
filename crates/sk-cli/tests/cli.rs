@@ -349,12 +349,46 @@ fn usage_errors_exit_with_1() {
 #[test]
 fn help_and_version_succeed() {
     let cli = Cli::new();
-    cli.cmd(&["--help"])
-        .assert()
-        .code(0)
-        .stdout(contains("scan").and(contains("config")));
+    cli.cmd(&["--help"]).assert().code(0).stdout(
+        contains("scan")
+            .and(contains("config"))
+            .and(contains("elevated").not()),
+    );
     cli.cmd(&["--version"])
         .assert()
         .code(0)
         .stdout(contains(env!("CARGO_PKG_VERSION")));
+}
+
+/// The hidden mode of SPEC-14 §4.5: without a program that serves the pipe every task is
+/// refused with the code 3, in silence.
+#[test]
+fn elevated_helper_refuses_unknown_callers() {
+    let cli = Cli::new();
+    let id = "00000000-0000-0000-0000-000000000001";
+    let task = cli.path().join("savekeeper-data").join("elevation");
+    let task = task.join(format!("{id}.json"));
+    let task = task.to_str().unwrap();
+    let pipe = format!("savekeeper-{id}");
+    for args in [
+        &["--elevated-helper", task, "--pipe", &pipe][..],
+        &["--elevated-helper", "x.json", "--pipe", "x"],
+        &["--elevated-helper", task],
+        &["--elevated-helper"],
+        &["--elevated-helper", task, "--pipe", &pipe, "extra"],
+    ] {
+        cli.cmd(args).assert().code(3).stdout("").stderr("");
+    }
+    // Nothing was created next to the program.
+    assert_eq!(std::fs::read_dir(cli.path()).unwrap().count(), 1);
+}
+
+/// The test mode of the helper exists only in unit tests of sk-core (SPEC-14 §6).
+#[test]
+fn the_program_has_no_elevation_test_mode() {
+    let exe = std::fs::read(env!("CARGO_BIN_EXE_savekeeper-cli")).unwrap();
+    let has = |text: &str| exe.windows(text.len()).any(|part| part == text.as_bytes());
+    // The search works: this text of the helper is in the program.
+    assert!(!cfg!(windows) || has("the caller is another program"));
+    assert!(!has("SK_ELEVATION_TEST"));
 }

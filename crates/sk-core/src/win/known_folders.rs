@@ -3,9 +3,11 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
+use std::os::windows::io::{AsRawHandle, BorrowedHandle};
 use std::path::PathBuf;
 
 use windows::core::GUID;
+use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_LocalAppData,
@@ -41,9 +43,16 @@ fn folder_id(folder: KnownFolder) -> &'static GUID {
 /// Current path of a known folder, `None` if the folder does not exist or is
 /// not available (deleted, offline network redirect).
 pub(crate) fn path(folder: KnownFolder) -> Option<PathBuf> {
-    // SAFETY: `folder_id` returns a reference to a static GUID; no token is
-    // passed, so the current user is used.
-    let raw = unsafe { SHGetKnownFolderPath(folder_id(folder), KF_FLAG_DEFAULT, None) }.ok()?;
+    path_for(folder, None)
+}
+
+/// [`path`] of the user of `token` (opened with `TOKEN_QUERY | TOKEN_IMPERSONATE`);
+/// `None` is the current user.
+pub(crate) fn path_for(folder: KnownFolder, token: Option<BorrowedHandle<'_>>) -> Option<PathBuf> {
+    let token = token.map(|token| HANDLE(token.as_raw_handle()));
+    // SAFETY: `folder_id` returns a reference to a static GUID; the token, if any,
+    // is an open handle borrowed for the whole call.
+    let raw = unsafe { SHGetKnownFolderPath(folder_id(folder), KF_FLAG_DEFAULT, token) }.ok()?;
     // SAFETY: on success `raw` is a valid NUL-terminated string allocated by
     // the shell; it is read once and freed below.
     let path = OsString::from_wide(unsafe { raw.as_wide() });

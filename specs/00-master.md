@@ -105,7 +105,7 @@
 | SPEC-11 | [11-ui.md](11-ui.md) | Tauri-приложение: экраны, IPC, состояние, i18n | P3 | `app/` | approved |
 | SPEC-12 | [12-testing-ci.md](12-testing-ci.md) | Стратегия тестов, фикстуры, CI | P0 (сквозная) | все | in-progress |
 | SPEC-13 | [13-restore.md](13-restore.md) | Восстановление из бэкапа | P4 (post-MVP) | `sk-restore` | approved |
-| SPEC-14 | [14-distribution.md](14-distribution.md) | Портативная сборка, версии, релизы, повышение прав | P3 | `app/`, CI | approved |
+| SPEC-14 | [14-distribution.md](14-distribution.md) | Портативная сборка, версии, релизы, повышение прав | P3 | `app/`, CI | in-progress |
 
 ### 5.1 Граф зависимостей
 

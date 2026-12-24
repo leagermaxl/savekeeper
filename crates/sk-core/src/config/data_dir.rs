@@ -37,6 +37,17 @@ impl DataDir {
         Ok(Self::at(&base, false))
     }
 
+    /// Where `savekeeper-data` can be for a program in `exe_dir`: next to it and in
+    /// `<local_app_data>\SaveKeeper`. Nothing is checked or created; the elevation
+    /// helper accepts only these folders (SPEC-14 §4.5.3).
+    #[cfg(windows)]
+    pub(crate) fn candidates(exe_dir: &Path, local_app_data: Option<&Path>) -> Vec<PathBuf> {
+        let fallback = local_app_data.map(|dir| dir.join(FALLBACK_DIR).join(DATA_DIR));
+        std::iter::once(exe_dir.join(DATA_DIR))
+            .chain(fallback)
+            .collect()
+    }
+
     fn at(base: &Path, portable: bool) -> Self {
         Self {
             root: base.join(DATA_DIR),

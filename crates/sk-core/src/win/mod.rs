@@ -6,6 +6,7 @@
 #![allow(unsafe_code)]
 #![warn(clippy::undocumented_unsafe_blocks)]
 
+pub mod elevation;
 #[cfg(windows)]
 pub(crate) mod env;
 pub(crate) mod fs;

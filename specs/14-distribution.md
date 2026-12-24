@@ -3,12 +3,12 @@
 | Поле | Значение |
 |---|---|
 | ID | SPEC-14 |
-| Статус | approved |
+| Статус | in-progress |
 | Фаза | P3 |
 | Крейт(ы) | `app/src-tauri`, `sk-core::win::elevation`, `xtask` (dist), `.github/workflows/release.yml` |
 | Зависит от | SPEC-00, SPEC-01, SPEC-06, SPEC-11, SPEC-12 |
 | Используется в | SPEC-10 (экспорты с правами), SPEC-13 (драйверы) |
-| Последнее изменение | 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
+| Последнее изменение | 2026-12-24 (§4.5: проверка вызывающего и папок, выгрузка через админскую папку, `exit_code`, `Cancelled`, формат канала, сторож, лог хелпера, `Timeout`; §5 — T-14-05); 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
 
 ## 1. Цель
 
@@ -144,7 +144,7 @@ sequenceDiagram
   H->>H: прочитать и валидировать task.json (§4.5.3), проверить nonce
   H->>M: pipe: {"type":"progress",...}* 
   H->>M: pipe: {"type":"result","ok":true,"files":[...]} 
-  H-->>M: exit code 0/1
+  H-->>M: exit code 0..3 (уточнения T-14-05)
   M->>M: удалить task.json, проверить результат
 ```
 
@@ -163,13 +163,25 @@ sequenceDiagram
 #### 4.5.3 Whitelist задач
 | `task` | Параметры и валидация | Действие | Спека |
 |---|---|---|---|
-| `export_drivers` | `out_dir`: абсолютный путь, существует, это папка, внутри `.partial` целевого бэкапа или data-dir, без `..` | `pnputil /export-driver * "<out_dir>"` | SPEC-06 |
-| `restore_drivers` | `dir`: абсолютный путь внутри открытого бэкапа или temp-распаковки data-dir, содержит `*.inf` | `pnputil /add-driver "<dir>\*.inf" /subdirs /install` | SPEC-13 |
+| `export_drivers` | `out_dir`: абсолютный путь, существует, это папка, пустая, внутри папки `*.partial` или data-dir, без `..`; вызывающий сам может в неё писать | `pnputil /export-driver * "<staging>"`, затем копирование в `out_dir` с правами вызывающего (см. ниже) | SPEC-06 |
+| `restore_drivers` | `dir`: абсолютный путь, `<бэкап>\system\drivers`, где в `<бэкап>` есть `manifest.json`, либо внутри data-dir; содержит `*.inf` (в том числе в подпапках) | `pnputil /add-driver "<dir>\*.inf" /subdirs /install` | SPEC-13 |
 | `export_system_info` *(резерв)* | — | зарезервировано для экспортов SPEC-06 с `requires_elevation`, добавляется правкой этой таблицы | SPEC-06 |
 
 - Каждый новый тип задачи добавляется **только** правкой этой таблицы и `enum ElevatedTask`. Произвольных команд, строк командной строки и путей к exe из задачи нет.
 - Команды запускаются с абсолютными путями `{WINDIR}\System32\pnputil.exe` (не через PATH), с `CREATE_NO_WINDOW`, в job object (убивается при закрытии канала/отмене).
 - Отмена: основной процесс пишет в канал `{"type":"cancel"}` или закрывает канал. Хелпер завершает дочерний процесс и выходит с кодом 2.
+
+Уточнения (T-14-05):
+- **Вызывающий** — процесс, который обслуживает канал (`GetNamedPipeServerProcessId`). Он должен совпасть с `parent_pid`, быть жив и иметь тот же образ exe. Data-dir вычисляется из пути exe и профиля вызывающего, а не берётся из файла задачи.
+- **Пути:** ссылки, junction, UNC, сетевые диски, `\\?\` и `subst` запрещены; реальный путь открытого дескриптора равен заданному. Файл задачи, целевая папка и лог открываются под токеном вызывающего. Экспорт на сетевой диск идёт через data-dir (SPEC-10 T-10-09).
+- **Выгрузка драйверов:** `pnputil` с правами администратора никогда не пишет в папку, доступную пользователю на запись, иначе подмена подпапки ссылкой даёт запись в произвольное место. `<staging>` = `<WINDIR>\Temp\savekeeper-<uuid>` (`GetSystemWindowsDirectoryW`), создаётся сразу с ACL «только Administrators и SYSTEM», без наследования; существующая папка → отказ. После `pnputil` файлы копируются в `out_dir` под токеном вызывающего, по ссылкам не следуя и не перезаписывая существующее. `<staging>` удаляется хелпером при успехе, ошибке и отмене; если удалить не удалось — запись в лог.
+- **`restore_drivers`:** содержимое папки может менять пользователь; защита — проверка подписи драйверов самой Windows. Таймаут 30 мин. Успешные коды `pnputil`: 0, 259, 1641, 3010.
+- **Канал:** один JSON-объект на строку; первое сообщение хелпера — `{"type":"hello","nonce":"…"}`; `progress` содержит `message`, `result` — `exit_code`. `--pipe` принимает имя без `\\.\pipe\`, его uuid совпадает с uuid файла задачи.
+- **Сторож:** сразу после подключения к каналу хелпер запускает отдельный поток ОС, не зависящий от runtime. Он ждёт завершения вызывающего и общего срока, а во время задачи — ещё и отмены. Если после короткой отсрочки на обычную очистку процесс не вышел (например, открытие файла заблокировано чужим oplock или зависшим диском), сторож завершает дерево `pnputil`, пытается удалить `<staging>` и завершает процесс с кодом 2. Сам сторож не делает вызовов, которые могут зависнуть, без срока. Сроки: отсрочка 15 с, подготовка 60 с, задача — её собственный максимум + 60 с, удаление `<staging>` — до 10 с. Код 2 без результата и без отмены со стороны основного процесса → `ElevationError::Timeout`. `AlreadyElevatedBroker` работает без сторожа (он не должен завершать основной процесс): зависший поток бросается через 15 с после отмены или по сроку.
+- Если срок подготовки уже истёк, задача не запускается: сторож не должен оборвать начатую установку драйвера.
+- **Runtime вызывающего:** зависший `spawn_blocking` не даёт обычному завершению Tokio runtime закончиться, поэтому код, который вызывает брокеры (sk-cli, sk-engine, GUI), завершает runtime через `shutdown_background()`.
+- **Лог хелпера** открывается под токеном вызывающего с `SECURITY_IDENTIFICATION`; до первой записи проверяется, что это обычный файл и его реальный путь равен заданному.
+- **Коды выхода хелпера:** 0 — успех, 1 — ошибка, 2 — отменено, 3 — отказ (задача не прошла проверку).
 
 ```rust
 // sk-core::win::elevation
@@ -179,8 +191,8 @@ pub enum ElevatedTask { ExportDrivers { out_dir: PathBuf }, RestoreDrivers { dir
 pub trait ElevationBroker: Send + Sync {
     async fn run(&self, task: ElevatedTask, events: EventSink, cancel: CancellationToken) -> Result<ElevatedOutcome, ElevationError>;
 }
-pub enum ElevationError { Denied, HelperFailed { code: i32, message: String }, Timeout, Protocol(String), Unsupported }
-pub struct ElevatedOutcome { pub stdout_tail: String, pub files: Vec<PathBuf> }
+pub enum ElevationError { Denied, Cancelled, HelperFailed { code: i32, message: String }, Timeout, Protocol(String), Unsupported }
+pub struct ElevatedOutcome { pub exit_code: i32, pub stdout_tail: String, pub files: Vec<PathBuf> } // exit_code — код pnputil: `drivers_export_exit_code` (SPEC-06), 3010 → `reboot_required` (SPEC-13)
 
 pub struct ShellRunasBroker { /* data_dir */ }       // реализация §4.5.1
 pub struct AlreadyElevatedBroker;                     // если основной процесс уже с правами — выполняет задачу напрямую тем же кодом
@@ -249,6 +261,7 @@ jobs:
 | Запуск с сетевого диска или UNC | Работает, data-dir рядом, если есть права записи. Предупреждение о скорости. |
 | UAC отклонён | `ElevationError::Denied` → экспорт `elevation_denied` (SPEC-10), бэкап продолжается. |
 | UAC отключён политикой, пользователь не админ | `ShellExecuteExW` вернёт ошибку → `Unsupported`, в UI: «Требуются права администратора, попросите администратора или пропустите». |
+| Обычный пользователь без прав администратора (UAC спросил бы другую учётную запись) | `Unsupported` без запроса UAC: другая учётная запись не прочитает файл задачи и папки пользователя. |
 | Хелпер получил просроченную, чужую или невалидную задачу | Отказ, код 3, запись в лог хелпера `savekeeper-data/logs/elevated-*.log`. |
 | Родительский процесс завершился во время работы хелпера | Хелпер детектирует разрыв канала → завершает дочерний процесс → выход. |
 | Антивирус удалил или заблокировал exe | Вне контроля. README и FAQ описывают ситуацию, SHA256 для проверки. |
@@ -270,7 +283,7 @@ jobs:
 - [ ] **T-14-02** — Windows manifest + VERSIONINFO для обоих exe. *Зависит:* T-14-01. *Готово, когда:* проверка `mt.exe` в CI.
 - [ ] **T-14-03** — Точка входа `main.rs` (режимы, `windows_subsystem`), проверка WebView2 + нативный диалог ru/en. *Зависит:* T-14-01.
 - [ ] **T-14-04** — Версионирование: `build.rs` (git hash, дата), `version::full()`, `xtask bump`, `app_info`. *Зависит:* T-12-01.
-- [ ] **T-14-05** — Elevation: `ElevatedTask`, `ElevationBroker`, `ShellRunasBroker`, `AlreadyElevatedBroker`, `MockBroker`, `helper_main`, канал с ACL, nonce, job object, отмена. *Зависит:* T-02-05. *Готово, когда:* unit-тесты валидации и Windows-тест протокола с `noop`.
+- [x] **T-14-05** — Elevation: `ElevatedTask`, `ElevationBroker`, `ShellRunasBroker`, `AlreadyElevatedBroker`, `MockBroker`, `helper_main`, канал с ACL, nonce, job object, отмена. *Зависит:* T-02-05. *Готово, когда:* unit-тесты валидации и Windows-тест протокола с `noop`.
 - [ ] **T-14-06** — Детект запуска из zip/только-для-чтения папки + баннер (совместно с SPEC-01 FR-01-05). *Зависит:* T-01-04, T-11-05.
 - [ ] **T-14-07** — `cargo xtask dist` (сборка, проверка фич, размер, упаковка zip, `--bundle-manifest`). *Зависит:* T-14-01..04.
 - [ ] **T-14-08** — `THIRD_PARTY_LICENSES.html`: `cargo-about` (`about.toml`, `about.hbs`) + npm-лицензии + атрибуция Ludusavi/PCGamingWiki; экран «О программе». *Зависит:* T-14-07.

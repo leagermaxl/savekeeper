@@ -5,6 +5,7 @@
 
 mod cli;
 mod commands;
+mod elevated;
 mod manifest;
 mod progress;
 mod rules;
@@ -41,6 +42,9 @@ fn exit_code(result: &anyhow::Result<Status>) -> u8 {
 }
 
 fn main() -> ExitCode {
+    if let Some(code) = elevated::run(std::env::args_os().skip(1)) {
+        return code;
+    }
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(error) => {
