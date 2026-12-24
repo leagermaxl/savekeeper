@@ -27,12 +27,17 @@ pub(crate) fn convert(target: &Path, link: &Path, root: &Path, env: &Environment
         let full = link.parent().unwrap_or(root).join(target);
         path_template(&normalize(&full), env).as_str().to_owned()
     };
-    // No token covers the profile of the user on another drive, for example.
+    without_user_name(&text, env)
+}
+
+/// `text`, redacted if the user name is still in it: no token covers the profile
+/// of the user on another drive, for example.
+pub(crate) fn without_user_name(text: &str, env: &Environment) -> String {
     let user = env.user_name.to_lowercase();
     if !user.is_empty() && text.to_lowercase().contains(&user) {
-        redact(&text, env)
+        redact(text, env)
     } else {
-        text
+        text.to_owned()
     }
 }
 

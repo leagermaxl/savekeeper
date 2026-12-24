@@ -21,7 +21,7 @@ use crate::{EntryFlag, EntryKind, ErrorCode, LockedProcess, ManifestEntry, Retry
 const LOCKERS_BATCH: usize = 16;
 
 /// The retries cover the whole entry, not only the opening.
-const OPEN_ONCE: RetryPolicy = RetryPolicy {
+pub(crate) const OPEN_ONCE: RetryPolicy = RetryPolicy {
     attempts: 0,
     delays_ms: Vec::new(),
 };

@@ -37,6 +37,13 @@ impl Progress {
         self.send(0, current);
     }
 
+    /// Counts the bytes of a part of the current "file" and reports them: a system
+    /// export is one file (FR-10-13), whatever it consists of.
+    pub fn part_done(&mut self, bytes: u64, current: &str) {
+        self.bytes_done = self.bytes_done.saturating_add(bytes);
+        self.send(0, current);
+    }
+
     /// Wraps the content of a file, so that a large one is reported while it
     /// is read. Its bytes are counted only by [`file_done`](Self::file_done):
     /// a failed attempt leaves no trace.

@@ -401,6 +401,13 @@
           "description": "BLAKE3 of the content, 64 hex characters.",
           "type": "string"
         },
+        "original_name": {
+          "description": "Original path below `system/<exporter_id>/`, separator `/`, if a name in it was\nescaped in `archive_path` (§4.2).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "size": {
           "description": "Size in bytes.",
           "format": "uint64",

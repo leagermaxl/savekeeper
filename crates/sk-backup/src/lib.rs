@@ -3,6 +3,7 @@
 mod archive_path;
 mod error;
 mod estimate;
+mod exports;
 mod files;
 mod lockers;
 mod manifest;
@@ -15,6 +16,7 @@ mod types;
 
 pub use error::BackupError;
 pub use estimate::estimate;
+pub use exports::ExportRunner;
 pub use lockers::{find_lockers, LockingProcess, RmError};
 pub use manifest::{
     BackupManifest, EntryFlag, EntryKind, ErrorCode, ExportFile, ExportStatus, FileAttribute,

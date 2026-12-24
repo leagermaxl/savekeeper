@@ -39,11 +39,12 @@ use crate::{ErrorCode, ManifestError, RetryPolicy};
 
 pub(crate) use entry_log::EntryLog;
 use excludes::Filters;
+pub(crate) use links::without_user_name;
 pub(crate) use plan::by_importance;
 use plan::{rel_string, Globs, Item, ItemKind, Plan, Rivals, Saved};
 pub(crate) use progress::Progress;
-pub(crate) use save::rejection;
-pub(crate) use state::{FileJob, FilesState, LockedFile};
+pub(crate) use save::{rejection, OPEN_ONCE};
+pub(crate) use state::{ExportWarning, FileJob, FilesState, LockedFile};
 
 /// `FILE_ATTRIBUTE_DIRECTORY`.
 const ATTR_DIRECTORY: u32 = 0x10;
@@ -430,7 +431,7 @@ fn entry_source(
 }
 
 /// The template of an absolute path, with the braces in its names escaped.
-fn path_template(path: &Path, env: &Environment) -> PathTemplate {
+pub(crate) fn path_template(path: &Path, env: &Environment) -> PathTemplate {
     let template = PathTemplate::from_path(path, env);
     let is_root = |start: &str| {
         PathTemplate::parse(start)

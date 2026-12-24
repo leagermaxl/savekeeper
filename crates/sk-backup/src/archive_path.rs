@@ -82,7 +82,6 @@ pub(crate) fn file_entry(id: &FindingId, source: &Path) -> Option<ArchivePath> {
 
 /// Archive path of a file produced by a system exporter:
 /// `system/<exporter_id>/<path relative to the export folder>`.
-#[cfg_attr(not(test), allow(dead_code))] // Export phase, T-10-09.
 pub(crate) fn export_entry(exporter_id: &str, relative: &Path) -> Option<ArchivePath> {
     let dir = escape_name(exporter_id);
     build(format!("{SYSTEM_DIR}/{dir}"), relative)

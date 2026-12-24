@@ -149,6 +149,17 @@ fn example() -> Value {
             }],
             "status": "complete",
             "elevated": false
+        }, {
+            "finding_id": "77aa00bb11cc22dd",
+            "exporter_id": "git-bundle",
+            "params": { "repo": "{HOME}\\src\\app" },
+            "files": [{
+                "archive_path": "system/git-bundle/app-worktree/aux~sk.txt",
+                "original_name": "app-worktree/aux.txt", "size": 1,
+                "blake3": "17762fddd969a453925d65717ac3eea21320b66b54342fde15128d6caf21215f"
+            }],
+            "status": "complete",
+            "elevated": false
         }],
         "locked": [{
             "finding_id": "77aa00bb11cc22dd",

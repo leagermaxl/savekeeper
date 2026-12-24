@@ -248,6 +248,13 @@ fn elevated_outcome_errors() {
             dir.path().with_file_name("other.inf"),
             io::ErrorKind::InvalidData,
         ),
+        // Outside as well, although `strip_prefix` succeeds.
+        (dir.path().join("..").join("x"), io::ErrorKind::InvalidData),
+        (
+            dir.path().join("a").join("..").join("..").join("x"),
+            io::ErrorKind::InvalidData,
+        ),
+        (dir.path().to_path_buf(), io::ErrorKind::InvalidData),
     ] {
         let err = result(&ElevatedOutcome {
             files: vec![file],

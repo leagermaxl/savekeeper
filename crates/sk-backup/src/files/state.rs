@@ -4,13 +4,13 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use sk_core::model::FindingId;
+use sk_core::model::{FindingId, ScanIssue};
 use sk_core::template::PathTemplate;
 
 use crate::archive_path::ArchivePath;
 use crate::{
-    ExportFile, FindingStatus, LockedEntry, LockedProcess, ManifestError, ManifestFindingStats,
-    ManifestTotals,
+    ExportFile, FindingStatus, LockedEntry, LockedProcess, ManifestError, ManifestExport,
+    ManifestFindingStats, ManifestTotals,
 };
 
 /// A source file to copy.
@@ -47,6 +47,16 @@ impl LockedFile {
             processes: self.processes.clone(),
         }
     }
+}
+
+/// A warning of a system export that is not an error of the manifest; for the
+/// report and `logs/backup.log` (§4.1). Paths in it are templates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ExportWarning {
+    /// Finding of the export.
+    pub finding: FindingId,
+    /// The warning.
+    pub issue: ScanIssue,
 }
 
 /// What happened to one finding.
@@ -98,8 +108,8 @@ impl FindingOutcome {
     }
 }
 
-/// State of the write phases (the registry phase adds its findings to the same
-/// one). The entries of files are in `entries.jsonl`.
+/// State of the write phases (the export and registry phases add their findings to
+/// the same one). The entries of files are in `entries.jsonl`.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct FilesState {
     /// Outcomes of the findings that were started; a finding the phase did not
@@ -110,6 +120,10 @@ pub(crate) struct FilesState {
     /// `registry/<id>.reg` of the registry findings that are saved
     /// (`archive_path`, `size` and `blake3` of `ManifestFinding`).
     pub registry: BTreeMap<FindingId, ExportFile>,
+    /// System exports that were started, in that order, for `exports[]`.
+    pub exports: Vec<ManifestExport>,
+    /// Warnings of the exports.
+    pub export_warnings: Vec<ExportWarning>,
     /// Errors, for `errors[]`.
     pub errors: Vec<ManifestError>,
 }

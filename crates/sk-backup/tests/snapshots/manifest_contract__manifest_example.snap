@@ -120,6 +120,23 @@ expression: written
       "finding_id": "e0c47a1f9b8d2233",
       "params": {},
       "status": "complete"
+    },
+    {
+      "elevated": false,
+      "exporter_id": "git-bundle",
+      "files": [
+        {
+          "archive_path": "system/git-bundle/app-worktree/aux~sk.txt",
+          "blake3": "17762fddd969a453925d65717ac3eea21320b66b54342fde15128d6caf21215f",
+          "original_name": "app-worktree/aux.txt",
+          "size": 1
+        }
+      ],
+      "finding_id": "77aa00bb11cc22dd",
+      "params": {
+        "repo": "{HOME}\\src\\app"
+      },
+      "status": "complete"
     }
   ],
   "findings": [

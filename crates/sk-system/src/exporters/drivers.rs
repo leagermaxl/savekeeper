@@ -13,7 +13,7 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -172,9 +172,9 @@ impl SystemExporter for DriversExporter {
         let mut rel_paths = outcome
             .files
             .iter()
-            .map(|file| file.strip_prefix(out_dir).map(Path::to_path_buf))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| {
+            .map(|file| relative_to(out_dir, file))
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidData,
                     "an exported file is outside the target folder",
@@ -214,6 +214,15 @@ impl SystemExporter for DriversExporter {
             restore_hint: restore_hint(),
         })
     }
+}
+
+/// The path of `file` in `out_dir`; `None` if it is not inside. `strip_prefix` alone
+/// lets `<out_dir>\..\x` through.
+fn relative_to(out_dir: &Path, file: &Path) -> Option<PathBuf> {
+    let rel = file.strip_prefix(out_dir).ok()?;
+    let mut names = rel.components().peekable();
+    let inside = names.peek().is_some() && names.all(|c| matches!(c, Component::Normal(_)));
+    inside.then(|| rel.to_path_buf())
 }
 
 /// Parameters of a planned finding (SPEC-06 §4.3).

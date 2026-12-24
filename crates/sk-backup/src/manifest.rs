@@ -352,6 +352,10 @@ pub struct ManifestExport {
 pub struct ExportFile {
     /// Path in the archive, `system/<exporter_id>/...`.
     pub archive_path: String,
+    /// Original path below `system/<exporter_id>/`, separator `/`, if a name in it was
+    /// escaped in `archive_path` (§4.2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_name: Option<String>,
     /// Size in bytes.
     pub size: u64,
     /// BLAKE3 of the content, 64 hex characters.

@@ -217,6 +217,7 @@ impl RegistryPhase<'_> {
             id.clone(),
             ExportFile {
                 archive_path,
+                original_name: None,
                 size: hashed.bytes,
                 blake3: hashed.blake3,
             },

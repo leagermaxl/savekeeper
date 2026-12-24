@@ -258,7 +258,7 @@ fn selected_findings(req: &BackupRequest) -> Vec<&Finding> {
 
 /// Drops nested findings (tag `nested`, SPEC-09 FR-09-02) whose parent is also selected:
 /// the parent's stats already include their files. Alternatives stay.
-fn without_nested<'a>(selected: &[&'a Finding]) -> Vec<&'a Finding> {
+pub(crate) fn without_nested<'a>(selected: &[&'a Finding]) -> Vec<&'a Finding> {
     let ids: BTreeSet<&FindingId> = selected.iter().map(|f| &f.id).collect();
     let covered: BTreeSet<&FindingId> = selected
         .iter()
