@@ -358,7 +358,7 @@ fn root_filter(excludes: &Arc<ExcludeSet>, root: &Path) -> Arc<dyn PathFilter> {
     let name = root.file_name().unwrap_or(OsStr::new(""));
     let names_only = excludes.names_only();
     if excludes.check(root, name, true) == Exclusion::Exclude
-        && names_only.check(root, name, true) == Exclusion::Keep
+        && names_only.check(root, name, true) != Exclusion::Exclude
     {
         Arc::new(names_only)
     } else {

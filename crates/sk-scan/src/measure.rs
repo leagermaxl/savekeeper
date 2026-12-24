@@ -84,7 +84,8 @@ pub(crate) enum Mode {
 
 impl Mode {
     /// The mode for `root` (§4.5): `explicit_root` when the full set excludes
-    /// the root and its names-only part keeps it.
+    /// the root and its names-only part does not (a conditional exclusion such
+    /// as `bin` does not count: the root is given explicitly).
     pub(crate) fn for_root(opts: &MeasureOptions, root: &Path) -> Self {
         if opts.include_excluded {
             return Mode::Off;
@@ -97,7 +98,7 @@ impl Mode {
     pub(crate) fn for_excludes(excludes: &ExcludeSet, root: &Path) -> Self {
         let name = root.file_name().unwrap_or(root.as_os_str());
         if excludes.check(root, name, true) == Exclusion::Exclude
-            && excludes.names_only().check(root, name, true) == Exclusion::Keep
+            && excludes.names_only().check(root, name, true) != Exclusion::Exclude
         {
             Mode::NamesOnly
         } else {

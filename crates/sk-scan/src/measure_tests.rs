@@ -281,6 +281,20 @@ fn explicit_root_uses_name_exclusions_only() {
     assert_eq!(Mode::for_root(&opts(), &p("x/node_modules")), Mode::Full);
 }
 
+/// §4.5: a conditional name exclusion does not cancel `explicit_root`.
+#[test]
+fn explicit_root_with_a_conditional_name() {
+    let local = "Users/user/AppData/Local";
+    for name in ["bin", "obj", "target", "venv"] {
+        let root = format!("{local}/Temp/Game/{name}");
+        let mut fs = MemFs::new();
+        fs.add_file(&s(&format!("{root}/player.sav")), 4, "-1d", None);
+        assert_eq!(Mode::for_root(&opts(), &p(&root)), Mode::NamesOnly);
+        let stats = run(&fs, &set(&root, &[], &[]), &opts());
+        assert_eq!((stats.file_count, stats.total_bytes), (1, 4), "{name}");
+    }
+}
+
 #[test]
 fn include_excluded_switches_exclusions_off() {
     let mut fs = MemFs::new();
