@@ -8,7 +8,7 @@
 | Крейт(ы) | `app/src-tauri`, `sk-core::win::elevation`, `xtask` (dist), `.github/workflows/release.yml` |
 | Зависит от | SPEC-00, SPEC-01, SPEC-06, SPEC-11, SPEC-12 |
 | Используется в | SPEC-10 (экспорты с правами), SPEC-13 (драйверы) |
-| Последнее изменение | 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
+| Последнее изменение | 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
 
 ## 1. Цель
 
@@ -185,6 +185,7 @@ pub struct ElevatedOutcome { pub stdout_tail: String, pub files: Vec<PathBuf> }
 pub struct ShellRunasBroker { /* data_dir */ }       // реализация §4.5.1
 pub struct AlreadyElevatedBroker;                     // если основной процесс уже с правами — выполняет задачу напрямую тем же кодом
 ```
+- `helper_main` — в `sk-core::win::elevation`. Её вызывают оба exe: `savekeeper.exe` (§4.4, подключается в T-14-03) и `savekeeper-cli.exe` через скрытый, не показанный в `--help` режим `--elevated-helper <task.json> --pipe <name>`. `ShellRunasBroker` запускает `current_exe`, поэтому CLI-бэкап работает без GUI. Проверки §4.5.2–§4.5.3 одинаковы.
 - `sk-backup` (SPEC-10 T-10-09) и `sk-restore` (SPEC-13 T-13-07) получают `&dyn ElevationBroker`. В тестах — `MockBroker`.
 - Если основной процесс уже запущен от администратора (`Environment.is_elevated`), используется `AlreadyElevatedBroker` без повторного UAC.
 

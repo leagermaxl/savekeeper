@@ -8,7 +8,7 @@
 | Крейт(ы) | `sk-backup` (оркестрация — `sk-engine::BackupJob`) |
 | Зависит от | SPEC-01, SPEC-02, SPEC-03, SPEC-06, SPEC-09 |
 | Используется в | SPEC-11, SPEC-13, SPEC-14 |
-| Последнее изменение | 2026-11-21 (§4.3, NFR-10-05: открытие источника, `HashingReader`, atime — T-10-05); 2026-11-21 (§4.3: `ArchiveSink`, детали zip и dir; зависимость `zip` 9 — SPEC-01 §4.2, T-10-04); 2026-11-21 (§4.6: уточнения оценки — T-10-03); 2026-11-21 (§4.2: правила экранирования имён и семантика `original_name` — T-10-02); 2026-11-21 (§4.4: код ошибки `cloud_only` в списке кодов, как в FR-10-15 и §5 — T-10-01); 2026-10-10 (T-10-09: `params` экспортёра `checklist` из находок — SPEC-06 §4.7); 2026-10-10 (FR-10-15: cloud-only файлы не открываются и не скачиваются); 2026-10-10 (имя файла экспорта winget — `winget.json`, как в SPEC-06 §4.3); 2026-10-01 (пример `environment` в манифесте по SPEC-02 §6; закрыт вопрос по `EnvironmentSnapshot`) |
+| Последнее изменение | 2026-12-24 (§4.1: `BackupContext`, `ExportRunner` возвращает `ExportResult`; §4.3: реестр через `sk-core::registry`; §4.5: FFI Restart Manager в `sk-core::win`, привязка процессов к файлам — согласовано до T-10-06..10); 2026-11-21 (§4.3, NFR-10-05: открытие источника, `HashingReader`, atime — T-10-05); 2026-11-21 (§4.3: `ArchiveSink`, детали zip и dir; зависимость `zip` 9 — SPEC-01 §4.2, T-10-04); 2026-11-21 (§4.6: уточнения оценки — T-10-03); 2026-11-21 (§4.2: правила экранирования имён и семантика `original_name` — T-10-02); 2026-11-21 (§4.4: код ошибки `cloud_only` в списке кодов, как в FR-10-15 и §5 — T-10-01); 2026-10-10 (T-10-09: `params` экспортёра `checklist` из находок — SPEC-06 §4.7); 2026-10-10 (FR-10-15: cloud-only файлы не открываются и не скачиваются); 2026-10-10 (имя файла экспорта winget — `winget.json`, как в SPEC-06 §4.3); 2026-10-01 (пример `environment` в манифесте по SPEC-02 §6; закрыт вопрос по `EnvironmentSnapshot`) |
 
 ## 1. Цель
 
@@ -109,24 +109,39 @@ pub struct BackupResult {
 }
 
 // Реализация в sk-backup, вызывается из sk-engine::BackupJob::run
-pub async fn run_backup(req: BackupRequest, exporters: &dyn ExportRunner, events: EventSink, cancel: CancellationToken)
-    -> Result<BackupResult, BackupError>;
+pub async fn run_backup(req: BackupRequest, ctx: &BackupContext) -> Result<BackupResult, BackupError>;
+
+/// Окружение и зависимости бэкапа. Собирает sk-engine; в тестах — фейки.
+#[derive(Clone)]
+pub struct BackupContext {
+    pub env: Arc<Environment>,             // SPEC-02 §3.3: шаблоны путей, is_elevated
+    pub scanner: Arc<dyn FsScanner>,       // SPEC-03 §4.1: walk фазы файлов
+    pub excludes: Arc<dyn PathFilter>,     // те же глобальные исключения, что в фазе Measure
+    pub registry: Arc<dyn RegistryReader>, // SPEC-02 §3.4: write_reg_values
+    pub exporters: Arc<dyn ExportRunner>,
+    pub elevation: Arc<dyn ElevationBroker>, // SPEC-14 §4.5
+    pub events: EventSink,
+    pub cancel: CancellationToken,
+}
 
 /// Абстракция над SPEC-06, чтобы тестировать без реальных winget/netsh.
 #[async_trait]
 pub trait ExportRunner: Send + Sync {
-    /// Выполняет экспорт в out_dir (SPEC-06 §4.1 SystemExporter::run). Возвращает созданные файлы.
+    /// Выполняет экспорт в out_dir (SPEC-06 §4.1 SystemExporter::run).
+    /// ExportResult и ExportError — типы sk-system: файлы с размером и blake3, warnings, restore_hint.
     async fn run(&self, exporter_id: &str, params: &serde_json::Value, out_dir: &Path, cancel: &CancellationToken)
-        -> Result<Vec<PathBuf>, ExportError>;
+        -> Result<ExportResult, ExportError>;
     fn requires_elevation(&self, exporter_id: &str) -> bool;
 }
 
 /// Повтор только для заблокированных файлов из результата (FR-10-06). Работает с .partial до финализации.
-pub async fn retry_locked(session: &mut BackupSession, events: EventSink, cancel: CancellationToken) -> Result<RetryOutcome, BackupError>;
+pub async fn retry_locked(session: &mut BackupSession, ctx: &BackupContext) -> Result<RetryOutcome, BackupError>;
 ```
 
 `sk-engine::BackupJob::run(report, selection, target, events, cancel)` (SPEC-01 §4.4)
-собирает `BackupRequest` из конфига и передаёт в `run_backup` с `ExportRunner` из `sk-system`.
+собирает `BackupRequest` из конфига и передаёт в `run_backup` вместе с `BackupContext` (`ExportRunner` — над `sk-system`).
+
+Warnings из `ExportResult` не меняют схему манифеста: `issue.system.cloud_only` → `errors[code=cloud_only]` (FR-10-15), остальные хранятся в `BackupSession` и попадают в `report.html` (раздел «Требует внимания») и `logs/backup.log`.
 
 `BackupSession` — внутреннее состояние между фазами «запись» и «финализация». Благодаря ему
 UI может предложить повтор заблокированных до финализации. Жизненный цикл:
@@ -134,8 +149,8 @@ UI может предложить повтор заблокированных �
 В простом API `run_backup` это делается целиком. Для UI есть разбитый API:
 
 ```rust
-pub async fn begin(req: BackupRequest, ...) -> Result<BackupSession, BackupError>;   // до конца write_all
-pub async fn finalize(session: BackupSession, ...) -> Result<BackupResult, BackupError>;
+pub async fn begin(req: BackupRequest, ctx: &BackupContext) -> Result<BackupSession, BackupError>;   // до конца write_all
+pub async fn finalize(session: BackupSession, ctx: &BackupContext) -> Result<BackupResult, BackupError>;
 pub fn abort(session: BackupSession, keep_partial: bool) -> Result<(), BackupError>;
 ```
 
@@ -195,7 +210,7 @@ flowchart TD
 ```
 
 1. **Порядок фаз:** экспорты → реестр → файлы. Экспорты быстрые, и если что-то пойдёт не так, пользователь узнает об этом рано. Экспорт, требующий прав (`requires_elevation` и `!env.is_elevated`), выполняется через elevation-хелпер (SPEC-14 §4.5). Если пользователь отказал в UAC, экспорт записывается в `errors` с кодом `elevation_denied`, бэкап продолжается.
-2. **Реестр:** `reg.exe export "<HIVE>\<key>" <tmp>.reg /y` (надёжнее и совместимее собственного сериализатора). `recursive=false` не поддерживается `reg.exe`. В этом случае используется собственный экспорт значений ключа через `winreg` в формат `.reg` v5 (функция `write_reg_values`). Код выхода ≠ 0 записывается в `errors`.
+2. **Реестр:** `sk_system::export_registry` (SPEC-06 §4.1), то есть `reg.exe export "<HIVE>\<key>" <tmp>.reg /y` (надёжнее и совместимее собственного сериализатора). `recursive=false` не поддерживается `reg.exe`. В этом случае используется собственный экспорт значений ключа в формат `.reg` v5 (функция `write_reg_values`); значения читаются через `RegistryReader::values` (SPEC-02 §3.4), без `winreg`. Код выхода ≠ 0 записывается в `errors`.
 3. **Файлы:** для каждой находки в порядке `category order → score desc` (важное первым: при нехватке времени и отмене важное уже записано):
    - перечисление через `FsScanner::walk(root, include, exclude)` (SPEC-03 §4.1) — итератор, без материализации списка;
    - символические ссылки и junction не разыменовываются (как в SPEC-03, `follow_symlinks=false`). Ссылка записывается в манифест как `kind: "symlink"` с `link_target`, но содержимое не копируется;
@@ -303,11 +318,12 @@ flowchart TD
 ### 4.5 Заблокированные файлы и Restart Manager
 
 ```rust
-// sk-backup::win::rm
+// sk-backup::lockers — безопасная обёртка над sk_core::win::restart_manager (SPEC-02 §3.8)
 pub fn find_lockers(paths: &[PathBuf]) -> Result<Vec<(PathBuf, Vec<LockingProcess>)>, RmError>;
 pub struct LockingProcess { pub pid: u32, pub name: String, pub app_name: String, pub app_type: RmAppType }
 ```
-- Одна RM-сессия на батч до 64 путей. `RmGetList` вызывается повторно при `ERROR_MORE_DATA`.
+- FFI — только в `sk-core::win` (SPEC-00 §7.1); вне Windows — заглушка с пустыми списками.
+- `RmGetList` возвращает процессы на всю сессию, без привязки к файлам. Поэтому сначала одна RM-сессия на батч до 64 путей; если процессы есть, для каждого пути батча открывается своя сессия. `RmGetList` вызывается повторно при `ERROR_MORE_DATA`.
 - Процессы группируются по приложению. UI показывает: «Закройте Google Chrome (3 файла) и нажмите "Повторить"».
 - SaveKeeper **никогда** не завершает чужие процессы сам (без `RmShutdown`).
 - Частые случаи (для подсказок в i18n): браузеры (профиль), Steam (`config/*.vdf`), Discord, Outlook (`.ost/.pst`), запущенные игры.
@@ -403,7 +419,7 @@ pub struct LockingProcess { pub pid: u32, pub name: String, pub app_name: String
 - [x] **T-10-03** — `estimate()`: размер, коэффициенты, свободное место, тип ФС, блокеры и предупреждения. *Зависит:* T-10-01. *Готово, когда:* unit-тесты блокеров, Windows-тест `GetDiskFreeSpaceExW`.
 - [x] **T-10-04** — Абстракция `ArchiveSink` с реализациями `ZipSink` (deflate/stored по расширению, zip64, UTF-8, extra fields времени) и `DirSink` (SetFileTime, атрибуты). *Готово, когда:* round-trip тест для обоих.
 - [x] **T-10-05** — Открытие исходных файлов с шарингом и ретраями (FR-10-05), `HashingReader` (blake3 tee), проверка `changed_during_read`. *Зависит:* T-10-04.
-- [ ] **T-10-06** — Restart Manager `find_lockers` (`sk-backup::win::rm`) + заглушка для не-Windows. *Готово, когда:* Windows-тест с блокирующим дочерним процессом.
+- [ ] **T-10-06** — Restart Manager: `sk-core::win::restart_manager` (SPEC-02 §3.8) и `sk-backup::lockers::find_lockers` + заглушка для не-Windows. *Готово, когда:* Windows-тест с блокирующим дочерним процессом.
 - [ ] **T-10-07** — Фаза файлов: ленивое перечисление через `FsScanner::walk` (SPEC-03), порядок по категории и score, дедуп, проверка отмены, `entries.jsonl`. *Зависит:* T-10-05, SPEC-03 T-03-xx (walk).
 - [ ] **T-10-08** — Фаза реестра: `reg.exe export` + `write_reg_values` для нерекурсивного случая. *Готово, когда:* Windows-тест.
 - [ ] **T-10-09** — Фаза экспортов через `ExportRunner`, обработка `requires_elevation` (вызов хелпера SPEC-14 через колбэк `ElevationBroker`). Перед `checklist` (выполняется последним) заполняет его `params` по выбранным находкам (SPEC-06 §4.7): `credentials`, `browsers`, `unpushed_repos`, `cloud_only_files`. *Зависит:* SPEC-06 §4.1, SPEC-14 T-14-05.
