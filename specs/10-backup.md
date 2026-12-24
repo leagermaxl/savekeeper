@@ -8,7 +8,7 @@
 | Крейт(ы) | `sk-backup` (оркестрация — `sk-engine::BackupJob`) |
 | Зависит от | SPEC-01, SPEC-02, SPEC-03, SPEC-06, SPEC-09 |
 | Используется в | SPEC-11, SPEC-13, SPEC-14 |
-| Последнее изменение | 2026-12-24 (§4.5: порядок результата `find_lockers`, длинные пути — T-10-06); 2026-12-24 (§4.1: `BackupContext`, `ExportRunner` возвращает `ExportResult`; §4.3: реестр через `sk-core::registry`; §4.5: FFI Restart Manager в `sk-core::win`, привязка процессов к файлам — согласовано до T-10-06..10); 2026-11-21 (§4.3, NFR-10-05: открытие источника, `HashingReader`, atime — T-10-05); 2026-11-21 (§4.3: `ArchiveSink`, детали zip и dir; зависимость `zip` 9 — SPEC-01 §4.2, T-10-04); 2026-11-21 (§4.6: уточнения оценки — T-10-03); 2026-11-21 (§4.2: правила экранирования имён и семантика `original_name` — T-10-02); 2026-11-21 (§4.4: код ошибки `cloud_only` в списке кодов, как в FR-10-15 и §5 — T-10-01); 2026-10-10 (T-10-09: `params` экспортёра `checklist` из находок — SPEC-06 §4.7); 2026-10-10 (FR-10-15: cloud-only файлы не открываются и не скачиваются); 2026-10-10 (имя файла экспорта winget — `winget.json`, как в SPEC-06 §4.3); 2026-10-01 (пример `environment` в манифесте по SPEC-02 §6; закрыт вопрос по `EnvironmentSnapshot`) |
+| Последнее изменение | 2026-12-24 (§4.1: `excludes_names_only` в `BackupContext`; §4.3: уточнения фазы файлов — T-10-07); 2026-12-24 (§4.5: порядок результата `find_lockers`, длинные пути — T-10-06); 2026-12-24 (§4.1: `BackupContext`, `ExportRunner` возвращает `ExportResult`; §4.3: реестр через `sk-core::registry`; §4.5: FFI Restart Manager в `sk-core::win`, привязка процессов к файлам — согласовано до T-10-06..10); 2026-11-21 (§4.3, NFR-10-05: открытие источника, `HashingReader`, atime — T-10-05); 2026-11-21 (§4.3: `ArchiveSink`, детали zip и dir; зависимость `zip` 9 — SPEC-01 §4.2, T-10-04); 2026-11-21 (§4.6: уточнения оценки — T-10-03); 2026-11-21 (§4.2: правила экранирования имён и семантика `original_name` — T-10-02); 2026-11-21 (§4.4: код ошибки `cloud_only` в списке кодов, как в FR-10-15 и §5 — T-10-01); 2026-10-10 (T-10-09: `params` экспортёра `checklist` из находок — SPEC-06 §4.7); 2026-10-10 (FR-10-15: cloud-only файлы не открываются и не скачиваются); 2026-10-10 (имя файла экспорта winget — `winget.json`, как в SPEC-06 §4.3); 2026-10-01 (пример `environment` в манифесте по SPEC-02 §6; закрыт вопрос по `EnvironmentSnapshot`) |
 
 ## 1. Цель
 
@@ -117,6 +117,7 @@ pub struct BackupContext {
     pub env: Arc<Environment>,             // SPEC-02 §3.3: шаблоны путей, is_elevated
     pub scanner: Arc<dyn FsScanner>,       // SPEC-03 §4.1: walk фазы файлов
     pub excludes: Arc<dyn PathFilter>,     // те же глобальные исключения, что в фазе Measure
+    pub excludes_names_only: Arc<dyn PathFilter>, // тот же набор после ExcludeSet::names_only (SPEC-03 §4.5)
     pub registry: Arc<dyn RegistryReader>, // SPEC-02 §3.4: write_reg_values
     pub exporters: Arc<dyn ExportRunner>,
     pub elevation: Arc<dyn ElevationBroker>, // SPEC-14 §4.5
@@ -225,6 +226,17 @@ flowchart TD
 - Ретраи — только на открытие. Нарушение блокировки при чтении (`LockFileEx`, ошибки 32/33) — ретрай всей записи по той же политике (T-10-07).
 - Коды: 206 → `path_too_long`, NotFound → `not_found`, PermissionDenied → `access_denied`, 32/33 → `locked[]`, прочее → `io`.
 - `changed_during_read`: прочитано не столько байт, сколько было при открытии, или у открытого дескриптора изменились размер или mtime; если метаданные не читаются повторно — `true`.
+
+Фаза файлов, уточнения (T-10-07):
+- **Исключения** — как в `measure`: если корень находки покрыт исключением по полному пути (`explicit_root`, SPEC-03 §4.5), обход идёт с `excludes_names_only`, иначе с `excludes`. Лимитов глубины и числа записей у обхода в бэкапе нет.
+- **Порядок** категорий — SPEC-09 §4.8; при равенстве — порядок отчёта.
+- **Дедуп:** файл достаётся находке с самым глубоким корнем, которая его выбирает и чей обход его действительно запишет (с учётом её фильтра исключений; пустые папки записывают только находки без `include`); при равных корнях — той, у которой задан `include`, затем более ранней. Находка, все файлы которой сохранены в других находках, — `complete` с 0 файлов.
+- **Статусы находок:** нет файлов, нет корня или нет файла `Target::File` → `skipped` + `errors[not_found]`; сохранено не всё → `partial`; не сохранено ничего → `failed`, но если причина только в cloud-only — `partial` (FR-10-15).
+- **Ссылки:** только запись в манифесте; ссылка на папку записывается независимо от `include`, к ссылке на файл `include` применяется. `link_target`: абсолютный путь и путь от корня диска (`\Users\…`) хранятся как шаблон; относительный — как есть, но если он выходит за корень находки, то тоже как шаблон. Имя пользователя в `link_target` не попадает: если оно осталось после преобразования, применяется `sk_core::privacy::redact`. Если ссылка — сам корень находки, `archive_path` = `files/<id>`, находка `skipped` + `not_found`. Неизвестный reparse-тег дополнительно даёт `errors[io]`.
+- **Записи `dir`** — только для действительно пустых папок и только при пустом `include`.
+- **Коллизия имён** после экранирования → `errors[name_invalid]`, второй файл не сохраняется.
+- **`source`** = шаблон корня + относительный путь; `{` и `}` в именах пишутся как `%7B` и `%7D`, иначе шаблон не разбирается. Настоящее имя остаётся в `archive_path`.
+- **`entries.jsonl`:** для `dir` — внутри `.partial`; для `zip` `.partial` — файл, поэтому журнал лежит рядом: `<name>.zip.partial.entries.jsonl`. Он удаляется вместе с `.partial` или после финализации.
 
 Контейнер пишется через внутренний (`pub(crate)`) трейт `ArchiveSink` (`ZipSink`/`DirSink`): ошибка чтения источника — запись откатывается, бэкап продолжается; ошибка записи — остановка; отмена проверяется в цикле копирования каждые 8 МиБ. Детали (T-10-04):
 - zip: zip64-заголовок локальной записи, если ожидаемый размер ≥ 2 ГиБ (запас на рост файла при чтении); флаг EFS у не-ASCII имён (ASCII-имена одинаковы в UTF-8 и CP437); DOS-время — локальное (при ошибке — UTC); атрибуты — MS-DOS external attributes; в NTFS extra field atime = mtime; при `compression_level = 0` всё `Stored`.
@@ -421,7 +433,7 @@ pub struct LockingProcess { pub pid: u32, pub name: String, pub app_name: String
 - [x] **T-10-04** — Абстракция `ArchiveSink` с реализациями `ZipSink` (deflate/stored по расширению, zip64, UTF-8, extra fields времени) и `DirSink` (SetFileTime, атрибуты). *Готово, когда:* round-trip тест для обоих.
 - [x] **T-10-05** — Открытие исходных файлов с шарингом и ретраями (FR-10-05), `HashingReader` (blake3 tee), проверка `changed_during_read`. *Зависит:* T-10-04.
 - [x] **T-10-06** — Restart Manager: `sk-core::win::restart_manager` (SPEC-02 §3.8) и `sk-backup::lockers::find_lockers` + заглушка для не-Windows. *Готово, когда:* Windows-тест с блокирующим дочерним процессом.
-- [ ] **T-10-07** — Фаза файлов: ленивое перечисление через `FsScanner::walk` (SPEC-03), порядок по категории и score, дедуп, проверка отмены, `entries.jsonl`. *Зависит:* T-10-05, SPEC-03 T-03-xx (walk).
+- [x] **T-10-07** — Фаза файлов: ленивое перечисление через `FsScanner::walk` (SPEC-03), порядок по категории и score, дедуп, проверка отмены, `entries.jsonl`. *Зависит:* T-10-05, SPEC-03 T-03-xx (walk).
 - [ ] **T-10-08** — Фаза реестра: `reg.exe export` + `write_reg_values` для нерекурсивного случая. *Готово, когда:* Windows-тест.
 - [ ] **T-10-09** — Фаза экспортов через `ExportRunner`, обработка `requires_elevation` (вызов хелпера SPEC-14 через колбэк `ElevationBroker`). Перед `checklist` (выполняется последним) заполняет его `params` по выбранным находкам (SPEC-06 §4.7): `credentials`, `browsers`, `unpushed_repos`, `cloud_only_files`. *Зависит:* SPEC-06 §4.1, SPEC-14 T-14-05.
 - [ ] **T-10-10** — `BackupSession`: `begin/retry_locked/finalize/abort`, атомарность `.partial` → rename, суффиксы имён, `StalePartial`. *Зависит:* T-10-07..09.

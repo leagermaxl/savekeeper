@@ -11,6 +11,8 @@ publish.workspace = true
 [dependencies]
 # blake3 of every entry, hashed while it is copied (SPEC-10 §4.3, FR-10-02).
 blake3.workspace = true
+# `include`/`exclude` of a `FileSet` for `FsScanner::walk` (SPEC-10 §4.3).
+globset.workspace = true
 # JSON Schema of `manifest.json`, the contract for SPEC-13 (SPEC-10 §4.4).
 schemars.workspace = true
 # Backup passphrase (SPEC-10 §4.7): redacted `Debug`, zeroed on drop.
@@ -34,6 +36,8 @@ insta.workspace = true
 # Temporary target folders of the `estimate` tests, under `target/tmp` (SPEC-10 T-10-03).
 tempfile.workspace = true
 time = { workspace = true, features = ["macros"] }
+# Event channel of the file phase tests.
+tokio = { workspace = true, features = ["sync"] }
 
 [lints]
 workspace = true

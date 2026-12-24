@@ -169,7 +169,7 @@ fn hashing_reader_hashes_and_counts_what_is_read() {
     let copied = io::copy(&mut reader, &mut out).unwrap();
     assert_eq!(copied, data.len() as u64);
     assert_eq!(out, data);
-    assert_eq!(reader.bytes_read(), data.len() as u64);
+    assert_eq!(reader.finish().bytes, data.len() as u64);
     let hashed = reader.finish();
     assert_eq!(hashed.bytes, data.len() as u64);
     assert_eq!(hashed.blake3, blake3::hash(&data).to_hex().to_string());

@@ -11,9 +11,6 @@
 //! copy [`SourceFile::changed_during_read`] tells whether the file changed
 //! meanwhile (flag `changed_during_read`).
 
-// Consumed by the file phase (T-10-07); until then only the tests use it.
-#![cfg_attr(not(test), allow(dead_code))]
-
 use std::fs::{File, Metadata, OpenOptions};
 use std::io::{self, ErrorKind, Read};
 use std::path::Path;
@@ -146,7 +143,8 @@ impl OpenError {
         }
     }
 
-    fn from_io(e: io::Error) -> Self {
+    /// The error for a failed open or read.
+    pub fn from_io(e: io::Error) -> Self {
         if is_lock_error(&e) {
             return Self::Locked(e);
         }
@@ -230,7 +228,7 @@ pub(crate) fn open_source(
 /// repeats; no delays means no wait). `wait` returns `false` when cancelled.
 /// Other errors are returned at once; after the last retry the last
 /// `Locked` error is returned.
-fn with_retries<T>(
+pub(crate) fn with_retries<T>(
     policy: &RetryPolicy,
     wait: &mut dyn FnMut(Duration) -> bool,
     op: &mut dyn FnMut() -> Result<T, OpenError>,
@@ -259,7 +257,7 @@ fn with_retries<T>(
 
 /// Sleeps for `delay` in steps of at most [`CANCEL_POLL`]; `false` if `cancel`
 /// was triggered before or during the wait.
-fn wait(delay: Duration, cancel: &CancellationToken) -> bool {
+pub(crate) fn wait(delay: Duration, cancel: &CancellationToken) -> bool {
     let mut left = delay;
     loop {
         if cancel.is_cancelled() {
@@ -340,11 +338,6 @@ impl<R: Read> HashingReader<R> {
             hasher: blake3::Hasher::new(),
             bytes: 0,
         }
-    }
-
-    /// Number of bytes read so far.
-    pub fn bytes_read(&self) -> u64 {
-        self.bytes
     }
 
     /// Hash and size of everything read so far.

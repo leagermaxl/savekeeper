@@ -4,9 +4,6 @@
 //! Every path built here uses `/` as the separator and never starts with `/`,
 //! so it is valid both as a zip entry name and relative to a `dir` backup.
 
-// Consumed by the write phases (T-10-07..09); until then only the tests use it.
-#![cfg_attr(not(test), allow(dead_code))]
-
 use std::borrow::Cow;
 use std::path::{Component, Path};
 
@@ -62,6 +59,7 @@ pub(crate) fn finding_dir(id: &FindingId) -> String {
 }
 
 /// Archive path of a registry finding: `registry/<id>.reg`.
+#[cfg_attr(not(test), allow(dead_code))] // Registry phase, T-10-08.
 pub(crate) fn registry_path(id: &FindingId) -> String {
     format!("{REGISTRY_DIR}/{}.reg", id.as_str())
 }
@@ -85,6 +83,7 @@ pub(crate) fn file_entry(id: &FindingId, source: &Path) -> Option<ArchivePath> {
 
 /// Archive path of a file produced by a system exporter:
 /// `system/<exporter_id>/<path relative to the export folder>`.
+#[cfg_attr(not(test), allow(dead_code))] // Export phase, T-10-09.
 pub(crate) fn export_entry(exporter_id: &str, relative: &Path) -> Option<ArchivePath> {
     let dir = escape_name(exporter_id);
     build(format!("{SYSTEM_DIR}/{dir}"), relative)

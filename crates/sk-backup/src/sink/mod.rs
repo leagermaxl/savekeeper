@@ -8,7 +8,7 @@
 //! ([`SinkError::Target`], the backup stops). A failed or cancelled entry is
 //! removed from the container again.
 
-// Consumed by the write phases (T-10-07..10); until then only the tests use it.
+// The sinks are created by the backup session (T-10-10); until then only the tests do it.
 #![cfg_attr(not(test), allow(dead_code, unused_imports))]
 
 mod dir_sink;

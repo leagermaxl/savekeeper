@@ -3,6 +3,7 @@
 mod archive_path;
 mod error;
 mod estimate;
+mod files;
 mod lockers;
 mod manifest;
 mod schema;
