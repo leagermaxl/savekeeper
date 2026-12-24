@@ -62,6 +62,9 @@ pub(crate) enum FilesError {
     /// `entries.jsonl` is not what was written into it. Only `finalize` checks that.
     #[error("entries.jsonl cannot be used: {0}")]
     EntryLog(#[source] io::Error),
+    /// The written container cannot be read back. Only `finalize` does that.
+    #[error("cannot read the backup back: {0}")]
+    Unreadable(#[source] io::Error),
 }
 
 /// The file phase and what it works with.

@@ -13,17 +13,18 @@ use sk_core::CancellationToken;
 use time::OffsetDateTime;
 
 use super::names::exists;
-use super::owned::{self, Kind, PAUSES_MS};
+use super::owned::PAUSES_MS;
 use super::{closed, manifest_file, BackupSession};
 use crate::files::FilesError;
 use crate::sink::{SinkEntry, SinkError};
+use crate::source::{Hashed, HashingReader};
 use crate::{
     BackupError, BackupManifest, BackupResult, BackupStatus, ErrorCode, ManifestContainer,
     ManifestError, Verification,
 };
 
 /// The last file of a backup (§4.2).
-const MANIFEST: &str = "manifest.json";
+pub(super) const MANIFEST: &str = "manifest.json";
 
 impl BackupSession {
     /// See [`finalize`](super::finalize).
@@ -36,6 +37,14 @@ impl BackupSession {
             Ok(manifest) => manifest,
             Err(stop) => return Err(self.stop(stop, keep)),
         };
+        if manifest.status == BackupStatus::VerifyFailed {
+            self.partial.keep();
+            return Ok(BackupResult {
+                output_path: self.partial.path().to_path_buf(),
+                status: manifest.status,
+                manifest,
+            });
+        }
         let output_path = match self.rename() {
             Ok(path) => path,
             Err(source) => {
@@ -56,8 +65,7 @@ impl BackupSession {
     }
 
     /// Writes the rest of the container and closes it. After an error the container is
-    /// not complete; once it is, nothing here may fail, because the caller throws an
-    /// incomplete one away.
+    /// not complete; once it is, nothing here may fail.
     fn complete(&mut self, cancel: &CancellationToken) -> Result<BackupManifest, FilesError> {
         if let Some(e) = self.broken.take() {
             return Err(FilesError::Target(e));
@@ -65,6 +73,9 @@ impl BackupSession {
         if cancel.is_cancelled() {
             return Err(FilesError::Cancelled);
         }
+        self.completing = true;
+        self.partial.keep();
+        self.journal.keep();
         if let Err(e) = self.remove_temp() {
             self.report_temp(&e);
         }
@@ -76,14 +87,13 @@ impl BackupSession {
         } else {
             BackupStatus::CompleteWithIssues
         };
-        let mut manifest = self.write_manifest(status, cancel)?;
+        // T-10-12: encryption of the verified zip.
+        if self.request.options.verify {
+            return self.complete_verified(status, cancel);
+        }
+        let (mut manifest, _) = self.write_manifest(status, Verification::default(), cancel)?;
         // Also puts it on the disk: that must be done before it gets the final name.
         manifest.totals.archive_bytes = self.close()?;
-
-        // T-10-11: verification of the closed container (`options.verify`); until then
-        // `verification.performed` is `false`.
-        // T-10-12: encryption of the verified zip.
-
         self.remove_journal();
         Ok(manifest)
     }
@@ -99,11 +109,13 @@ impl BackupSession {
             }));
         }
         let damaged = matches!(stop, FilesError::EntryLog(_));
-        let partial = if keep || damaged {
+        // All files are written: they are not thrown away for an error.
+        let complete = self.completing && !matches!(stop, FilesError::Cancelled);
+        let partial = if keep || damaged || complete {
             self.partial.keep();
             self.journal.keep();
             // A damaged journal stays: it may tell more than the manifest made of it.
-            if self.write_incomplete(&stop).is_ok() && !damaged {
+            if self.write_incomplete(&stop).is_ok() && !damaged && !complete {
                 self.remove_journal();
             }
             Some(self.partial.path().to_path_buf())
@@ -160,6 +172,10 @@ impl BackupSession {
             FilesError::EntryLog(_) => BackupError::EntryLog {
                 partial: self.partial.path().to_path_buf(),
             },
+            FilesError::Unreadable(source) => BackupError::Unverified {
+                partial: self.partial.path().to_path_buf(),
+                source,
+            },
         }
     }
 
@@ -170,7 +186,7 @@ impl BackupSession {
             source: None,
             code: match stop {
                 FilesError::Cancelled => ErrorCode::Cancelled,
-                FilesError::Target(_) | FilesError::EntryLog(_) => ErrorCode::Io,
+                _ => ErrorCode::Io,
             },
             message: match stop {
                 FilesError::Cancelled => "the backup was cancelled".to_owned(),
@@ -178,25 +194,42 @@ impl BackupSession {
                 FilesError::EntryLog(e) => {
                     format!("the list of saved files is damaged, some may be missing in it: {e}")
                 }
+                FilesError::Unreadable(e) => {
+                    format!("the backup could not be read back to verify it: {e}")
+                }
             },
         });
-        if self.request.options.format == BackupFormat::Dir {
-            // Half written, and a virus scanner did not let the sink remove it.
-            let written = self.partial.path().join(MANIFEST);
-            if exists(&written) {
-                owned::remove(&written, Kind::File).map_err(FilesError::Target)?;
-            }
-        }
         // The token of the backup is cancelled already.
-        let written = self.write_manifest(BackupStatus::Incomplete, &CancellationToken::new());
+        let written = self.retract_manifest().and_then(|()| {
+            self.write_manifest(
+                BackupStatus::Incomplete,
+                Verification::default(),
+                &CancellationToken::new(),
+            )
+        });
         // Also without the manifest: a closed zip can be opened.
         self.close()?;
         written.map(drop)
     }
 
+    /// Takes a manifest that is not true any more out of the container.
+    pub(super) fn retract_manifest(&mut self) -> Result<(), FilesError> {
+        let sink = self.sink.as_mut().ok_or_else(closed)?;
+        sink.reopen().map_err(write_error)?;
+        let mut pauses = PAUSES_MS.iter();
+        loop {
+            // A virus scanner may read it; then the sink could not remove it either when
+            // it was half written.
+            match (sink.retract(MANIFEST), pauses.next()) {
+                (Err(_), Some(ms)) => sleep(Duration::from_millis(*ms)),
+                (result, _) => return result.map_err(write_error),
+            }
+        }
+    }
+
     /// Removes the journal: it is not a part of the backup, and everything in it is in
     /// the manifest now. A leftover is harmless and does not fail the backup.
-    fn remove_journal(&mut self) {
+    pub(super) fn remove_journal(&mut self) {
         if let Err(e) = self.journal.remove() {
             self.journal.report(&e);
         }
@@ -208,7 +241,7 @@ impl BackupSession {
             .temp
             .as_ref()
             .and_then(|temp| PathTemplate::parse(temp.shown()).ok());
-        self.state.errors.push(ManifestError {
+        let error = ManifestError {
             finding_id: None,
             source,
             code: ErrorCode::Io,
@@ -216,28 +249,27 @@ impl BackupSession {
                 "the temporary folder could not be removed; it may hold passwords, \
                  delete it by hand: {e}"
             ),
-        });
+        };
+        // `stop` tries once more after `complete`.
+        let index = *self.temp_error.get_or_insert(self.state.errors.len());
+        match self.state.errors.get_mut(index) {
+            Some(reported) => *reported = error,
+            None => self.state.errors.push(error),
+        }
     }
 
-    /// Writes `manifest.json` and returns it without the entries.
-    fn write_manifest(
-        &mut self,
+    /// The manifest without the entries. `archive_bytes` is the size of the container
+    /// before the manifest is in it.
+    pub(super) fn manifest(
+        &self,
         status: BackupStatus,
-        cancel: &CancellationToken,
-    ) -> Result<BackupManifest, FilesError> {
-        let (Some(sink), Some(log)) = (&mut self.sink, &mut self.log) else {
-            return Err(closed());
-        };
-        log.flush().map_err(FilesError::Target)?;
-        let journal = log.read_back().map_err(FilesError::EntryLog)?;
-        // Only an unfinished backup may miss entries.
-        let expected = (status != BackupStatus::Incomplete).then(|| log.written());
+        verification: Verification,
+        archive_bytes: u64,
+    ) -> BackupManifest {
         let mut totals = self.state.totals();
-        // The size of the archive with the manifest in it cannot be in the manifest.
-        totals.archive_bytes = sink.size();
-        let finished_at = OffsetDateTime::now_utc();
+        totals.archive_bytes = archive_bytes;
         let report = &self.request.report;
-        let manifest = BackupManifest {
+        BackupManifest {
             format: BackupManifest::FORMAT.to_owned(),
             schema_version: BackupManifest::SCHEMA_VERSION,
             status,
@@ -245,7 +277,7 @@ impl BackupSession {
             scan_id: report.scan_id,
             app_version: self.app_version.clone(),
             created_at: self.created_at,
-            finished_at,
+            finished_at: OffsetDateTime::now_utc(),
             container: ManifestContainer {
                 format: self.request.options.format,
                 encrypted: false,
@@ -263,35 +295,51 @@ impl BackupSession {
             locked: manifest_file::locked(&self.state),
             errors: manifest_file::errors(&self.state, &self.env),
             totals,
-            verification: Verification::default(),
+            verification,
+        }
+    }
+
+    /// Writes `manifest.json`; returns it without the entries, and its hash.
+    pub(super) fn write_manifest(
+        &mut self,
+        status: BackupStatus,
+        verification: Verification,
+        cancel: &CancellationToken,
+    ) -> Result<(BackupManifest, Hashed), FilesError> {
+        let sink = self.sink.as_mut().ok_or_else(closed)?;
+        sink.reopen().map_err(write_error)?;
+        let archive_bytes = sink.size();
+        let manifest = self.manifest(status, verification, archive_bytes);
+        let (Some(sink), Some(log)) = (&mut self.sink, &mut self.log) else {
+            return Err(closed());
         };
-        let mut json = manifest_file::reader(&manifest, journal, expected)?;
+        log.flush().map_err(FilesError::Target)?;
+        let journal = log.read_back().map_err(FilesError::EntryLog)?;
+        // Only an unfinished backup may miss entries.
+        let expected = (status != BackupStatus::Incomplete).then(|| log.written());
+        let json = manifest_file::reader(&manifest, journal, expected)?;
+        let mut json = HashingReader::new(json);
         let entry = SinkEntry {
             archive_path: MANIFEST,
             size_hint: 0,
-            mtime: Some(finished_at),
+            mtime: Some(manifest.finished_at),
             ctime: None,
             attributes: &[],
             last: true,
         };
         match sink.add_file(&entry, &mut json, cancel) {
-            Ok(_) => Ok(manifest),
-            Err(SinkError::Cancelled) => Err(FilesError::Cancelled),
-            Err(SinkError::Target(e)) => Err(FilesError::Target(e)),
+            Ok(_) => Ok((manifest, json.finish())),
             // The source is the journal.
             Err(SinkError::Source(e)) => Err(FilesError::EntryLog(e)),
-            Err(e) => Err(FilesError::Target(io::Error::other(e))),
+            Err(e) => Err(write_error(e)),
         }
     }
 
     /// Closes the container and the journal; returns the size of the container.
-    fn close(&mut self) -> Result<u64, FilesError> {
+    pub(super) fn close(&mut self) -> Result<u64, FilesError> {
         self.log = None;
         let sink = self.sink.take().ok_or_else(closed)?;
-        sink.finish().map_err(|e| match e {
-            SinkError::Target(e) => FilesError::Target(e),
-            e => FilesError::Target(io::Error::other(e)),
-        })
+        sink.finish().map_err(write_error)
     }
 
     /// Gives the `.partial` the first final name that is free, never replacing anything:
@@ -311,5 +359,14 @@ impl BackupSession {
                 },
             }
         }
+    }
+}
+
+/// A failure to write the container.
+pub(super) fn write_error(e: SinkError) -> FilesError {
+    match e {
+        SinkError::Cancelled => FilesError::Cancelled,
+        SinkError::Target(e) => FilesError::Target(e),
+        e => FilesError::Target(io::Error::other(e)),
     }
 }

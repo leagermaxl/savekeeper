@@ -468,20 +468,22 @@ pub struct Verification {
     pub performed: bool,
     /// Every entry matched.
     pub ok: bool,
-    /// Entries checked.
+    /// Saved files that were compared, without `manifest.json` itself.
     pub checked_files: u64,
-    /// Entries that did not match.
+    /// What did not match; at most 1000, the number of others is in `errors`.
     pub mismatches: Vec<VerificationMismatch>,
 }
 
-/// An entry whose content read back differs from the manifest.
+/// Something in the container that differs from the manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub struct VerificationMismatch {
-    /// Path in the archive.
+    /// Path in the archive; empty for the directory of a zip.
     pub archive_path: String,
-    /// BLAKE3 in the manifest.
-    pub expected_blake3: String,
-    /// BLAKE3 read back; `null` if the entry is missing or unreadable.
+    /// BLAKE3 in the manifest; `null` if there is none: an entry of a zip that the backup
+    /// did not write, a second one with the same name, or a missing or replaced folder.
+    pub expected_blake3: Option<String>,
+    /// BLAKE3 read back; `null` if the entry is missing or unreadable, or `expected_blake3`
+    /// is `null`.
     pub actual_blake3: Option<String>,
 }

@@ -9,6 +9,8 @@
 //! removed from the container again.
 
 mod dir_sink;
+mod zip_file;
+mod zip_layout;
 mod zip_sink;
 
 use std::fs::OpenOptions;
@@ -20,6 +22,7 @@ use time::OffsetDateTime;
 use crate::FileAttribute;
 
 pub(crate) use dir_sink::DirSink;
+pub(crate) use zip_layout::{local_header_matches, CommonFields, Layout, CONFIG as ZIP_CONFIG};
 pub(crate) use zip_sink::ZipSink;
 
 /// Size of the copy buffer (NFR-10-02).
@@ -77,7 +80,25 @@ pub(crate) trait ArchiveSink: Send {
     /// compressor and without the central directory.
     fn size(&self) -> u64;
 
-    /// Completes the container and flushes it to disk; returns its size in
+    /// Completes the container and flushes it to disk; returns its size in bytes. What is
+    /// in it can be read now by opening it again. A `zip` stays open here, so that nobody
+    /// can replace it before [`reopen`](Self::reopen).
+    fn seal(&mut self) -> Result<u64, SinkError>;
+
+    /// Lets files be added to a sealed container; nothing in it is written again but the
+    /// directory of a `zip`, after the added files. Does nothing if it is not sealed.
+    fn reopen(&mut self) -> Result<(), SinkError>;
+
+    /// Takes the file `archive_path` out of an open container, if it is there and nothing
+    /// was added after it.
+    fn retract(&mut self, archive_path: &str) -> Result<(), SinkError>;
+
+    /// What the directory of the sealed `zip` must say; `None` for a folder.
+    fn layout(&self) -> Option<Layout> {
+        None
+    }
+
+    /// Seals the container if it is not sealed, and closes it; returns its size in
     /// bytes (`totals.archive_bytes`).
     fn finish(self: Box<Self>) -> Result<u64, SinkError>;
 }
@@ -113,6 +134,9 @@ pub(crate) enum SinkError {
     /// The path is not a valid relative `/`-separated path (`name_invalid`).
     #[error("invalid path in the backup: {0:?}")]
     InvalidPath(String),
+    /// The directory of a sealed `zip` is not the one that was written; nothing was added.
+    #[error("the directory of the archive is damaged")]
+    Damaged,
     /// The operation was cancelled; the entry was not written.
     #[error("cancelled")]
     Cancelled,
@@ -204,3 +228,6 @@ fn copy(
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod zip_layout_tests;

@@ -1130,13 +1130,13 @@
       "description": "Result of the verification after writing (FR-10-09).",
       "properties": {
         "checked_files": {
-          "description": "Entries checked.",
+          "description": "Saved files that were compared, without `manifest.json` itself.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
         },
         "mismatches": {
-          "description": "Entries that did not match.",
+          "description": "What did not match; at most 1000, the number of others is in `errors`.",
           "items": {
             "$ref": "#/$defs/VerificationMismatch"
           },
@@ -1160,27 +1160,29 @@
       "type": "object"
     },
     "VerificationMismatch": {
-      "description": "An entry whose content read back differs from the manifest.",
+      "description": "Something in the container that differs from the manifest.",
       "properties": {
         "actual_blake3": {
-          "description": "BLAKE3 read back; `null` if the entry is missing or unreadable.",
+          "description": "BLAKE3 read back; `null` if the entry is missing or unreadable, or `expected_blake3`\nis `null`.",
           "type": [
             "string",
             "null"
           ]
         },
         "archive_path": {
-          "description": "Path in the archive.",
+          "description": "Path in the archive; empty for the directory of a zip.",
           "type": "string"
         },
         "expected_blake3": {
-          "description": "BLAKE3 in the manifest.",
-          "type": "string"
+          "description": "BLAKE3 in the manifest; `null` if there is none: an entry of a zip that the backup\ndid not write, a second one with the same name, or a missing or replaced folder.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
-        "archive_path",
-        "expected_blake3"
+        "archive_path"
       ],
       "type": "object"
     }

@@ -13,18 +13,31 @@ use sk_core::path::to_extended;
 use crate::sink::not_replaceable;
 use crate::ManifestEntry;
 
-/// Number and total length of lines.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// Number, total length and blake3 of lines.
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Lines {
     pub count: u64,
     pub bytes: u64,
+    hasher: blake3::Hasher,
 }
 
 impl Lines {
-    /// Adds a line of `len` bytes with its end.
-    pub fn add(&mut self, len: usize) {
+    /// Adds a line, given with its end.
+    pub fn add(&mut self, line: &[u8]) {
         self.count += 1;
-        self.bytes += len as u64;
+        self.bytes += line.len() as u64;
+        self.hasher.update(line);
+    }
+
+    /// blake3 of everything added.
+    pub fn hash(&self) -> blake3::Hash {
+        self.hasher.finalize()
+    }
+}
+
+impl PartialEq for Lines {
+    fn eq(&self, other: &Self) -> bool {
+        (self.count, self.bytes, self.hash()) == (other.count, other.bytes, other.hash())
     }
 }
 
@@ -51,18 +64,24 @@ impl EntryLog {
         let mut line = serde_json::to_vec(entry)?;
         line.push(b'\n');
         self.out.write_all(&line)?;
-        self.written.add(line.len());
+        self.written.add(&line);
         Ok(())
     }
 
     /// The entries appended so far: what the file must hold.
-    pub fn written(&self) -> Lines {
-        self.written
+    pub fn written(&self) -> &Lines {
+        &self.written
     }
 
     /// Writes buffered entries to the file.
     pub fn flush(&mut self) -> io::Result<()> {
         self.out.flush()
+    }
+
+    /// Writes the entries to the file and waits until they are on the disk.
+    pub fn persist(&mut self) -> io::Result<()> {
+        self.flush()?;
+        self.out.get_ref().sync_data()
     }
 
     /// The file, at its start, to read it back. It is the same open file, so nothing can

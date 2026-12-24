@@ -2,6 +2,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
@@ -139,7 +140,67 @@ async fn full_disk_and_lost_target_at_every_stage() {
                         }
                         other => panic!("{other:?}"),
                     };
-                    assert_stopped(&world, partial.as_deref(), ErrorCode::Io);
+                    if stage == "manifest.json" {
+                        assert_kept(&world, &partial.unwrap(), ErrorCode::Io);
+                    } else {
+                        assert_stopped(&world, partial.as_deref(), ErrorCode::Io);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Checks that a container with all files is kept with its journal.
+fn assert_kept(world: &World, partial: &Path, code: ErrorCode) {
+    let manifest = assert_consistent(partial);
+    assert_eq!(manifest.status, BackupStatus::Incomplete);
+    assert!(!manifest.verification.performed);
+    assert_eq!(manifest.errors.last().unwrap().code, code);
+    let journal = match world.options.format {
+        BackupFormat::Zip => world.target().join("backup.zip.partial.entries.jsonl"),
+        BackupFormat::Dir => partial.join("entries.jsonl"),
+    };
+    assert!(journal.exists());
+    let names = world.in_target();
+    assert!(names.iter().all(|n| n.contains(".partial")), "{names:?}");
+}
+
+/// All files are written, but the container cannot be completed: neither before the
+/// verification nor without one, and the target takes nothing more.
+#[tokio::test]
+async fn failed_seal_keeps_everything() {
+    for format in FORMATS {
+        for (verify, stage) in [(true, SEALED), (false, "manifest.json"), (false, CLOSED)] {
+            for again in [false, true] {
+                let mut world = World::new(format).keep_partial(false);
+                world.options.verify = verify;
+                let failed = AtomicBool::new(false);
+                world.on_file(move |path| {
+                    let stopped = failed.load(Ordering::SeqCst);
+                    if (path == stage && !stopped) || (again && stopped) {
+                        failed.store(true, Ordering::SeqCst);
+                        return Err(SinkError::Target(ErrorKind::StorageFull.into()));
+                    }
+                    Ok(())
+                });
+                let BackupError::DiskFull {
+                    partial: Some(partial),
+                    ..
+                } = world.run().await.unwrap_err()
+                else {
+                    panic!("{stage}");
+                };
+                assert!(partial.exists());
+                let names = world.in_target();
+                assert!(names.iter().all(|n| n.contains(".partial")), "{names:?}");
+                let journal = match format {
+                    BackupFormat::Zip => world.target().join("backup.zip.partial.entries.jsonl"),
+                    BackupFormat::Dir => partial.join("entries.jsonl"),
+                };
+                assert!(!fs::read(journal).unwrap().is_empty());
+                if !again && stage != CLOSED {
+                    assert_kept(&world, &partial, ErrorCode::Io);
                 }
             }
         }
@@ -150,8 +211,8 @@ async fn full_disk_and_lost_target_at_every_stage() {
 /// with the journal, which tells what is in it.
 #[tokio::test]
 async fn partial_without_a_manifest_keeps_its_journal() {
-    for format in FORMATS {
-        let mut world = World::new(format).keep_partial(true);
+    for (format, keep) in FORMATS.into_iter().flat_map(|f| [(f, false), (f, true)]) {
+        let mut world = World::new(format).keep_partial(keep);
         world.on_file(|path| match path {
             "manifest.json" => Err(SinkError::Target(ErrorKind::StorageFull.into())),
             _ => Ok(()),
@@ -202,7 +263,7 @@ async fn dropped_while_an_export_runs() {
 #[tokio::test]
 async fn damaged_journal_does_not_make_a_finished_backup() {
     type Damage = fn(&str) -> String;
-    let damages: [(Damage, usize); 5] = [
+    let damages: [(Damage, usize); 6] = [
         // Torn last line, a missing line at the end and in the middle, nothing at all.
         (|text| text[..text.len() - 1].to_owned(), 4),
         (
@@ -216,6 +277,8 @@ async fn damaged_journal_does_not_make_a_finished_backup() {
         (|_| String::new(), 0),
         // Something added.
         (|text| format!("{text}x"), 5),
+        // Another size, but the same length and valid JSON.
+        (|text| text.replacen("\"size\":1", "\"size\":2", 1), 5),
     ];
     for format in FORMATS {
         for keep in [false, true] {

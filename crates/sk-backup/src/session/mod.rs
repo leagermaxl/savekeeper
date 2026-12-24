@@ -1,6 +1,6 @@
 //! The backup session (SPEC-10 §4.1, §4.3): `begin` writes everything selected into
 //! `<name>.partial`, `retry_locked` tries the locked files again, `finalize` writes the
-//! manifest and gives the backup its final name, `abort` ends it without one.
+//! manifest, verifies the backup and gives it its final name, `abort` ends it without one.
 //!
 //! Nothing has the final name before everything is written, and no existing file gets
 //! replaced (FR-10-07). The session removes only what it created itself ([`owned`]).
@@ -16,6 +16,7 @@ mod message;
 mod names;
 mod owned;
 mod temp;
+mod verified;
 
 use std::fmt;
 use std::io::{self, ErrorKind};
@@ -58,6 +59,8 @@ pub struct BackupSession {
     partial: Owned,
     /// Temporary folder of the export and registry phases, until it is removed.
     temp: Option<Owned>,
+    /// Index in `state.errors` of the error that `temp` could not be removed.
+    temp_error: Option<usize>,
     names: Names,
     number: u32,
     request: BackupRequest,
@@ -69,8 +72,14 @@ pub struct BackupSession {
     required_bytes: u64,
     progress: Progress,
     state: FilesState,
+    /// All files are written and the container is being completed: only a cancellation may
+    /// remove it now.
+    completing: bool,
     /// A write failed in [`retry_locked`]: the container is not to be trusted any more.
     broken: Option<io::Error>,
+    /// Called between the verification and the manifest.
+    #[cfg(test)]
+    before_manifest: Option<Box<dyn FnOnce() + Send>>,
 }
 
 impl fmt::Debug for BackupSession {
@@ -154,9 +163,15 @@ pub async fn retry_locked(
 /// Writes the manifest and gives the backup its final name: that of the target or, if
 /// it is taken, with ` (2)`, ` (3)`, …
 ///
-/// Errors are the same as those of [`begin`], and [`BackupError::EntryLog`] and
-/// [`BackupError::Rename`], after which the `.partial` is always kept. Once the manifest is written, a
-/// cancellation comes too late.
+/// With `options.verify` everything is read back first (FR-10-09). If something differs,
+/// the result has the status [`VerifyFailed`](crate::BackupStatus::VerifyFailed) and
+/// `output_path` is the kept `.partial`: it gets no final name.
+///
+/// Errors are the same as those of [`begin`], and [`BackupError::EntryLog`],
+/// [`BackupError::Unverified`] and [`BackupError::Rename`], after which the `.partial` is
+/// always kept. Once all files are written, every error but a cancellation keeps it, with
+/// the list of saved files. Once the manifest is written, a cancellation comes too
+/// late.
 pub async fn finalize(
     session: BackupSession,
     ctx: &BackupContext,
@@ -225,6 +240,7 @@ impl BackupSession {
             journal: files.journal,
             partial: files.partial,
             temp: None,
+            temp_error: None,
             number: files.number,
             names,
             env: Arc::clone(&ctx.env),
@@ -238,7 +254,10 @@ impl BackupSession {
                 estimate.file_count,
             ),
             state: FilesState::default(),
+            completing: false,
             broken: None,
+            #[cfg(test)]
+            before_manifest: None,
             request,
         };
         session.create_temp(ctx, estimate.fs_kind == FsKind::Network);
@@ -367,6 +386,10 @@ impl BackupSession {
             temp.try_remove()?;
         }
         self.temp = None;
+        // It was reported by an earlier attempt.
+        if let Some(index) = self.temp_error.take() {
+            self.state.errors.remove(index);
+        }
         Ok(())
     }
 }
@@ -456,5 +479,11 @@ mod failure_tests;
 mod test_util;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod verify_tests;
+#[cfg(all(test, windows))]
+mod verify_win_tests;
+#[cfg(test)]
+mod verify_zip_tests;
 #[cfg(all(test, windows))]
 mod win_tests;

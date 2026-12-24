@@ -231,6 +231,37 @@ async fn cleanup_failure_of_a_cancelled_backup_is_an_error() {
     }
 }
 
+/// The folder is reported by `finalize` and then again by its cancellation.
+#[tokio::test]
+async fn temporary_folder_is_listed_once() {
+    for lets_go in [false, true] {
+        let mut world = World::new(BackupFormat::Zip).keep_partial(true);
+        let holder = hold_export(&mut world);
+        let held = Arc::clone(&holder);
+        let cancel = world.ctx.cancel.clone();
+        world.on_file(move |path| {
+            if path == "manifest.json" && !cancel.is_cancelled() {
+                cancel.cancel();
+                if lets_go {
+                    *held.lock().unwrap() = None;
+                }
+                return Err(SinkError::Cancelled);
+            }
+            Ok(())
+        });
+        assert!(world.run().await.unwrap_err().is_cancelled());
+        *holder.lock().unwrap() = None;
+        let manifest = assert_consistent(&world.target().join("backup.zip.partial"));
+        let codes: Vec<_> = manifest.errors.iter().map(|e| e.code).collect();
+        if lets_go {
+            // Gone after all.
+            assert_eq!(codes, [ErrorCode::Cancelled]);
+        } else {
+            assert_eq!(codes, [ErrorCode::Io, ErrorCode::Cancelled]);
+        }
+    }
+}
+
 /// Junctions in what the session removes are not followed.
 #[tokio::test]
 async fn removal_does_not_follow_links() {

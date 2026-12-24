@@ -7,7 +7,8 @@ use crate::EstimateBlocker;
 
 /// Failure of a backup operation.
 ///
-/// `partial` is the unfinished backup that was kept (`keep_partial_on_cancel`, FR-10-08)
+/// `partial` is the unfinished backup that was kept (`keep_partial_on_cancel`, FR-10-08,
+/// or an error after all files were written, §4.3)
 /// or, from [`retry_locked`](crate::retry_locked), still belongs to the session.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -74,6 +75,16 @@ pub enum BackupError {
     EntryLog {
         /// The kept `.partial`.
         partial: PathBuf,
+    },
+    /// The backup is written, but it cannot be read back to verify it (FR-10-09), e.g. the
+    /// drive was removed. The `.partial` is always kept: nothing in it is known to be wrong.
+    #[error("the backup is written, but {partial} cannot be verified: {source}")]
+    Unverified {
+        /// The kept `.partial`.
+        partial: PathBuf,
+        /// The OS error.
+        #[source]
+        source: io::Error,
     },
     /// Files of an unfinished backup could not be removed. The temporary folder among
     /// them may hold Wi-Fi keys, so the user must know.

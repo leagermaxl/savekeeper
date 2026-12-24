@@ -380,6 +380,15 @@ impl<F: FnMut(&str) -> Result<(), SinkError> + Send> ArchiveSink for HookSink<F>
         0
     }
 
+    fn seal(&mut self) -> Result<u64, SinkError> {
+        unreachable!("only the session finishes a container")
+    }
+    fn reopen(&mut self) -> Result<(), SinkError> {
+        unreachable!("only the session finishes a container")
+    }
+    fn retract(&mut self, _: &str) -> Result<(), SinkError> {
+        unreachable!("only the session finishes a container")
+    }
     fn finish(self: Box<Self>) -> Result<u64, SinkError> {
         Ok(0)
     }

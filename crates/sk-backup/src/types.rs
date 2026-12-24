@@ -199,13 +199,14 @@ pub enum EstimateWarning {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub struct BackupResult {
-    /// Final file or folder.
+    /// Final file or folder; with the status `VerifyFailed` the kept `.partial`.
     #[serde(with = "crate::serde_util::lossy_path")]
     #[specta(type = String)]
     pub output_path: PathBuf,
     /// Manifest written into the backup (§4.4), except that `entries` is empty: the
     /// entries are only in `manifest.json`, one per file (NFR-10-02), and
-    /// `totals.archive_bytes` is the final size of the container.
+    /// `totals.archive_bytes` is the final size of the container. A `VerifyFailed` container
+    /// may be too damaged to have a manifest; then `entries.jsonl` stays next to it.
     pub manifest: BackupManifest,
     /// Overall status; the same as `manifest.status`.
     pub status: BackupStatus,

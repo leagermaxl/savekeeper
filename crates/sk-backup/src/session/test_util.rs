@@ -104,6 +104,9 @@ impl BranchExporter for FakeBranches {
 /// What the hook gets once the container is complete and closed.
 pub(super) const CLOSED: &str = "<closed>";
 
+/// What the hook gets every time the container is finished, but not closed.
+pub(super) const SEALED: &str = "<sealed>";
+
 /// Calls a hook before every file of the container and after its end.
 struct HookSink {
     inner: Box<dyn ArchiveSink>,
@@ -125,6 +128,20 @@ impl ArchiveSink for HookSink {
     }
     fn size(&self) -> u64 {
         self.inner.size()
+    }
+    fn seal(&mut self) -> Result<u64, SinkError> {
+        let size = self.inner.seal()?;
+        (self.hook)(SEALED)?;
+        Ok(size)
+    }
+    fn reopen(&mut self) -> Result<(), SinkError> {
+        self.inner.reopen()
+    }
+    fn retract(&mut self, archive_path: &str) -> Result<(), SinkError> {
+        self.inner.retract(archive_path)
+    }
+    fn layout(&self) -> Option<crate::sink::Layout> {
+        self.inner.layout()
     }
     fn finish(self: Box<Self>) -> Result<u64, SinkError> {
         let size = self.inner.finish()?;
@@ -427,12 +444,17 @@ pub(super) fn contents(container: &Path) -> Vec<(String, Vec<u8>)> {
 
 /// `manifest.json` of a container, checked against the schema.
 pub(super) fn manifest(container: &Path) -> BackupManifest {
-    let files = contents(container);
-    let (_, json) = files
-        .iter()
-        .find(|(name, _)| name == "manifest.json")
-        .unwrap();
-    let value: serde_json::Value = serde_json::from_slice(json).unwrap();
+    // Only this file: others may be damaged.
+    let json = if container.is_dir() {
+        fs::read(container.join("manifest.json")).unwrap()
+    } else {
+        let mut zip = zip::ZipArchive::new(fs::File::open(container).unwrap()).unwrap();
+        let mut json = Vec::new();
+        let mut file = zip.by_name("manifest.json").unwrap();
+        file.read_to_end(&mut json).unwrap();
+        json
+    };
+    let value: serde_json::Value = serde_json::from_slice(&json).unwrap();
     let errors = schema_check::validate(&crate::manifest_json_schema(), &value);
     assert!(errors.is_empty(), "{errors:?}");
     serde_json::from_value(value).unwrap()

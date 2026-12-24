@@ -95,8 +95,13 @@ async fn everything_selected_is_in_the_backup() {
         assert_eq!(manifest.status, BackupStatus::Complete);
         assert_eq!(manifest.container.format, format);
         assert!(manifest.created_at <= manifest.finished_at);
-        // T-10-11 is not there yet, and the manifest must not claim it is.
-        assert_eq!(manifest.verification, Verification::default());
+        let verified = Verification {
+            performed: true,
+            ok: true,
+            checked_files: 7,
+            mismatches: vec![],
+        };
+        assert_eq!(manifest.verification, verified);
 
         // The entries are only in the file; the rest is the same.
         assert_eq!(manifest.entries.len(), 5, "4 files and an empty folder");

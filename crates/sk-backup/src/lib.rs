@@ -14,6 +14,7 @@ mod session;
 mod sink;
 mod source;
 mod types;
+mod verify;
 
 pub use error::BackupError;
 pub use estimate::estimate;

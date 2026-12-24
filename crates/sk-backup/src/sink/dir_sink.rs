@@ -114,6 +114,21 @@ impl ArchiveSink for DirSink {
         self.bytes
     }
 
+    fn seal(&mut self) -> Result<u64, SinkError> {
+        Ok(self.bytes)
+    }
+
+    fn reopen(&mut self) -> Result<(), SinkError> {
+        Ok(())
+    }
+
+    fn retract(&mut self, archive_path: &str) -> Result<(), SinkError> {
+        match fs::remove_file(self.dest(archive_path)?) {
+            Err(e) if e.kind() != ErrorKind::NotFound => Err(SinkError::Target(e)),
+            _ => Ok(()),
+        }
+    }
+
     fn finish(self: Box<Self>) -> Result<u64, SinkError> {
         Ok(self.bytes)
     }

@@ -30,6 +30,11 @@ impl Progress {
         }
     }
 
+    /// A second pass over the files, counted from the start.
+    pub fn again(&self, bytes_total: u64, files_total: u64) -> Self {
+        Self::new(self.events.clone(), bytes_total, files_total)
+    }
+
     /// Counts a written file and reports it.
     pub fn file_done(&mut self, bytes: u64, current: &str) {
         self.bytes_done = self.bytes_done.saturating_add(bytes);

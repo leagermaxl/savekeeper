@@ -277,6 +277,7 @@ pub(crate) fn rejection(e: SinkError) -> Result<String, FilesError> {
         SinkError::Duplicate(_) | SinkError::InvalidPath(_) => Ok(e.to_string()),
         SinkError::Cancelled => Err(FilesError::Cancelled),
         SinkError::Target(e) | SinkError::Source(e) => Err(FilesError::Target(e)),
+        SinkError::Damaged => Err(FilesError::Target(std::io::Error::other(e))),
     }
 }
 

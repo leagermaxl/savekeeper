@@ -88,7 +88,7 @@ fn finding(finding: &Finding, state: &FilesState, env: &Environment) -> Manifest
 pub(super) fn reader(
     manifest: &crate::BackupManifest,
     journal: File,
-    expected: Option<Lines>,
+    expected: Option<&Lines>,
 ) -> Result<impl Read, FilesError> {
     let (head, tail) = around_entries(manifest).map_err(FilesError::Target)?;
     let entries = entries(journal, expected).map_err(FilesError::EntryLog)?;
@@ -127,17 +127,19 @@ fn around_entries(manifest: &crate::BackupManifest) -> io::Result<(String, Strin
 }
 
 /// The items of the JSON array `entries` from the journal.
-fn entries(mut journal: File, expected: Option<Lines>) -> io::Result<impl Read> {
+fn entries(mut journal: File, expected: Option<&Lines>) -> io::Result<impl Read> {
     let lines = complete_lines(BufReader::with_capacity(1 << 16, &journal))?;
     let length = journal.metadata()?.len();
-    if expected.is_some_and(|expected| expected != lines || expected.bytes != length) {
-        return Err(io::Error::other("entries.jsonl is damaged"));
+    if expected.is_some_and(|expected| *expected != lines || expected.bytes != length) {
+        return Err(damaged());
     }
     journal.seek(SeekFrom::Start(0))?;
-    Ok(JoinLines {
-        lines: BufReader::with_capacity(1 << 16, journal.take(lines.bytes)),
-        comma: false,
-    })
+    let content = BufReader::with_capacity(1 << 16, journal.take(lines.bytes));
+    Ok(JoinLines::new(content, &lines))
+}
+
+fn damaged() -> io::Error {
+    io::Error::other("entries.jsonl is damaged")
 }
 
 /// The lines before the first one that is not a whole JSON value: a write to a full disk
@@ -152,16 +154,38 @@ fn complete_lines(mut journal: impl BufRead) -> io::Result<Lines> {
         if !whole {
             return Ok(lines);
         }
-        lines.add(line.len());
+        lines.add(&line);
     }
 }
 
 /// JSON Lines as array items: every line end but the last becomes a comma. There is
-/// none inside a line, because JSON escapes it.
+/// none inside a line, because JSON escapes it. They are read after they were checked, so
+/// at the end their hash is compared once more.
 struct JoinLines<R> {
     lines: R,
+    read: blake3::Hasher,
+    expected: blake3::Hash,
     /// A line has ended; a comma goes before the next one.
     comma: bool,
+}
+
+impl<R: BufRead> JoinLines<R> {
+    /// `lines` is what `checked` was made of.
+    fn new(lines: R, checked: &Lines) -> Self {
+        Self {
+            lines,
+            read: blake3::Hasher::new(),
+            expected: checked.hash(),
+            comma: false,
+        }
+    }
+
+    /// Goes over the next `n` bytes.
+    fn consume(&mut self, n: usize) -> io::Result<()> {
+        self.read.update(&self.lines.fill_buf()?[..n]);
+        self.lines.consume(n);
+        Ok(())
+    }
 }
 
 impl<R: BufRead> Read for JoinLines<R> {
@@ -169,10 +193,15 @@ impl<R: BufRead> Read for JoinLines<R> {
         let mut written = 0;
         while written < buf.len() {
             let input = self.lines.fill_buf()?;
-            let Some(first) = input.first() else { break };
+            let Some(first) = input.first() else {
+                if self.read.finalize() != self.expected {
+                    return Err(damaged());
+                }
+                break;
+            };
             if *first == b'\n' {
                 self.comma = true;
-                self.lines.consume(1);
+                self.consume(1)?;
                 continue;
             }
             if self.comma {
@@ -185,7 +214,7 @@ impl<R: BufRead> Read for JoinLines<R> {
             let n = line.unwrap_or(input.len()).min(buf.len() - written);
             buf[written..written + n].copy_from_slice(&input[..n]);
             written += n;
-            self.lines.consume(n);
+            self.consume(n)?;
         }
         Ok(written)
     }
@@ -197,10 +226,8 @@ mod tests {
 
     fn joined(text: &str, buffer: usize, step: usize) -> String {
         let complete = complete_lines(text.as_bytes()).unwrap();
-        let mut reader = JoinLines {
-            lines: BufReader::with_capacity(buffer, text.as_bytes().take(complete.bytes)),
-            comma: false,
-        };
+        let lines = BufReader::with_capacity(buffer, text.as_bytes().take(complete.bytes));
+        let mut reader = JoinLines::new(lines, &complete);
         let mut out = Vec::new();
         let mut buf = vec![0; step];
         loop {
@@ -225,6 +252,11 @@ mod tests {
                 assert_eq!(joined("[1]\n[2\0\0\n[3]\n", buffer, step), "[1]");
             }
         }
+        // The lines change after they were checked.
+        let checked = complete_lines(&b"[1]\n[2]\n"[..]).unwrap();
+        let mut reader = JoinLines::new(&b"[1]\n[3]\n"[..], &checked);
+        reader.read_to_end(&mut Vec::new()).unwrap_err();
+
         let long = "x".repeat(10_000);
         assert_eq!(joined(&format!("1\n{long}"), 100, 100), "1");
     }
