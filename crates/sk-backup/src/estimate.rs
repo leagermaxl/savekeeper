@@ -14,9 +14,10 @@ use sk_core::model::{Category, Finding, FindingId, Sensitivity, Target};
 use sk_core::path::{starts_with_ci, to_extended};
 
 use crate::error::BackupError;
+use crate::session::is_temp_name;
 use crate::types::{
-    BackupEstimate, BackupRequest, BackupTarget, EstimateBlocker, EstimateWarning, FsKind,
-    FsLimitSubject,
+    BackupEstimate, BackupOptions, BackupRequest, BackupTarget, EstimateBlocker, EstimateWarning,
+    FsKind, FsLimitSubject,
 };
 
 const MIB: u64 = 1 << 20;
@@ -105,7 +106,8 @@ fn can_create_file(dir: &Path) -> bool {
 }
 
 /// `.partial` backups in `dir`: files `*.zip.partial` and `*.zip.age.partial`, and
-/// folders `*.partial` that contain `manifest.json`, `entries.jsonl` or `files/`.
+/// folders `*.partial` that contain `manifest.json`, `entries.jsonl` or `files/`, and
+/// temporary folders of a crashed backup that are not empty: they may hold Wi-Fi keys.
 fn stale_partials(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(to_extended(dir)) else {
         return Vec::new();
@@ -124,6 +126,8 @@ fn stale_partials(dir: &Path) -> Vec<PathBuf> {
                 ["manifest.json", "entries.jsonl", "files"]
                     .iter()
                     .any(|marker| entry.path().join(marker).exists())
+                    || (is_temp_name(&name)
+                        && std::fs::read_dir(entry.path()).is_ok_and(|mut d| d.next().is_some()))
             } else {
                 false
             };
@@ -164,7 +168,7 @@ pub(crate) fn evaluate(req: &BackupRequest, probe: &TargetProbe) -> BackupEstima
     let fs_kind = probe.volume.as_ref().map_or_else(unknown_fs, fs_kind);
     let free_bytes = probe.volume.as_ref().map_or(0, |v| v.free_bytes);
     if probe.volume.is_some() {
-        let required = required_bytes(&sizes, zip, encrypted);
+        let required = required_bytes(sizes.archive_bytes, sizes.total_bytes, zip, encrypted);
         if free_bytes < required {
             blockers.push(EstimateBlocker::InsufficientSpace {
                 required_bytes: required,
@@ -334,13 +338,23 @@ pub(crate) fn compression_permille(category: Category, compression_level: u8) ->
     }
 }
 
+/// Free space a backup with the options `options` needs by its estimate (§4.6).
+pub(crate) fn required_space(estimate: &BackupEstimate, options: &BackupOptions) -> u64 {
+    required_bytes(
+        estimate.estimated_archive_bytes,
+        estimate.total_bytes,
+        options.format == BackupFormat::Zip,
+        options.encryption.is_some(),
+    )
+}
+
 /// Free space the backup needs (§4.6): zip `archive × 1.1 + 50 MiB`, dir
 /// `total × 1.05 + 50 MiB`; with encryption the zip and the `.age` coexist, `× 2`.
-fn required_bytes(sizes: &Sizes, zip: bool, encrypted: bool) -> u64 {
+fn required_bytes(archive_bytes: u64, total_bytes: u64, zip: bool, encrypted: bool) -> u64 {
     let base = if zip {
-        scale(sizes.archive_bytes, 11, 10)
+        scale(archive_bytes, 11, 10)
     } else {
-        scale(sizes.total_bytes, 105, 100)
+        scale(total_bytes, 105, 100)
     }
     .saturating_add(SPACE_RESERVE);
     if zip && encrypted {

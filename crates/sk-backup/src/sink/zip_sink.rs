@@ -11,7 +11,7 @@
 //!   `FILETIME`, 100 ns). Attributes: MS-DOS external attributes.
 
 use std::fs::{File, OpenOptions};
-use std::io::{self, BufWriter, Read, Seek, Write};
+use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use sk_core::path::to_extended;
@@ -22,8 +22,8 @@ use zip::write::{FullFileOptions, SimpleFileOptions};
 use zip::{CompressionMethod, DateTime, System, ZipWriter};
 
 use super::{
-    attribute_bits, copy, file_time, validate_path, ArchiveSink, SinkEntry, SinkError,
-    ATTR_DIRECTORY, COPY_BUFFER,
+    attribute_bits, copy, file_time, not_replaceable, validate_path, ArchiveSink, SinkEntry,
+    SinkError, ATTR_DIRECTORY, COPY_BUFFER,
 };
 
 /// Extensions of already compressed formats, written `Stored` (NFR-10-01).
@@ -37,19 +37,62 @@ const LARGE_FILE_BYTES: u64 = 2 << 30;
 
 /// Writes a `zip` archive.
 pub(crate) struct ZipSink<W: Write + Seek = BufWriter<File>> {
-    writer: ZipWriter<W>,
+    writer: ZipWriter<Tracked<W>>,
     compression_level: u8,
     buf: Vec<u8>,
+}
+
+/// A writer whose data can be forced to the disk while it is still open. Opening the
+/// archive again for that could fail: an antivirus may already read it.
+pub(crate) trait Persist {
+    /// Writes buffered data and waits until everything is on the disk.
+    fn persist(&mut self) -> io::Result<()>;
+}
+
+impl Persist for BufWriter<File> {
+    fn persist(&mut self) -> io::Result<()> {
+        self.flush()?;
+        self.get_ref().sync_all()
+    }
+}
+
+#[cfg(test)]
+impl Persist for io::Cursor<Vec<u8>> {
+    fn persist(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A writer that knows its position without a seek, for [`ArchiveSink::size`].
+struct Tracked<W> {
+    inner: W,
+    position: u64,
+}
+
+impl<W: Write> Write for Tracked<W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let n = self.inner.write(buf)?;
+        self.position += n as u64;
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+impl<W: Seek> Seek for Tracked<W> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.position = self.inner.seek(to)?;
+        Ok(self.position)
+    }
 }
 
 impl ZipSink {
     /// Creates a new archive file at `path` (never overwrites one) with the
     /// `compression_level` of `BackupOptions` (0..=9).
     pub fn create(path: &Path, compression_level: u8) -> Result<Self, SinkError> {
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create_new(true)
+        let file = not_replaceable(OpenOptions::new().read(true).write(true).create_new(true))
             .open(to_extended(path))
             .map_err(SinkError::Target)?;
         Ok(Self::new(
@@ -63,7 +106,7 @@ impl<W: Write + Seek> ZipSink<W> {
     /// A sink over any seekable writer.
     pub fn new(inner: W, compression_level: u8) -> Self {
         Self {
-            writer: ZipWriter::new(inner),
+            writer: ZipWriter::new(Tracked { inner, position: 0 }),
             compression_level: compression_level.min(9),
             buf: vec![0; COPY_BUFFER],
         }
@@ -71,7 +114,10 @@ impl<W: Write + Seek> ZipSink<W> {
 
     /// Completes the archive and returns the writer.
     pub fn finish_into_inner(self) -> Result<W, SinkError> {
-        self.writer.finish().map_err(target)
+        self.writer
+            .finish()
+            .map(|tracked| tracked.inner)
+            .map_err(target)
     }
 
     /// Options of an entry: method, times, attributes, zip64.
@@ -118,7 +164,7 @@ impl<W: Write + Seek> ZipSink<W> {
     }
 }
 
-impl<W: Write + Seek + Send> ArchiveSink for ZipSink<W> {
+impl<W: Write + Seek + Persist + Send> ArchiveSink for ZipSink<W> {
     fn add_file(
         &mut self,
         entry: &SinkEntry<'_>,
@@ -148,10 +194,15 @@ impl<W: Write + Seek + Send> ArchiveSink for ZipSink<W> {
             .map_err(|e| start_error(e, entry.archive_path))
     }
 
+    fn size(&self) -> u64 {
+        self.writer.get_ref().map_or(0, |tracked| tracked.position)
+    }
+
     fn finish(self: Box<Self>) -> Result<u64, SinkError> {
         let mut inner = self.finish_into_inner()?;
-        inner.flush().map_err(SinkError::Target)?;
-        inner.stream_position().map_err(SinkError::Target)
+        let size = inner.stream_position().map_err(SinkError::Target)?;
+        inner.persist().map_err(SinkError::Target)?;
+        Ok(size)
     }
 }
 

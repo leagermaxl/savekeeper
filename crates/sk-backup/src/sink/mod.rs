@@ -8,12 +8,10 @@
 //! ([`SinkError::Target`], the backup stops). A failed or cancelled entry is
 //! removed from the container again.
 
-// The sinks are created by the backup session (T-10-10); until then only the tests do it.
-#![cfg_attr(not(test), allow(dead_code, unused_imports))]
-
 mod dir_sink;
 mod zip_sink;
 
+use std::fs::OpenOptions;
 use std::io::{self, ErrorKind, Read, Write};
 
 use sk_core::CancellationToken;
@@ -54,6 +52,10 @@ pub(crate) struct SinkEntry<'a> {
     pub ctime: Option<OffsetDateTime>,
     /// Attributes to keep.
     pub attributes: &'a [FileAttribute],
+    /// The last file of the container: a folder flushes it to the disk before closing it,
+    /// and nothing that fails after that makes it fail. A `zip` is flushed as a whole by
+    /// [`ArchiveSink::finish`].
+    pub last: bool,
 }
 
 /// Writer of a backup container.
@@ -71,9 +73,29 @@ pub(crate) trait ArchiveSink: Send {
     /// Writes an empty folder (`EntryKind::Dir`).
     fn add_dir(&mut self, entry: &SinkEntry<'_>) -> Result<(), SinkError>;
 
+    /// Bytes in the container so far; for `zip` without what is still in the
+    /// compressor and without the central directory.
+    fn size(&self) -> u64;
+
     /// Completes the container and flushes it to disk; returns its size in
     /// bytes (`totals.archive_bytes`).
     fn finish(self: Box<Self>) -> Result<u64, SinkError>;
+}
+
+/// Lets others read and write the file while it is open, but not rename or delete it, so
+/// that the path keeps meaning the same file.
+pub(crate) fn not_replaceable(options: &mut OpenOptions) -> &mut OpenOptions {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 0x1;
+        const FILE_SHARE_WRITE: u32 = 0x2;
+        options.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+    }
+    #[cfg(not(windows))]
+    {
+        options
+    }
 }
 
 /// Failure of a sink operation.

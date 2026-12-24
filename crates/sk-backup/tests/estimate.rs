@@ -191,6 +191,10 @@ fn stale_partial_backups_are_reported() {
     fs::write(target.join("other.zip.age.partial"), b"x").unwrap();
     fs::create_dir(target.join("folder.partial")).unwrap();
     fs::write(target.join("folder.partial").join("entries.jsonl"), b"").unwrap();
+    // The temporary folder of a crashed backup may hold Wi-Fi keys.
+    fs::create_dir(target.join("b.tmp-2.partial")).unwrap();
+    fs::write(target.join("b.tmp-2.partial").join("key.xml"), b"x").unwrap();
+    fs::create_dir(target.join("empty.tmp.partial")).unwrap();
     // Not backups: an empty `.partial` folder and an unrelated `.partial` file.
     fs::create_dir(target.join("empty.partial")).unwrap();
     fs::write(target.join("download.partial"), b"x").unwrap();
@@ -207,6 +211,7 @@ fn stale_partial_backups_are_reported() {
     let mut expected = vec![
         target.join("SaveKeeper-PC-20260101-1200.zip.partial"),
         target.join("folder.partial"),
+        target.join("b.tmp-2.partial"),
         target.join("other.zip.age.partial"),
     ];
     expected.sort();

@@ -5,39 +5,72 @@
 //! `.partial` file: `<name>.zip.partial.entries.jsonl` (§4.3).
 
 use std::fs::{File, OpenOptions};
-use std::io::{self, BufWriter, Write};
+use std::io::{self, BufWriter, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use sk_core::path::to_extended;
 
+use crate::sink::not_replaceable;
 use crate::ManifestEntry;
+
+/// Number and total length of lines.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Lines {
+    pub count: u64,
+    pub bytes: u64,
+}
+
+impl Lines {
+    /// Adds a line of `len` bytes with its end.
+    pub fn add(&mut self, len: usize) {
+        self.count += 1;
+        self.bytes += len as u64;
+    }
+}
 
 /// Writer of `entries.jsonl`.
 #[derive(Debug)]
 pub(crate) struct EntryLog {
     out: BufWriter<File>,
+    written: Lines,
 }
 
 impl EntryLog {
     /// Creates the new file `path`; an existing one is never overwritten.
     pub fn create(path: &Path) -> io::Result<Self> {
-        let file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
+        let file = not_replaceable(OpenOptions::new().read(true).write(true).create_new(true))
             .open(to_extended(path))?;
         Ok(Self {
             out: BufWriter::new(file),
+            written: Lines::default(),
         })
     }
 
     /// Appends an entry.
     pub fn append(&mut self, entry: &ManifestEntry) -> io::Result<()> {
-        serde_json::to_writer(&mut self.out, entry)?;
-        self.out.write_all(b"\n")
+        let mut line = serde_json::to_vec(entry)?;
+        line.push(b'\n');
+        self.out.write_all(&line)?;
+        self.written.add(line.len());
+        Ok(())
+    }
+
+    /// The entries appended so far: what the file must hold.
+    pub fn written(&self) -> Lines {
+        self.written
     }
 
     /// Writes buffered entries to the file.
     pub fn flush(&mut self) -> io::Result<()> {
         self.out.flush()
+    }
+
+    /// The file, at its start, to read it back. It is the same open file, so nothing can
+    /// come in between; for the same reason nothing may be appended after this.
+    pub fn read_back(&mut self) -> io::Result<File> {
+        self.flush()?;
+        let mut file = self.out.get_ref().try_clone()?;
+        file.seek(SeekFrom::Start(0))?;
+        Ok(file)
     }
 }

@@ -8,14 +8,12 @@
 //! session needs later. A file that cannot be read is recorded and the phase
 //! goes on (principle P7); only cancellation and a failed write stop it.
 
-// Called by the backup session (T-10-10); until then only the tests use it.
-#![cfg_attr(not(test), allow(dead_code))]
-
 mod entry_log;
 mod excludes;
 mod links;
 mod plan;
 mod progress;
+mod retry;
 mod save;
 mod state;
 
@@ -37,14 +35,15 @@ use crate::archive_path::{file_entry, file_set_entry, finding_dir, ArchivePath};
 use crate::sink::ArchiveSink;
 use crate::{ErrorCode, ManifestError, RetryPolicy};
 
-pub(crate) use entry_log::EntryLog;
+pub(crate) use entry_log::{EntryLog, Lines};
 use excludes::Filters;
 pub(crate) use links::without_user_name;
 pub(crate) use plan::by_importance;
 use plan::{rel_string, Globs, Item, ItemKind, Plan, Rivals, Saved};
 pub(crate) use progress::Progress;
+pub use retry::RetryOutcome;
 pub(crate) use save::{rejection, OPEN_ONCE};
-pub(crate) use state::{ExportWarning, FileJob, FilesState, LockedFile};
+pub(crate) use state::{ExportWarning, FileJob, FilesState, FindingOutcome, LockedFile};
 
 /// `FILE_ATTRIBUTE_DIRECTORY`.
 const ATTR_DIRECTORY: u32 = 0x10;
@@ -60,6 +59,9 @@ pub(crate) enum FilesError {
     /// The backup cannot be written: disk full, target lost (§5).
     #[error("cannot write the backup: {0}")]
     Target(#[source] io::Error),
+    /// `entries.jsonl` is not what was written into it. Only `finalize` checks that.
+    #[error("entries.jsonl cannot be used: {0}")]
+    EntryLog(#[source] io::Error),
 }
 
 /// The file phase and what it works with.
@@ -405,7 +407,7 @@ fn fs_error_code(e: &FsError) -> ErrorCode {
 /// (it may hold tokens such as `{GAME_DIR}` that restore needs) if it starts
 /// with a root token, else derived from the path, so that a literal path never
 /// gets into the manifest while a token covers it.
-fn root_source(finding: &Finding, root: &Path, env: &Environment) -> PathTemplate {
+pub(crate) fn root_source(finding: &Finding, root: &Path, env: &Environment) -> PathTemplate {
     match &finding.target {
         Target::FileSet { root: template, .. } | Target::File { path: template, .. }
             if has_single_root(template) =>
@@ -462,7 +464,7 @@ fn has_single_root(template: &PathTemplate) -> bool {
 #[cfg(test)]
 mod rival_tests;
 #[cfg(test)]
-mod test_fs;
+pub(crate) mod test_fs;
 #[cfg(test)]
 mod tests;
 #[cfg(all(test, windows))]

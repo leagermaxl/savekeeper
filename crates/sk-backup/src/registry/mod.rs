@@ -10,9 +10,6 @@
 //! the phase goes on (principle P7); only cancellation and a failed write to
 //! the container stop it.
 
-// Called by the backup session (T-10-10); until then only the tests use it.
-#![cfg_attr(not(test), allow(dead_code))]
-
 use std::collections::BTreeSet;
 use std::fs::{File, OpenOptions};
 use std::io::{self, ErrorKind, Read};
@@ -193,6 +190,7 @@ impl RegistryPhase<'_> {
                 mtime: Some(OffsetDateTime::now_utc()),
                 ctime: None,
                 attributes: &[],
+                last: false,
             },
             &mut content,
             self.cancel,

@@ -284,6 +284,9 @@ async fn full_disk_stops_the_phase() {
         fn add_dir(&mut self, _: &SinkEntry<'_>) -> Result<(), SinkError> {
             Ok(())
         }
+        fn size(&self) -> u64 {
+            0
+        }
         fn finish(self: Box<Self>) -> Result<u64, SinkError> {
             Ok(0)
         }

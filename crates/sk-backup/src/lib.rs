@@ -10,6 +10,7 @@ mod manifest;
 mod registry;
 mod schema;
 mod serde_util;
+mod session;
 mod sink;
 mod source;
 mod types;
@@ -17,6 +18,7 @@ mod types;
 pub use error::BackupError;
 pub use estimate::estimate;
 pub use exports::ExportRunner;
+pub use files::RetryOutcome;
 pub use lockers::{find_lockers, LockingProcess, RmError};
 pub use manifest::{
     BackupManifest, EntryFlag, EntryKind, ErrorCode, ExportFile, ExportStatus, FileAttribute,
@@ -25,6 +27,10 @@ pub use manifest::{
     Verification, VerificationMismatch,
 };
 pub use schema::manifest_json_schema;
+pub use session::{
+    abort, begin, default_backup_name, finalize, retry_locked, run_backup, BackupContext,
+    BackupSession,
+};
 /// Backup container format (`config.backup.format`, SPEC-01 §4.8.2).
 pub use sk_core::config::BackupFormat;
 /// Kind of a locking application, as Restart Manager reports it (SPEC-02 §3.8).

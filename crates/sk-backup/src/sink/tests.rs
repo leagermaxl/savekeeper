@@ -45,6 +45,7 @@ fn entry<'a>(path: &'a str, attributes: &'a [FileAttribute], size: u64) -> SinkE
         mtime: Some(MTIME),
         ctime: Some(CTIME),
         attributes,
+        last: false,
     }
 }
 

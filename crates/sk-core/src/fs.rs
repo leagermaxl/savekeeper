@@ -152,6 +152,18 @@ pub fn set_attributes(path: &Path, attrs: u32) -> std::io::Result<()> {
     crate::win::fs::set_attributes(path, attrs)
 }
 
+/// Renames the file or folder `from` to `to` on the same volume, but never replaces
+/// anything (SPEC-10 FR-10-07): an existing `to` is
+/// [`std::io::ErrorKind::AlreadyExists`], unlike with [`std::fs::rename`], and both
+/// stay as they are.
+///
+/// Only for what SaveKeeper wrote itself (principle P1). `MoveFileExW` on extended
+/// paths; the OS error is returned as is. Outside Windows the check and the rename are
+/// two steps, so something created in between may be replaced.
+pub fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    crate::win::fs::rename_new(from, to)
+}
+
 /// The volume that holds a folder (SPEC-10 §4.6: backup target estimate).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VolumeInfo {

@@ -130,6 +130,41 @@ mod win {
     }
 }
 
+/// A finished backup never replaces another one (SPEC-10 FR-10-07).
+#[test]
+fn rename_new_refuses_an_existing_target() {
+    let dir = temp_dir();
+    let root = dir.path();
+    let from = file(root, "new.partial");
+    fs::write(&from, "new").unwrap();
+    let taken = file(root, "taken.zip");
+    fs::write(&taken, "old").unwrap();
+    let folder = root.join("folder.partial");
+    fs::create_dir(&folder).unwrap();
+    // Even an empty folder is not replaced.
+    let empty = root.join("empty");
+    fs::create_dir(&empty).unwrap();
+    for (from, to) in [
+        (&from, &taken),
+        (&from, &empty),
+        (&folder, &empty),
+        (&folder, &taken),
+    ] {
+        let err = rename_new(from, to).unwrap_err();
+        assert_eq!(err.kind(), ErrorKind::AlreadyExists, "{from:?} {to:?}");
+        assert!(from.exists());
+    }
+    assert_eq!(fs::read_to_string(&taken).unwrap(), "old");
+
+    rename_new(&from, &root.join("free.zip")).unwrap();
+    rename_new(&folder, &root.join("free")).unwrap();
+    assert!(!from.exists() && !folder.exists());
+    assert_eq!(fs::read_to_string(root.join("free.zip")).unwrap(), "new");
+    assert!(root.join("free").is_dir());
+    let missing = rename_new(&from, &root.join("other")).unwrap_err();
+    assert_eq!(missing.kind(), ErrorKind::NotFound);
+}
+
 #[cfg(not(windows))]
 #[test]
 fn existing_path_is_local_outside_windows() {

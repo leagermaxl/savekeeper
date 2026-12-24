@@ -138,8 +138,6 @@ async fn export_errors_do_not_stop_the_phase() {
         let out = world.run(&runner, &*no_broker(), &findings).await;
         out.result.as_ref().unwrap();
         assert_eq!(codes(&out), [code]);
-        let message = &out.state.errors[0].message;
-        assert!(!message.contains("user"), "{message}");
         assert_eq!(out.state.exports[0].status, export_status);
         assert!(out.state.exports[0].files.is_empty());
         assert_eq!(status(&out, &findings[0]), finding_status);
@@ -234,6 +232,9 @@ impl ArchiveSink for StopAtSecond {
     }
     fn add_dir(&mut self, _: &SinkEntry<'_>) -> Result<(), SinkError> {
         Ok(())
+    }
+    fn size(&self) -> u64 {
+        0
     }
     fn finish(self: Box<Self>) -> Result<u64, SinkError> {
         Ok(0)

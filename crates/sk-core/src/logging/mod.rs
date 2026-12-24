@@ -19,7 +19,8 @@ use tracing_subscriber::{EnvFilter, Registry};
 
 use crate::env::Environment;
 use crate::events::{Event, EventSink, LogLevel};
-use redact::{LineRedactor, RedactingMakeWriter};
+pub use redact::LineRedactor;
+use redact::RedactingMakeWriter;
 
 /// Number of daily log files kept.
 const MAX_LOG_FILES: usize = 7;

@@ -203,7 +203,9 @@ pub struct BackupResult {
     #[serde(with = "crate::serde_util::lossy_path")]
     #[specta(type = String)]
     pub output_path: PathBuf,
-    /// Manifest written into the backup (§4.4).
+    /// Manifest written into the backup (§4.4), except that `entries` is empty: the
+    /// entries are only in `manifest.json`, one per file (NFR-10-02), and
+    /// `totals.archive_bytes` is the final size of the container.
     pub manifest: BackupManifest,
     /// Overall status; the same as `manifest.status`.
     pub status: BackupStatus,

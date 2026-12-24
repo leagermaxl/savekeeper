@@ -29,8 +29,8 @@ specta.workspace = true
 thiserror.workspace = true
 # Timestamps of the manifest (RFC 3339); `local-offset`: local DOS times of zip entries.
 time = { workspace = true, features = ["local-offset"] }
-# `backup_id`, `scan_id`.
-uuid = { workspace = true, features = ["serde"] }
+# `backup_id` (`v4`), `scan_id`.
+uuid = { workspace = true, features = ["serde", "v4"] }
 # `zip` backups (SPEC-10 §4.3): deflate (pure Rust zlib-rs) or stored, zip64.
 zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }
 

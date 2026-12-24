@@ -5,7 +5,8 @@
 //! checks that the entry exists and returns 0.
 //!
 //! `SetFileAttributesW` is used only on files the backup wrote itself
-//! (SPEC-10 §4.3) and in tests; user files are never changed (principle P1).
+//! (SPEC-10 §4.3) and in tests, and `MoveFileExW` only on the finished backup
+//! (SPEC-10 FR-10-07); user files are never changed (principle P1).
 
 use std::io;
 use std::path::Path;
@@ -53,15 +54,49 @@ pub(crate) fn set_attributes(path: &Path, attrs: u32) -> io::Result<()> {
     };
     let name = super::wide(crate::path::to_extended(path));
     // SAFETY: `name` is NUL-terminated and outlives the call.
-    unsafe { SetFileAttributesW(PCWSTR(name.as_ptr()), attrs) }.map_err(|e| {
-        // `HRESULT_FROM_WIN32`: keep the Win32 code, so that `kind()` works.
-        let hr = e.code().0 as u32;
-        if hr & 0xFFFF_0000 == 0x8007_0000 {
-            io::Error::from_raw_os_error((hr & 0xFFFF) as i32)
-        } else {
-            io::Error::from(e)
-        }
-    })
+    unsafe { SetFileAttributesW(PCWSTR(name.as_ptr()), attrs) }.map_err(win32_error)
+}
+
+/// The OS error of a failed call; `HRESULT_FROM_WIN32` gives back the Win32 code,
+/// so that `kind()` works.
+#[cfg(windows)]
+fn win32_error(e: windows::core::Error) -> io::Error {
+    let hr = e.code().0 as u32;
+    if hr & 0xFFFF_0000 == 0x8007_0000 {
+        io::Error::from_raw_os_error((hr & 0xFFFF) as i32)
+    } else {
+        io::Error::from(e)
+    }
+}
+
+/// Renames a file or a folder within a volume (`MoveFileExW` on extended paths,
+/// without `MOVEFILE_REPLACE_EXISTING` and `MOVEFILE_COPY_ALLOWED`).
+#[cfg(windows)]
+pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_WRITE_THROUGH};
+
+    let from = super::wide(crate::path::to_extended(from));
+    let to = super::wide(crate::path::to_extended(to));
+    // SAFETY: both names are NUL-terminated and outlive the call.
+    unsafe {
+        MoveFileExW(
+            PCWSTR(from.as_ptr()),
+            PCWSTR(to.as_ptr()),
+            MOVEFILE_WRITE_THROUGH,
+        )
+    }
+    .map_err(win32_error)
+}
+
+/// Stub for other OSes: `std` has no rename that refuses an existing target, so the
+/// check and the rename are two steps.
+#[cfg(not(windows))]
+pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    if std::fs::symlink_metadata(to).is_ok() {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    std::fs::rename(from, to)
 }
 
 /// Stub for other OSes: only `FILE_ATTRIBUTE_READONLY` (0x1) has a counterpart,

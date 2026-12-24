@@ -72,8 +72,9 @@ impl FilePhase<'_> {
     /// `locked`. Any other failure of the source is recorded and `Ok`.
     ///
     /// To retry a [`LockedFile`] later, take it out of `state.locked` and
-    /// decrement `locked` of its finding's outcome before every call: a file
-    /// that is still locked is counted and listed again.
+    /// decrement `locked` of its finding's outcome before every call
+    /// ([`retry_locked`](Self::retry_locked)): a file that is still locked is
+    /// counted and listed again.
     pub fn save_file(&mut self, job: FileJob) -> Result<(), FilesError> {
         let current = redact(job.source.as_str(), self.env);
         let cancel = self.cancel;
@@ -86,6 +87,7 @@ impl FilePhase<'_> {
                 mtime: meta.mtime,
                 ctime: meta.ctime,
                 attributes: &meta.attributes(),
+                last: false,
             };
             let mut content = HashingReader::new(self.progress.reader(&mut file, &current));
             let written = self.sink.add_file(&entry, &mut content, cancel);
@@ -187,6 +189,7 @@ impl FilePhase<'_> {
             mtime: entry.mtime,
             ctime: entry.ctime,
             attributes: &entry.attributes,
+            last: false,
         });
         match written {
             Ok(()) => self.log(&entry),

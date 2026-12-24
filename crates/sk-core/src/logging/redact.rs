@@ -9,9 +9,9 @@ use crate::env::Environment;
 use crate::privacy::redact_names;
 
 /// Replaces known folder paths with tokens and the user and machine names
-/// with `<redacted>`.
+/// with `<redacted>`. `/` and `\\` in a path are the same: `git` prints the former.
 #[derive(Debug, Clone)]
-pub(crate) struct LineRedactor {
+pub struct LineRedactor {
     /// `(path, token)`, longest path first.
     paths: Vec<(Vec<char>, String)>,
     user_name: String,
@@ -19,7 +19,8 @@ pub(crate) struct LineRedactor {
 }
 
 impl LineRedactor {
-    pub(crate) fn new(env: &Environment) -> Self {
+    /// Takes the paths and names of `env`.
+    pub fn new(env: &Environment) -> Self {
         let mut paths: Vec<(Vec<char>, String)> = env
             .known_folders
             .iter()
@@ -41,17 +42,33 @@ impl LineRedactor {
         }
     }
 
+    /// `line` without the paths and names.
     pub(crate) fn apply(&self, line: &str) -> String {
-        let mut out = line.to_owned();
+        redact_names(
+            &self.replace_folders(line),
+            &self.user_name,
+            &self.machine_name,
+        )
+    }
+
+    /// Only the paths of known folders become tokens. For messages that then go through
+    /// [`redact`](crate::privacy::redact), which would spoil the paths if it came first.
+    pub fn replace_folders(&self, text: &str) -> String {
+        let mut out = text.to_owned();
         for (path, token) in &self.paths {
             out = replace_path(&out, path, token);
         }
-        redact_names(&out, &self.user_name, &self.machine_name)
+        out
     }
 }
 
 fn eq_ci(a: char, b: char) -> bool {
-    a == b || a.to_lowercase().eq(b.to_lowercase())
+    let separator = |c| matches!(c, '\\' | '/');
+    if a.is_ascii() && b.is_ascii() {
+        a.eq_ignore_ascii_case(&b) || (separator(a) && separator(b))
+    } else {
+        a.to_lowercase().eq(b.to_lowercase())
+    }
 }
 
 /// A path ends where the next character cannot continue a file name.
@@ -190,6 +207,16 @@ mod tests {
             r.apply("user max on desktop-01, scan 1a2b3c4d-5e6f-7a8b-9c0d-112233445566"),
             "user <redacted> on <redacted>, scan 1a2b3c4d-5e6f-7a8b-9c0d-112233445566"
         );
+    }
+
+    #[test]
+    fn separators_are_the_same() {
+        let (env, home) = env();
+        let r = LineRedactor::new(&env);
+        for (from, to) in [('\\', "/"), ('/', "\\")] {
+            let path = s(&home).replace(from, to);
+            assert_eq!(r.replace_folders(&format!("{path}: max")), "{HOME}: max");
+        }
     }
 
     #[cfg(windows)]

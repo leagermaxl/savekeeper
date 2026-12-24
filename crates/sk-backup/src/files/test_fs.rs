@@ -40,7 +40,7 @@ fn attributes(_: &fs::Metadata) -> u32 {
 
 /// Depth-first walk of the disk with the filters of SPEC-03 §4.1.
 #[derive(Debug, Default)]
-pub(super) struct DiskFs {
+pub(crate) struct DiskFs {
     /// Files reported as cloud-only.
     pub cloud_only: Vec<PathBuf>,
 }
@@ -171,7 +171,7 @@ impl FsScanner for DiskFs {
 /// Excludes folders named `node_modules`, `bin` next to `app.csproj`, everything under `paths` and what
 /// `user_paths` match, like `sk_scan::ExcludeSet`; the default is `names_only`.
 #[derive(Debug, Default)]
-pub(super) struct TestExcludes {
+pub(crate) struct TestExcludes {
     pub paths: Vec<PathBuf>,
     /// User globs on the absolute `/`-separated path.
     pub user_paths: globset::GlobSet,
@@ -330,7 +330,7 @@ impl Outcome {
     }
 }
 
-fn finding(target: Target) -> Finding {
+pub(crate) fn finding(target: Target) -> Finding {
     Finding {
         id: FindingId::for_target(&target),
         target,
@@ -374,6 +374,10 @@ impl<F: FnMut(&str) -> Result<(), SinkError> + Send> ArchiveSink for HookSink<F>
 
     fn add_dir(&mut self, entry: &SinkEntry<'_>) -> Result<(), SinkError> {
         (self.0)(entry.archive_path)
+    }
+
+    fn size(&self) -> u64 {
+        0
     }
 
     fn finish(self: Box<Self>) -> Result<u64, SinkError> {

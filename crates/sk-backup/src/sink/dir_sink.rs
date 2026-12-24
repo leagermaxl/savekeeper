@@ -71,7 +71,13 @@ impl ArchiveSink for DirSink {
                 ErrorKind::AlreadyExists => SinkError::Duplicate(entry.archive_path.to_owned()),
                 _ => SinkError::Target(e),
             })?;
-        let written = match copy(content, &mut file, &mut self.buf, cancel) {
+        let written = copy(content, &mut file, &mut self.buf, cancel).and_then(|n| {
+            file.set_times(file_times(entry))
+                .and_then(|()| if entry.last { file.sync_all() } else { Ok(()) })
+                .map_err(SinkError::Target)?;
+            Ok(n)
+        });
+        let written = match written {
             Ok(n) => n,
             Err(e) => {
                 drop(file);
@@ -80,10 +86,12 @@ impl ArchiveSink for DirSink {
                 return Err(e);
             }
         };
-        file.set_times(file_times(entry))
-            .map_err(SinkError::Target)?;
         drop(file);
-        set_attributes(&dest, attribute_bits(entry.attributes)).map_err(SinkError::Target)?;
+        match set_attributes(&dest, attribute_bits(entry.attributes)) {
+            Err(e) if !entry.last => return Err(SinkError::Target(e)),
+            // The backup is complete now; an attribute is no reason to lose it.
+            _ => {}
+        }
         self.bytes += written;
         Ok(written)
     }
@@ -100,6 +108,10 @@ impl ArchiveSink for DirSink {
             bits &= !super::ATTR_READONLY;
         }
         set_attributes(&dest, bits).map_err(SinkError::Target)
+    }
+
+    fn size(&self) -> u64 {
+        self.bytes
     }
 
     fn finish(self: Box<Self>) -> Result<u64, SinkError> {

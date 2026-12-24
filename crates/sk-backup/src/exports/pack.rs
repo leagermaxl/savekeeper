@@ -73,6 +73,7 @@ impl ExportPhase<'_> {
                 mtime: file.meta().mtime,
                 ctime: None,
                 attributes: &[],
+                last: false,
             };
             let reader = self.progress.reader(&mut file, &export.exporter_id);
             let mut content = HashingReader::new(reader);

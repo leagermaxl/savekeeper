@@ -9,9 +9,6 @@
 //! recorded and the phase goes on (principle P7); only cancellation and a failed write
 //! to the container stop it.
 
-// Called by the backup session (T-10-10); until then only the tests use it.
-#![cfg_attr(not(test), allow(dead_code))]
-
 mod facts;
 mod pack;
 mod runner;
@@ -24,7 +21,6 @@ use sk_core::env::Environment;
 use sk_core::events::EventSink;
 use sk_core::model::{Finding, FindingId, ScanIssue, Target};
 use sk_core::path::to_extended;
-use sk_core::privacy::redact;
 use sk_core::template::PathTemplate;
 use sk_core::win::elevation::{ElevatedOutcome, ElevatedTask, ElevationBroker, ElevationError};
 use sk_core::CancellationToken;
@@ -39,6 +35,7 @@ use crate::source::OpenError;
 use crate::{ErrorCode, ExportStatus, ManifestError, ManifestExport, RetryPolicy};
 
 pub use runner::ExportRunner;
+pub(crate) use staging::real_path;
 use staging::Staging;
 
 /// The exporter that runs last and gets its `params` from the selected findings.
@@ -300,7 +297,8 @@ impl ExportPhase<'_> {
         });
     }
 
-    /// Records an error. Output of programs may name the user.
+    /// Records an error. Output of programs may name the user: the session cleans all
+    /// messages before they are written.
     fn error(
         &mut self,
         id: &FindingId,
@@ -313,7 +311,7 @@ impl ExportPhase<'_> {
             finding_id: Some(id.clone()),
             source,
             code,
-            message: redact(&message, self.env),
+            message,
         });
     }
 }

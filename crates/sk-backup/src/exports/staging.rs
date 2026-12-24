@@ -70,7 +70,7 @@ pub(super) fn is_empty(folder: &Path) -> io::Result<bool> {
 /// The path without links, substituted drives and short names, and without `\\?\`:
 /// the elevation helper accepts no other (SPEC-14 §4.5), and not every program
 /// understands the prefix.
-pub(super) fn real_path(path: &Path) -> io::Result<PathBuf> {
+pub(crate) fn real_path(path: &Path) -> io::Result<PathBuf> {
     let real = fs::canonicalize(path)?;
     let Some(rest) = real.to_str().and_then(|text| text.strip_prefix(r"\\?\")) else {
         return Ok(real);
