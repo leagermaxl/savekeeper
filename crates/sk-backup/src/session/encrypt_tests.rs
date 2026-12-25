@@ -5,6 +5,7 @@
 
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
+#[cfg(windows)]
 use std::path::PathBuf;
 use std::sync::Mutex;
 
