@@ -8,7 +8,7 @@
 | Крейт(ы) | `sk-backup` (оркестрация — `sk-engine::BackupJob`) |
 | Зависит от | SPEC-01, SPEC-02, SPEC-03, SPEC-06, SPEC-09 |
 | Используется в | SPEC-11, SPEC-13, SPEC-14 |
-| Последнее изменение | 2026-12-25 (§4.1: `ui_language`; §4.3: проверка отчёта и README; §4.8: пределы таблиц, условия чек-листа; `logs/backup.log` — в T-10-14 — T-10-13); 2026-12-24 (FR-10-10, §4.7, §9: шифрование после верификации, временная незашифрованная копия; §4.1: `unencrypted_copy`, ошибки шифрования; §4.3: отмена при шифровании; NFR-10-02, FR-10-08: оговорка про scrypt — T-10-12); 2026-12-24 (§4.3: порядок верификации; §4.4: `mismatches`; §4.1: `Unverified` — T-10-11); 2026-12-24 (§4.1: `data_dir` и `app_version` в `BackupContext`, `RetryOutcome`, ошибки; §4.3: сессия и временная папка; §4.4, §4.6, §5, §9 — T-10-10); 2026-12-24 (§4.3: уточнения фазы экспортов; §4.4: `original_name` в `exports[].files` — T-10-09); 2026-12-24 (§4.1, §4.3: экспорты с правами через `elevated_task` — SPEC-06 T-06-12); 2026-12-24 (§4.3: коды и статусы фазы реестра; §4.4: `size` и `blake3` файла `.reg` в `ManifestFinding` — T-10-08); 2026-12-24 (§4.1: `excludes_names_only` в `BackupContext`; §4.3: уточнения фазы файлов — T-10-07); 2026-12-24 (§4.5: порядок результата `find_lockers`, длинные пути — T-10-06); 2026-12-24 (§4.1: `BackupContext`, `ExportRunner` возвращает `ExportResult`; §4.3: реестр через `sk-core::registry`; §4.5: FFI Restart Manager в `sk-core::win`, привязка процессов к файлам — согласовано до T-10-06..10); 2026-11-21 (§4.3, NFR-10-05: открытие источника, `HashingReader`, atime — T-10-05); 2026-11-21 (§4.3: `ArchiveSink`, детали zip и dir; зависимость `zip` 9 — SPEC-01 §4.2, T-10-04); 2026-11-21 (§4.6: уточнения оценки — T-10-03); 2026-11-21 (§4.2: правила экранирования имён и семантика `original_name` — T-10-02); 2026-11-21 (§4.4: код ошибки `cloud_only` в списке кодов, как в FR-10-15 и §5 — T-10-01); 2026-10-10 (T-10-09: `params` экспортёра `checklist` из находок — SPEC-06 §4.7); 2026-10-10 (FR-10-15: cloud-only файлы не открываются и не скачиваются); 2026-10-10 (имя файла экспорта winget — `winget.json`, как в SPEC-06 §4.3); 2026-10-01 (пример `environment` в манифесте по SPEC-02 §6; закрыт вопрос по `EnvironmentSnapshot`) |
+| Последнее изменение | 2026-12-25 (§4.1, §4.6: `estimate_size`, `TargetOnSystemDisk`, поля `StalePartial`, `remove_stale_partial` — T-10-16; §4.3: этапы и запрет сна — T-10-15; для SPEC-11 §4.14); 2026-12-25 (§4.1: `ui_language`; §4.3: проверка отчёта и README; §4.8: пределы таблиц, условия чек-листа; `logs/backup.log` — в T-10-14 — T-10-13); 2026-12-24 (FR-10-10, §4.7, §9: шифрование после верификации, временная незашифрованная копия; §4.1: `unencrypted_copy`, ошибки шифрования; §4.3: отмена при шифровании; NFR-10-02, FR-10-08: оговорка про scrypt — T-10-12); 2026-12-24 (§4.3: порядок верификации; §4.4: `mismatches`; §4.1: `Unverified` — T-10-11); 2026-12-24 (§4.1: `data_dir` и `app_version` в `BackupContext`, `RetryOutcome`, ошибки; §4.3: сессия и временная папка; §4.4, §4.6, §5, §9 — T-10-10); 2026-12-24 (§4.3: уточнения фазы экспортов; §4.4: `original_name` в `exports[].files` — T-10-09); 2026-12-24 (§4.1, §4.3: экспорты с правами через `elevated_task` — SPEC-06 T-06-12); 2026-12-24 (§4.3: коды и статусы фазы реестра; §4.4: `size` и `blake3` файла `.reg` в `ManifestFinding` — T-10-08); 2026-12-24 (§4.1: `excludes_names_only` в `BackupContext`; §4.3: уточнения фазы файлов — T-10-07); 2026-12-24 (§4.5: порядок результата `find_lockers`, длинные пути — T-10-06); 2026-12-24 (§4.1: `BackupContext`, `ExportRunner` возвращает `ExportResult`; §4.3: реестр через `sk-core::registry`; §4.5: FFI Restart Manager в `sk-core::win`, привязка процессов к файлам — согласовано до T-10-06..10); 2026-11-21 (§4.3, NFR-10-05: открытие источника, `HashingReader`, atime — T-10-05); 2026-11-21 (§4.3: `ArchiveSink`, детали zip и dir; зависимость `zip` 9 — SPEC-01 §4.2, T-10-04); 2026-11-21 (§4.6: уточнения оценки — T-10-03); 2026-11-21 (§4.2: правила экранирования имён и семантика `original_name` — T-10-02); 2026-11-21 (§4.4: код ошибки `cloud_only` в списке кодов, как в FR-10-15 и §5 — T-10-01); 2026-10-10 (T-10-09: `params` экспортёра `checklist` из находок — SPEC-06 §4.7); 2026-10-10 (FR-10-15: cloud-only файлы не открываются и не скачиваются); 2026-10-10 (имя файла экспорта winget — `winget.json`, как в SPEC-06 §4.3); 2026-10-01 (пример `environment` в манифесте по SPEC-02 §6; закрыт вопрос по `EnvironmentSnapshot`) |
 
 ## 1. Цель
 
@@ -97,10 +97,15 @@ pub struct BackupEstimate {
     pub fs_kind: FsKind,                   // Ntfs | ExFat | Fat32 | ReFs | Network | Other(String)
     pub largest_file_bytes: Option<u64>,   // если известно из скана, иначе None
     pub blockers: Vec<EstimateBlocker>,    // InsufficientSpace | FsLimit{..} | TargetInsideSource{finding} | EncryptWithDir | NotWritable
-    pub warnings: Vec<EstimateWarning>,    // Sensitive{count} | RequiresElevation{ids} | LargeSelection | TargetOnSystemDrive
+    pub warnings: Vec<EstimateWarning>,    // Sensitive{count} | RequiresElevation{ids} | LargeSelection | TargetOnSystemDrive | TargetOnSystemDisk | StalePartial{..} …
 }
 
 pub fn estimate(req: &BackupRequest) -> Result<BackupEstimate, BackupError>;
+
+// T-10-16
+pub struct SizeEstimate { pub total_bytes: u64, pub file_count: u64, pub estimated_archive_bytes: u64, pub required_bytes: u64 }
+pub fn estimate_size(report: &ScanReport, selection: &BTreeSet<FindingId>, format: BackupFormat, compression_level: u8, encrypt: bool) -> SizeEstimate;
+pub fn remove_stale_partial(path: &Path) -> Result<(), BackupError>;
 
 pub struct BackupResult {
     pub output_path: PathBuf,              // итоговый файл/папка
@@ -258,6 +263,13 @@ flowchart TD
 - **Сверка журнала:** сессия помнит число и общую длину записей, добавленных в `entries.jsonl`. При финализации журнал должен совпасть точно, включая blake3 добавленных строк (T-10-11), иначе `BackupError::EntryLog { partial }`: итоговое имя не присваивается, контейнер сохраняется. Сохранённый контейнер получает манифест со `status: incomplete` и `errors[io]`, повреждённый журнал остаётся рядом. Оборванный хвост отбрасывается только для `status: incomplete`.
 - Путь временной папки в `errors[].source` и `Event::Log` — без имени пользователя; настоящий путь есть только в `BackupError::Cleanup`.
 - Удаляется только созданное самой сессией, по ссылкам не следуя.
+
+Этапы (T-10-15, `BackupPhase` — SPEC-01 §4.5):
+- `BackupPhaseStarted` отправляется перед каждым этапом, пропущенные этапы событий не дают. «Повторить» шлёт `Files` ещё раз.
+- `Exports`, `Registry` и `Files` ведут общий счётчик `BackupProgress`. `Verify`, `Encrypt` и `CheckEncrypted` начинают его с нуля.
+- `Finish` отправляется сразу после последней проверки отмены: дальше отмена не действует.
+- CLI показывает название этапа рядом с прогрессом.
+- **Сон:** `BackupSession` держит `KeepAwake` (SPEC-02 §3.9) от `begin` до завершения или `abort`, в том числе пока ждёт ответа. Ошибка запроса — только в лог.
 
 Верификация, уточнения (T-10-11):
 - `report.html` и `README.txt` (T-10-13) пишутся после удаления временной папки, до верификации, и проверяются вместе с остальными файлами, но в манифест, `totals` и `checked_files` не входят. Результат проверки в отчёт не попадает: отчёт отсылает к `manifest.json`.
@@ -418,6 +430,11 @@ pub struct LockingProcess { pub pid: u32, pub name: String, pub app_name: String
   - `Sensitive{count}` — выбранные с `Sensitivity::High` или категорией `Credentials`, только без шифрования. `RequiresElevation` — только если `environment.is_elevated == false`. `LargeSelection` — `total_bytes ≥ 100 ГиБ`; `HugeFile` — `largest_file_bytes` (для `Target::File` — `total_bytes`) > 50 ГиБ.
   - `StalePartial`: в `parent_dir` файлы `*.zip.partial`, `*.zip.age.partial` и папки `*.partial` с `manifest.json`, `entries.jsonl` или `files/`, а также непустые `*.tmp[-N].partial` (после аварии в них могут остаться ключи Wi-Fi), по имени. Остатки в data-dir `estimate` не видит, их проверяет sk-engine (T-10-14).
   - Порядок блокеров: `EncryptWithDir`, `NotWritable`, `TargetInsideSource`, `InsufficientSpace`, `FsLimit` (файл, затем архив). Порядок предупреждений: `TargetOnSystemDrive`, `StalePartial`, `Sensitive`, `RequiresElevation`, `UnknownSize`, `HugeFile`, `LargeSelection`.
+- Уточнения (T-10-16):
+  - `estimate_size` — те же формулы, что в `estimate`, но без назначения. `estimate` вызывает её же, чтобы числа совпадали.
+  - `EstimateWarning::TargetOnSystemDisk` — `system_disk && !system`. В порядке предупреждений — после `TargetOnSystemDrive`.
+  - `StalePartial { path, modified: Option<OffsetDateTime>, bytes: Option<u64> }`. Для папок `bytes = None`: обход мог бы быть долгим.
+  - `remove_stale_partial` перед удалением заново проверяет путь правилами `stale_partials`, не следует по ссылкам и удаляет также `<name>.zip.partial.entries.jsonl`. Не подходит под правила → ошибка, ничего не удалено.
 
 ### 4.7 Шифрование
 - Крейт `age` (rage), получатель `age::scrypt::Recipient` с фиксированным work factor 18 (N = 2^18, 256 МиБ), не зависящим от машины (T-10-12). Подбор библиотеки по скорости ПК не используется: он требует 1 ГиБ и больше, а файл с быстрого ПК может не открыться на слабом. Проверка принимает файлы с фактором до 22.
@@ -467,7 +484,7 @@ pub struct LockingProcess { pub pid: u32, pub name: String, pub app_name: String
 | Назначение — съёмный диск, извлечён | IO-ошибка при записи → как выше, `BackupError::TargetLost`. |
 | Отмена во время экспорта | `cancel` передаётся в `ExportRunner`, дочерний процесс завершается (`TerminateProcess` через job object SPEC-06), затем выход. |
 | Уже существует итоговое имя | Добавить суффикс ` (2)`, ` (3)`… Никогда не перезаписываем существующий бэкап. |
-| Найден старый `.partial` | `estimate` добавляет `warning: StalePartial{path}`. UI предлагает удалить. Автоудаления нет. |
+| Найден старый `.partial` | `estimate` добавляет `warning: StalePartial{path}`. UI предлагает удалить (`remove_stale_partial`, SPEC-11 §4.14). Автоудаления нет. |
 | Файл изменился во время чтения (игра пишет сейв) | Флаг `changed_during_read`, в отчёте рекомендация закрыть игру и повторить. |
 | Разреженные или огромные файлы (VHDX, pagefile) | Сюда не должны попадать (SPEC-09), но на всякий случай: файл > 50 ГиБ требует явного подтверждения в UI (`EstimateWarning::HugeFile`). |
 | Имя файла с символами, запрещёнными в zip-читателях | Экранирование §4.2, `original_name`. |
@@ -513,6 +530,8 @@ pub struct LockingProcess { pub pid: u32, pub name: String, pub app_name: String
 - [x] **T-10-12** — Шифрование age (потоковое) + файл-инструкция рядом. *Зависит:* T-10-11.
 - [x] **T-10-13** — `report.html` (askama, i18n ru/en, чек-лист §4.8) + `README.txt`. *Зависит:* T-10-01. *Готово, когда:* снапшот HTML для фикстуры; HTML проходит валидатор (`html5ever` parse без ошибок).
 - [ ] **T-10-14** — `sk-engine::BackupJob::run` + прогресс `BackupProgress` с троттлингом + CLI `backup` (SPEC-01 §4.9) + `logs/backup.log` в контейнере (§4.1, §4.2). *Зависит:* T-10-10..13. *Готово, когда:* интеграционный тест полного цикла на фикстуре.
+- [ ] **T-10-15** — Этапы `BackupPhaseStarted` и `KeepAwake` в сессии, название этапа в CLI. *Зависит:* T-10-14, T-02-13. *Готово, когда:* тест порядка событий для zip, dir, без проверки, с шифрованием и с «Повторить»; после `Finish` отмена не действует.
+- [ ] **T-10-16** — `estimate_size`, `TargetOnSystemDisk`, поля `StalePartial`, `remove_stale_partial`. *Зависит:* T-10-14, T-02-13. *Готово, когда:* `estimate` и `estimate_size` дают одинаковые числа; тест: посторонние `.partial`, ссылки и чужие папки не удаляются.
 
 ## 8. Критерии приёмки
 
