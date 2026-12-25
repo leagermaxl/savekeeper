@@ -13,7 +13,17 @@ use super::*;
 use crate::{BackupStatus, ErrorCode, FindingStatus};
 
 /// Files of the container before which a backup is stopped: one of every phase.
-const STAGES: [&str; 4] = ["system/", "registry/", "files/", "manifest.json"];
+const STAGES: [&str; 6] = [
+    "system/",
+    "registry/",
+    "files/",
+    "report.html",
+    "README.txt",
+    "manifest.json",
+];
+
+/// Those after which all files are written.
+const COMPLETING: [&str; 3] = ["report.html", "README.txt", "manifest.json"];
 
 /// Stops with `stop` before the first file that starts with `stage`; only once, so that
 /// the `.partial` can be completed.
@@ -140,7 +150,7 @@ async fn full_disk_and_lost_target_at_every_stage() {
                         }
                         other => panic!("{other:?}"),
                     };
-                    if stage == "manifest.json" {
+                    if COMPLETING.contains(&stage) {
                         assert_kept(&world, &partial.unwrap(), ErrorCode::Io);
                     } else {
                         assert_stopped(&world, partial.as_deref(), ErrorCode::Io);

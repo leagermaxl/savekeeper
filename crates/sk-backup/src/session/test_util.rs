@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
+use sk_core::config::UiLanguage;
 use sk_core::events::Event;
 use sk_core::model::{
     CollectorToggles, EnvironmentSnapshot, Finding, FindingId, LlmMode, RegHive,
@@ -228,6 +229,7 @@ impl World {
                 elevation: Arc::new(MockBroker::new()),
                 data_dir: dir.path().join("data"),
                 app_version: "1.2.3".to_owned(),
+                ui_language: UiLanguage::Auto,
                 events: tx,
                 cancel: CancellationToken::new(),
             },
@@ -482,7 +484,8 @@ pub(super) fn assert_consistent(container: &Path) -> BackupManifest {
     listed.sort();
     let mut saved: Vec<(String, u64, String)> = contents(container)
         .into_iter()
-        .filter(|(name, _)| name != "manifest.json" && name != "entries.jsonl")
+        // The manifest itself, the journal, the report and README are not listed.
+        .filter(|(name, _)| name.contains('/'))
         .map(|(name, content)| {
             let hash = blake3::hash(&content).to_hex().to_string();
             (name, content.len() as u64, hash)

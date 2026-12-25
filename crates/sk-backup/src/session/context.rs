@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use sk_core::config::UiLanguage;
 use sk_core::env::Environment;
 use sk_core::events::EventSink;
 use sk_core::fs::{FsScanner, PathFilter};
@@ -34,6 +35,8 @@ pub struct BackupContext {
     pub data_dir: PathBuf,
     /// Version of the program, for `manifest.json`.
     pub app_version: String,
+    /// Language of `report.html`, `config.ui.language`; `Auto` is that of Windows (§4.8).
+    pub ui_language: UiLanguage,
     /// Progress and messages.
     pub events: EventSink,
     /// Cancellation of the backup.

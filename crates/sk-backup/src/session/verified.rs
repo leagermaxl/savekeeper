@@ -106,6 +106,7 @@ impl BackupSession {
             layout,
             ignored: &[&journal],
             files: exports.chain(self.state.registry.values()).collect(),
+            service_files: &self.service_files,
             journal: log.read_back().map_err(FilesError::EntryLog)?,
             lines: log.written(),
             progress: self.progress.again(totals.bytes, totals.files),

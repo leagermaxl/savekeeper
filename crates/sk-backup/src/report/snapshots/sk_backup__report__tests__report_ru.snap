@@ -1,0 +1,245 @@
+---
+source: crates/sk-backup/src/report/tests.rs
+expression: html
+---
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Отчёт о бэкапе SaveKeeper</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --back: #f6f7f9; --card: #ffffff; --ink: #1c2330; --soft: #5a6475; --line: #d9dee6;
+  --accent: #0b62c4; --alert: #a83c00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --back: #14171c; --card: #1d2128; --ink: #e6e9ee; --soft: #a0a9b8; --line: #343b46;
+    --accent: #7db4ff; --alert: #ffa270;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--back); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 20px; margin: 0 0 8px; }
+h3 { font-size: 16px; margin: 20px 0 4px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px; margin: 0 0 16px; }
+p { margin: 4px 0 8px; }
+.hint { color: var(--soft); }
+.attention h2, .attention h3 { color: var(--alert); }
+dl { display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 6px 20px; margin: 0; }
+dt { color: var(--soft); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; border-top: 1px solid var(--line); unicode-bidi: isolate; }
+th { color: var(--soft); font-weight: 600; border-top: 0; }
+td { white-space: pre-line; overflow-wrap: anywhere; min-width: 90px; }
+.path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; }
+th.path { font: inherit; font-weight: 600; }
+.figure { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+ul { list-style: none; margin: 8px 0 0; padding: 0; }
+li { margin: 0 0 10px; }
+label { display: grid; grid-template-columns: 20px 1fr; gap: 8px; }
+input { margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--accent); }
+@media print {
+  body { background: none; font-size: 12px; }
+  section { border: 0; padding: 0; }
+  tr, li { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Отчёт о бэкапе SaveKeeper</h1>
+
+<section>
+<h2>Сводка</h2>
+<dl>
+<dt>Компьютер</dt>
+<dd>FAKE-PC</dd>
+<dt>Дата</dt>
+<dd>2026-09-28 17:30 (UTC+03:00)</dd>
+<dt>Объём</dt>
+<dd>3 ГБ, файлов: 1 234</dd>
+<dt>Результат</dt>
+<dd>Бэкап записан, но есть замечания: см. раздел «Требует внимания».</dd>
+<dt>Шифрование</dt>
+<dd>Включено: готовый бэкап — файл .zip.age, который открывается только с паролем. Пока он создавался, на том же диске временно лежала незашифрованная копия. SaveKeeper её удаляет, но специальные программы иногда могут восстановить удалённые файлы. Если рядом остался файл .zip.partial, это незашифрованная копия: удалите её, когда убедитесь, что бэкап открывается.</dd>
+<dt>Проверка</dt>
+<dd>Включена, но выполняется уже после записи этого отчёта, поэтому результата здесь нет: он в файле manifest.json (verification). Если имя бэкапа заканчивается на .partial, бэкап не завершён или не прошёл проверку.</dd>
+</dl>
+</section>
+
+<section>
+<h2>Сохранено</h2>
+<p class="hint">Папки Windows в путях заменены обозначениями: {HOME} — папка пользователя, {APPDATA} — AppData\Roaming, {LOCALAPPDATA} — AppData\Local, {DOCUMENTS} — «Документы».</p>
+<h3>Сохранения игр</h3>
+<p class="hint">27 МБ, файлов: 4</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Название</th><th class="text">Программа</th><th class="figure">Размер</th><th class="figure">Файлов</th><th class="path">Где было</th><th class="path">Где в бэкапе</th><th class="text">Состояние</th></tr></thead>
+<tbody>
+<tr><td class="text">ELDEN RING — сохранения</td><td class="text">ELDEN RING</td><td class="figure">27 МБ</td><td class="figure">4</td><td class="path">{APPDATA}\EldenRing</td><td class="path">files/00000000000000a1</td><td class="text">сохранено</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Настройки программ</h3>
+<p class="hint">4,2 КБ, файлов: 1</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Название</th><th class="text">Программа</th><th class="figure">Размер</th><th class="figure">Файлов</th><th class="path">Где было</th><th class="path">Где в бэкапе</th><th class="text">Состояние</th></tr></thead>
+<tbody>
+<tr><td class="text">PuTTY</td><td class="text"></td><td class="figure">4,2 КБ</td><td class="figure">1</td><td class="path">HKCU\Software\PuTTY</td><td class="path">registry/00000000000000a2.reg</td><td class="text">сохранено</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Данные программ</h3>
+<p class="hint">3 ГБ, файлов: 1 227</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Название</th><th class="text">Программа</th><th class="figure">Размер</th><th class="figure">Файлов</th><th class="path">Где было</th><th class="path">Где в бэкапе</th><th class="text">Состояние</th></tr></thead>
+<tbody>
+<tr><td class="text">Профили Google Chrome</td><td class="text"></td><td class="figure">3 ГБ</td><td class="figure">1 227</td><td class="path">{LOCALAPPDATA}\Google\Chrome</td><td class="path">files/00000000000000a4</td><td class="text">частично</td></tr>
+<tr><td class="text">Nested</td><td class="text"></td><td class="figure">0 Б</td><td class="figure">0</td><td class="path">{HOME}\n</td><td class="path"></td><td class="text">сохранено в составе других находок</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Системные настройки</h3>
+<p class="hint">1,9 КБ, файлов: 2</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Название</th><th class="text">Программа</th><th class="figure">Размер</th><th class="figure">Файлов</th><th class="path">Где было</th><th class="path">Где в бэкапе</th><th class="text">Состояние</th></tr></thead>
+<tbody>
+<tr><td class="text">Профили Wi-Fi</td><td class="text"></td><td class="figure">1,9 КБ</td><td class="figure">2</td><td class="path"></td><td class="path">system/wifi</td><td class="text">сохранено</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="attention">
+<h2>Требует внимания</h2>
+<h3>Не сохранено</h3>
+<p class="hint">Из этих находок не сохранено ничего. Подробности — в таблицах ниже.</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Название</th><th class="path">Где было</th><th class="text">Причина</th></tr></thead>
+<tbody>
+<tr><td class="text">Gone</td><td class="path">{HOME}\g</td><td class="text">нечего сохранять: данных нет или экспорт недоступен</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Файлы, занятые другими программами</h3>
+<p class="hint">Эти файлы не сохранены. Закройте программы, которые их держат, и сделайте бэкап ещё раз.</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="path">Где было</th><th class="text">Название</th><th class="text">Чем занят</th></tr></thead>
+<tbody>
+<tr><td class="path">{LOCALAPPDATA}\Google\Chrome\History</td><td class="text">Профили Google Chrome</td><td class="text">Google Chrome (chrome.exe, PID 1234), x.exe (PID 5)</td></tr>
+<tr><td class="path">{LOCALAPPDATA}\Google\Chrome\Cookies</td><td class="text">Профили Google Chrome</td><td class="text">не удалось определить</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Экспорты, не выполненные из-за прав</h3>
+<p class="hint">Для них нужны права администратора. Сделайте бэкап ещё раз и подтвердите запрос Windows.</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Название</th></tr></thead>
+<tbody>
+<tr><td class="text">Драйверы</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Файлы, которые есть только в облаке</h3>
+<p class="hint">Не скачивались и не сохранены: 2, общий размер 1,5 ГБ. Убедитесь, что они доступны в облаке, или сделайте их доступными на этом компьютере и повторите бэкап. Список файлов — в manifest.json.</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Название</th><th class="figure">Файлов</th><th class="figure">Размер</th><th class="path">Где было</th></tr></thead>
+<tbody>
+<tr><td class="text">Cloud</td><td class="figure">2</td><td class="figure">1,5 ГБ</td><td class="path">{HOME}\c</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Файлы, изменившиеся во время копирования</h3>
+<p class="hint">Они сохранены, но копия может быть повреждена. Закройте игру или программу, которая в них пишет, и сделайте бэкап ещё раз.</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="path">Где было</th><th class="text">Название</th></tr></thead>
+<tbody>
+<tr><td class="path">{APPDATA}\EldenRing\ER0000.sl2</td><td class="text">ELDEN RING — сохранения</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Предупреждения системных экспортов</h3>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Название</th><th class="text">Предупреждение</th></tr></thead>
+<tbody>
+<tr><td class="text">Профили Wi-Fi</td><td class="text">В рабочей копии репозитория файл {DOCUMENTS}\repo\big.bin есть только в облаке (OneDrive и т.п.): git status не запускался, чтобы не скачивать файлы, незакоммиченные файлы не сохранены. Выберите находку репозитория, чтобы сохранить всю папку</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Ошибки</h3>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Название</th><th class="path">Где было</th><th class="text">Причина</th><th class="text">Сообщение</th></tr></thead>
+<tbody>
+<tr><td class="text">Gone</td><td class="path">{HOME}\g</td><td class="text">не найдено</td><td class="text">not found</td></tr>
+<tr><td class="text">весь бэкап</td><td class="path"></td><td class="text">ошибка чтения или записи</td><td class="text">temporary folder</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2>Не выбрано, но найдено</h2>
+<p class="hint">SaveKeeper предлагал это сохранить, но выбор был снят. В бэкапе этого нет.</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Название</th><th class="text">Программа</th><th class="text">Категория</th><th class="path">Где было</th></tr></thead>
+<tbody>
+<tr><td class="text">Photos</td><td class="text"></td><td class="text">Файлы пользователя</td><td class="path">{PICTURES}\2025</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2>Чек-лист перед переустановкой</h2>
+<p class="hint">Это не сохраняется файлами. Пройдите по списку до переустановки системы. Отметки в этом файле не запоминаются: список можно распечатать.</p>
+<ul>
+<li><label><input type="checkbox"><span>Ключи восстановления BitLocker: если диск зашифрован или вы в этом не уверены, проверьте, что ключ есть в аккаунте Microsoft (account.microsoft.com/devices/recoverykey), или сохраните его отдельно.</span></label></li>
+<li><label><input type="checkbox"><span>Лицензии и ключи программ (Office, JetBrains, Adobe, игры вне лаунчеров): проверьте, что можете войти в аккаунты, и деактивируйте лицензии там, где число активаций ограничено.</span></label></li>
+<li><label><input type="checkbox"><span>Двухфакторная аутентификация: сохраните коды восстановления и перенесите аутентификатор (Google Authenticator, Microsoft Authenticator). Храните их не на этом компьютере.</span></label></li>
+<li><label><input type="checkbox"><span>Браузеры: синхронизация включена (Chrome, Edge, Firefox), пароли есть в облаке или экспортированы в менеджер паролей.</span></label></li>
+<li><label><input type="checkbox"><span>Облачные сохранения игр: игры закрыты, Steam Cloud и другие лаунчеры закончили синхронизацию.</span></label></li>
+<li><label><input type="checkbox"><span>Windows: выйдите из программы предварительной оценки (Windows Insider), если участвуете в ней, и проверьте, как привязана цифровая лицензия к учётной записи Microsoft. Если компьютер меняет владельца, отвяжите её.</span></label></li>
+<li><label><input type="checkbox"><span>Бэкап открывается на другом устройстве.</span></label></li>
+<li><label><input type="checkbox"><span>Драйверы: в этот бэкап они не экспортированы. Заранее скачайте драйвер сетевой карты или Wi-Fi, иначе после переустановки может не быть интернета.</span></label></li>
+</ul>
+</section>
+
+<section>
+<h2>Технические детали</h2>
+<dl>
+<dt>Версия SaveKeeper</dt>
+<dd>0.1.0+g1a2b3c4</dd>
+<dt>Windows</dt>
+<dd>Windows 11 Pro 24H2 26100.2033</dd>
+<dt>Формат</dt>
+<dd>zip-архив</dd>
+<dt>backup_id</dt>
+<dd>7b1c1f4e-2d3a-4b5c-8d9e-0f1a2b3c4d5e</dd>
+<dt>scan_id</dt>
+<dd>a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d</dd>
+<dt>Проверка включена</dt>
+<dd>да</dd>
+</dl>
+</section>
+</main>
+</body>
+</html>

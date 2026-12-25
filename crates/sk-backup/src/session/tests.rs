@@ -68,6 +68,8 @@ async fn everything_selected_is_in_the_backup() {
             format!("registry/{}.reg", id(3)),
             "system/wifi/Wi-Fi.xml".to_owned(),
             "manifest.json".to_owned(),
+            "report.html".to_owned(),
+            "README.txt".to_owned(),
         ];
         expected.sort();
         assert_eq!(files, expected);

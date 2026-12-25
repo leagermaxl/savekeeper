@@ -16,6 +16,7 @@ mod manifest_file;
 mod message;
 mod names;
 mod owned;
+mod report_files;
 mod temp;
 mod verified;
 
@@ -37,10 +38,12 @@ use crate::files::{EntryLog, FilePhase, FilesError, FilesState, Progress};
 use crate::registry::{BranchExporter, RegExe, RegistryPhase};
 use crate::sink::{ArchiveSink, DirSink, SinkError, ZipSink};
 use crate::{
-    estimate, BackupError, BackupRequest, BackupResult, FsKind, LockedEntry, RetryOutcome,
+    estimate, BackupError, BackupRequest, BackupResult, ExportFile, FsKind, LockedEntry,
+    RetryOutcome,
 };
 
 pub use context::BackupContext;
+use end::copy_of;
 pub use names::default_backup_name;
 pub(crate) use names::is_temp_name;
 use names::Names;
@@ -74,6 +77,8 @@ pub struct BackupSession {
     required_bytes: u64,
     progress: Progress,
     state: FilesState,
+    /// `report.html` and `README.txt`, once they are in the container; not in the manifest.
+    service_files: Vec<ExportFile>,
     /// All files are written: only a cancellation may remove the container now.
     completing: bool,
     /// A write failed in [`retry_locked`]: the container is not to be trusted any more.
@@ -264,6 +269,7 @@ impl BackupSession {
                 estimate.file_count,
             ),
             state: FilesState::default(),
+            service_files: Vec::new(),
             completing: false,
             broken: None,
             #[cfg(test)]
@@ -472,14 +478,6 @@ fn create_files(names: &Names, req: &BackupRequest, ctx: &BackupContext) -> io::
 /// The session was used after its end.
 fn closed() -> FilesError {
     FilesError::Target(io::Error::other("the backup is closed"))
-}
-
-/// `io::Error` cannot be cloned; the OS code is what matters.
-fn copy_of(e: &io::Error) -> io::Error {
-    match e.raw_os_error() {
-        Some(code) => io::Error::from_raw_os_error(code),
-        None => io::Error::new(e.kind(), e.to_string()),
-    }
 }
 
 #[cfg(test)]

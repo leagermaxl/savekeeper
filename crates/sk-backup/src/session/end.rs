@@ -30,7 +30,7 @@ impl BackupSession {
     /// See [`finalize`](super::finalize).
     pub(super) fn finish(mut self, ctx: &BackupContext) -> Result<BackupResult, BackupError> {
         let keep = self.request.options.keep_partial_on_cancel;
-        let manifest = match self.complete(&ctx.cancel) {
+        let manifest = match self.complete(ctx) {
             Ok(manifest) => manifest,
             Err(stop) => return Err(self.stop(stop, keep)),
         };
@@ -71,7 +71,8 @@ impl BackupSession {
 
     /// Writes the rest of the container and closes it. After an error the container is
     /// not complete; once it is, nothing here may fail.
-    fn complete(&mut self, cancel: &CancellationToken) -> Result<BackupManifest, FilesError> {
+    fn complete(&mut self, ctx: &BackupContext) -> Result<BackupManifest, FilesError> {
+        let cancel = &ctx.cancel;
         if let Some(e) = self.broken.take() {
             return Err(FilesError::Target(e));
         }
@@ -85,13 +86,12 @@ impl BackupSession {
             self.report_temp(&e);
         }
 
-        // T-10-13: `report.html`, `README.txt` and `logs/backup.log` go here.
-
         let status = if self.state.locked.is_empty() && self.state.errors.is_empty() {
             BackupStatus::Complete
         } else {
             BackupStatus::CompleteWithIssues
         };
+        self.write_service_files(status, ctx)?;
         if self.request.options.verify {
             return self.complete_verified(status, cancel);
         }
@@ -377,6 +377,14 @@ pub(super) fn with_left(cause: BackupError, left: Vec<(PathBuf, io::Error)>) -> 
             source,
             cause: Some(Box::new(cause)),
         },
+    }
+}
+
+/// `io::Error` cannot be cloned; the OS code is what matters.
+pub(super) fn copy_of(e: &io::Error) -> io::Error {
+    match e.raw_os_error() {
+        Some(code) => io::Error::from_raw_os_error(code),
+        None => io::Error::new(e.kind(), e.to_string()),
     }
 }
 

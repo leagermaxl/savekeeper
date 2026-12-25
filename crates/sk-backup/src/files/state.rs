@@ -13,6 +13,9 @@ use crate::{
     ManifestFindingStats, ManifestTotals,
 };
 
+/// Changed files listed in [`FilesState::changed`]; the manifest has all of them.
+pub(crate) const MAX_CHANGED: usize = 500;
+
 /// A source file to copy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FileJob {
@@ -126,12 +129,25 @@ pub(crate) struct FilesState {
     pub export_warnings: Vec<ExportWarning>,
     /// Errors, for `errors[]`.
     pub errors: Vec<ManifestError>,
+    /// Files that changed while they were copied (`EntryFlag::ChangedDuringRead`), for the
+    /// report: the first [`MAX_CHANGED`] of them ...
+    pub changed: Vec<(FindingId, PathTemplate)>,
+    /// ... and the number of all.
+    pub changed_files: u64,
 }
 
 impl FilesState {
     /// The outcome of `id`, created on first use.
     pub fn outcome(&mut self, id: &FindingId) -> &mut FindingOutcome {
         self.findings.entry(id.clone()).or_default()
+    }
+
+    /// Notes that a saved file changed while it was copied.
+    pub fn add_changed(&mut self, id: &FindingId, source: &PathTemplate) {
+        self.changed_files += 1;
+        if self.changed.len() < MAX_CHANGED {
+            self.changed.push((id.clone(), source.clone()));
+        }
     }
 
     /// Totals of the phase; `archive_bytes` is known only at the end.

@@ -58,6 +58,9 @@ pub(crate) struct Job<'a> {
     pub ignored: &'a [&'a str],
     /// Files of the exports and the registry.
     pub files: Vec<&'a ExportFile>,
+    /// `report.html` and `README.txt`. They are checked, but not counted: they are not
+    /// saved data and not in the manifest.
+    pub service_files: &'a [ExportFile],
     /// The entries of the others, `entries.jsonl` at its start ...
     pub journal: File,
     /// ... and what must be in it.
@@ -171,6 +174,15 @@ pub(crate) fn verify(job: Job<'_>) -> Result<Outcome, VerifyError> {
         pass.file(&mut *contents, path, file.size, &file.blake3, path)?;
     }
     pass.entries(&mut *contents, job.journal, job.lines)?;
+    for file in job.service_files {
+        pass.compare(
+            &mut *contents,
+            &file.archive_path,
+            file.size,
+            &file.blake3,
+            None,
+        )?;
+    }
     contents.unknown(job.cancel, &mut |kind, path| match kind {
         Unknown::Mismatch => pass.mismatch(path, None, None),
         Unknown::Foreign => pass.foreign(path),
@@ -329,7 +341,7 @@ impl Pass<'_> {
         Ok(())
     }
 
-    /// Compares one file; `shown` is its name in the events.
+    /// Compares and counts one saved file; `shown` is its name in the events.
     fn file(
         &mut self,
         contents: &mut dyn Contents,
@@ -338,12 +350,26 @@ impl Pass<'_> {
         blake3: &str,
         shown: &str,
     ) -> Result<(), VerifyError> {
+        self.compare(contents, path, size, blake3, Some(shown))?;
+        self.outcome.verification.checked_files += 1;
+        self.progress.file_done(size, shown);
+        Ok(())
+    }
+
+    /// Compares one file; its bytes are progress if it has a name for the events.
+    fn compare(
+        &mut self,
+        contents: &mut dyn Contents,
+        path: &str,
+        size: u64,
+        blake3: &str,
+        shown: Option<&str>,
+    ) -> Result<(), VerifyError> {
         self.check_cancelled()?;
         let read = match contents.open(path) {
             Ok(content) => self.hash(content, shown)?,
             Err(e) => Err(e),
         };
-        self.outcome.verification.checked_files += 1;
         match read {
             Ok(hashed) if hashed.bytes == size && hashed.blake3 == blake3 => {}
             Ok(hashed) => self.mismatch(path, Some(blake3), Some(hashed.blake3)),
@@ -354,7 +380,6 @@ impl Pass<'_> {
                 self.mismatch(path, Some(blake3), None);
             }
         }
-        self.progress.file_done(size, shown);
         Ok(())
     }
 
@@ -362,9 +387,13 @@ impl Pass<'_> {
     fn hash(
         &mut self,
         content: impl Read,
-        shown: &str,
+        shown: Option<&str>,
     ) -> Result<Result<Hashed, OpenError>, VerifyError> {
-        let mut content = HashingReader::new(self.progress.reader(content, shown));
+        let content: Box<dyn Read + '_> = match shown {
+            Some(shown) => Box::new(self.progress.reader(content, shown)),
+            None => Box::new(content),
+        };
+        let mut content = HashingReader::new(content);
         loop {
             match content.read(&mut self.chunk) {
                 Ok(0) => return Ok(Ok(content.finish())),
@@ -447,7 +476,7 @@ mod tests {
             cancel: &cancel,
             chunk: vec![0; CHUNK],
         };
-        let result = pass.hash(Endless(cancel.clone()), "x");
+        let result = pass.hash(Endless(cancel.clone()), Some("x"));
         assert!(matches!(result, Err(VerifyError::Cancelled)));
     }
 }

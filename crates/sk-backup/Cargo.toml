@@ -11,6 +11,8 @@ publish.workspace = true
 [dependencies]
 # `<name>.zip.age` (SPEC-10 §4.7).
 age.workspace = true
+# `report.html` and `README.txt` (SPEC-10 §4.8).
+askama.workspace = true
 # `BranchExporter` of the registry phase is async, as `export_registry` (SPEC-10 §4.3).
 async-trait.workspace = true
 # blake3 of every entry, hashed while it is copied (SPEC-10 §4.3, FR-10-02).
@@ -37,6 +39,9 @@ uuid = { workspace = true, features = ["serde", "v4"] }
 zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
+# `report.html` is parsed without errors (SPEC-10 T-10-13).
+html5ever.workspace = true
+markup5ever_rcdom.workspace = true
 # Snapshots of the manifest example and its JSON Schema (SPEC-10 T-10-01, SPEC-12 FR-12-04).
 insta.workspace = true
 # `RegTestKey` of the registry phase tests (SPEC-10 T-10-08, SPEC-12 §4.2).

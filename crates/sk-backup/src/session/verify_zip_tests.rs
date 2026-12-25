@@ -94,8 +94,8 @@ async fn truncated_zip_is_found() {
                 file.set_len(file.metadata().unwrap().len() - cut).unwrap();
             });
             let manifest = run_damaged(&world).await;
-            // The directory and all files; an empty folder has no hash.
-            assert_eq!(mismatched(&manifest).len(), 1 + 7 + 1);
+            // The directory and all files; an empty folder has no hash; the report and README.
+            assert_eq!(mismatched(&manifest).len(), 1 + 7 + 1 + 2);
             assert_eq!(manifest.verification.checked_files, 7);
             assert_untouched(&world);
         }
@@ -163,7 +163,7 @@ async fn directory_damaged_before_the_manifest_is_added_is_found() {
         assert_eq!(result.output_path, partial(&world));
         assert_eq!(mismatched(&result.manifest), [""]);
         assert_untouched(&world);
-        assert_eq!(contents(&result.output_path).len(), 7);
+        assert_eq!(contents(&result.output_path).len(), 7 + 2);
     }
 }
 
@@ -234,6 +234,6 @@ async fn unreadable_container_is_kept() {
         *lock.lock().unwrap() = None;
         assert_eq!(kept, partial(&world));
         assert_untouched(&world);
-        assert_eq!(contents(&kept).len(), 7);
+        assert_eq!(contents(&kept).len(), 7 + 2);
     }
 }

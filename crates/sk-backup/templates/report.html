@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="{{ t.html_lang }}">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ t.title }}</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --back: #f6f7f9; --card: #ffffff; --ink: #1c2330; --soft: #5a6475; --line: #d9dee6;
+  --accent: #0b62c4; --alert: #a83c00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --back: #14171c; --card: #1d2128; --ink: #e6e9ee; --soft: #a0a9b8; --line: #343b46;
+    --accent: #7db4ff; --alert: #ffa270;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--back); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 20px; margin: 0 0 8px; }
+h3 { font-size: 16px; margin: 20px 0 4px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px; margin: 0 0 16px; }
+p { margin: 4px 0 8px; }
+.hint { color: var(--soft); }
+.attention h2, .attention h3 { color: var(--alert); }
+dl { display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 6px 20px; margin: 0; }
+dt { color: var(--soft); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; border-top: 1px solid var(--line); unicode-bidi: isolate; }
+th { color: var(--soft); font-weight: 600; border-top: 0; }
+td { white-space: pre-line; overflow-wrap: anywhere; min-width: 90px; }
+.path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; }
+th.path { font: inherit; font-weight: 600; }
+.figure { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+ul { list-style: none; margin: 8px 0 0; padding: 0; }
+li { margin: 0 0 10px; }
+label { display: grid; grid-template-columns: 20px 1fr; gap: 8px; }
+input { margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--accent); }
+@media print {
+  body { background: none; font-size: 12px; }
+  section { border: 0; padding: 0; }
+  tr, li { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1>{{ t.title }}</h1>
+
+<section>
+<h2>{{ t.summary }}</h2>
+<dl>
+{%- for (label, value) in summary %}
+<dt>{{ label }}</dt>
+<dd>{{ value }}</dd>
+{%- endfor %}
+</dl>
+</section>
+
+<section>
+<h2>{{ t.saved }}</h2>
+{%- if saved.is_empty() %}
+<p>{{ t.saved_nothing }}</p>
+{%- else %}
+<p class="hint">{{ t.saved_hint }}</p>
+{%- endif %}
+{%- for table in saved %}
+{%- include "table.html" %}
+{%- endfor %}
+</section>
+
+<section{% if !attention.is_empty() %} class="attention"{% endif %}>
+<h2>{{ t.attention }}</h2>
+{%- if attention.is_empty() %}
+<p>{{ t.attention_nothing }}</p>
+{%- endif %}
+{%- for table in attention %}
+{%- include "table.html" %}
+{%- endfor %}
+</section>
+
+<section>
+<h2>{{ t.not_selected }}</h2>
+{%- if let Some(table) = not_selected %}
+{%- include "table.html" %}
+{%- else %}
+<p>{{ t.not_selected_nothing }}</p>
+{%- endif %}
+</section>
+
+<section>
+<h2>{{ t.checklist }}</h2>
+<p class="hint">{{ t.checklist_hint }}</p>
+{%- if checklist_file %}
+<p class="hint">{{ t.checklist_file }}</p>
+{%- endif %}
+<ul>
+{%- for item in checklist %}
+<li><label><input type="checkbox"><span>{{ item }}</span></label></li>
+{%- endfor %}
+</ul>
+</section>
+
+<section>
+<h2>{{ t.technical }}</h2>
+<dl>
+{%- for (label, value) in technical %}
+<dt>{{ label }}</dt>
+<dd>{{ value }}</dd>
+{%- endfor %}
+</dl>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,27 @@
+{%- if !table.heading.is_empty() %}
+<h3>{{ table.heading }}</h3>
+{%- endif %}
+{%- if !table.hint.is_empty() %}
+<p class="hint">{{ table.hint }}</p>
+{%- endif %}
+<div class="scroll">
+<table>
+<thead><tr>
+{%- for column in table.columns -%}
+<th class="{{ column.class }}">{{ column.label }}</th>
+{%- endfor -%}
+</tr></thead>
+<tbody>
+{%- for row in table.rows %}
+<tr>
+{%- for (column, text) in table.columns.iter().zip(row.iter()) -%}
+<td class="{{ column.class }}">{{ text }}</td>
+{%- endfor -%}
+</tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- if !table.more.is_empty() %}
+<p>{{ table.more }}</p>
+{%- endif %}

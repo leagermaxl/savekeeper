@@ -33,6 +33,9 @@ anyhow = "1"
 # Encrypted backups `<name>.zip.age` (SPEC-10 §4.7): passphrase (scrypt) files only, no SSH, no
 # plugins, no armor, no legacy X25519 keys.
 age = { version = "0.13", default-features = false }
+# `report.html` and `README.txt` of a backup (SPEC-10 §4.8): templates compiled in; no
+# `askama.toml`, no `urlencode`.
+askama = { version = "0.16", default-features = false, features = ["derive", "std"] }
 async-trait = "0.1"
 blake3 = "1"
 # OEM code page decoding of console tool output (SPEC-06 §4.6).
@@ -89,7 +92,11 @@ wmi = { version = "0.18", default-features = false }
 assert_cmd = "2"
 # Manual benchmarks only (`cargo bench`, SPEC-12 §2.2); no plots, no rayon of its own.
 criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+# HTML5 parser that reports errors, for `report.html` (SPEC-10 T-10-13); `markup5ever_rcdom` is
+# its tree for tests. Both have the same version.
+html5ever = "0.40"
 insta = { version = "1", features = ["json"] }
+markup5ever_rcdom = "0.40"
 # Property tests of sk-score (SPEC-09 §6.3); no regression files, no fork/timeout support.
 proptest = { version = "1", default-features = false, features = ["std"] }
 predicates = "3"

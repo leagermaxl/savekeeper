@@ -1,0 +1,245 @@
+---
+source: crates/sk-backup/src/report/tests.rs
+expression: html
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SaveKeeper backup report</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --back: #f6f7f9; --card: #ffffff; --ink: #1c2330; --soft: #5a6475; --line: #d9dee6;
+  --accent: #0b62c4; --alert: #a83c00;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --back: #14171c; --card: #1d2128; --ink: #e6e9ee; --soft: #a0a9b8; --line: #343b46;
+    --accent: #7db4ff; --alert: #ffa270;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--back); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 16px; }
+h2 { font-size: 20px; margin: 0 0 8px; }
+h3 { font-size: 16px; margin: 20px 0 4px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px 20px; margin: 0 0 16px; }
+p { margin: 4px 0 8px; }
+.hint { color: var(--soft); }
+.attention h2, .attention h3 { color: var(--alert); }
+dl { display: grid; grid-template-columns: minmax(120px, max-content) 1fr; gap: 6px 20px; margin: 0; }
+dt { color: var(--soft); }
+dd { margin: 0; overflow-wrap: anywhere; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; vertical-align: top; padding: 6px 12px 6px 0; border-top: 1px solid var(--line); unicode-bidi: isolate; }
+th { color: var(--soft); font-weight: 600; border-top: 0; }
+td { white-space: pre-line; overflow-wrap: anywhere; min-width: 90px; }
+.path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; }
+th.path { font: inherit; font-weight: 600; }
+.figure { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+ul { list-style: none; margin: 8px 0 0; padding: 0; }
+li { margin: 0 0 10px; }
+label { display: grid; grid-template-columns: 20px 1fr; gap: 8px; }
+input { margin: 4px 0 0; width: 16px; height: 16px; accent-color: var(--accent); }
+@media print {
+  body { background: none; font-size: 12px; }
+  section { border: 0; padding: 0; }
+  tr, li { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1>SaveKeeper backup report</h1>
+
+<section>
+<h2>Summary</h2>
+<dl>
+<dt>Computer</dt>
+<dd>FAKE-PC</dd>
+<dt>Date</dt>
+<dd>2026-09-28 17:30 (UTC+03:00)</dd>
+<dt>Volume</dt>
+<dd>3 GB, files: 1,234</dd>
+<dt>Result</dt>
+<dd>The backup is written, but see the section “Needs attention”.</dd>
+<dt>Encryption</dt>
+<dd>On: the finished backup is a .zip.age file that opens only with the passphrase. While it was made, an unencrypted copy was on the same drive for a while. SaveKeeper deletes it, but special programs can sometimes recover deleted files. If there still is a .zip.partial file next to the backup, it is the unencrypted copy: delete it once you have checked that the backup opens.</dd>
+<dt>Verification</dt>
+<dd>On, but it runs after this report is written, so the result is not here: it is in the file manifest.json (verification). If the name of the backup ends in .partial, the backup is not finished or did not pass the verification.</dd>
+</dl>
+</section>
+
+<section>
+<h2>Saved</h2>
+<p class="hint">Windows folders in the paths are replaced by short names: {HOME} is the user folder, {APPDATA} is AppData\Roaming, {LOCALAPPDATA} is AppData\Local, {DOCUMENTS} is Documents.</p>
+<h3>Game saves</h3>
+<p class="hint">27 MB, files: 4</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Name</th><th class="text">Program</th><th class="figure">Size</th><th class="figure">Files</th><th class="path">Where it was</th><th class="path">Where in the backup</th><th class="text">State</th></tr></thead>
+<tbody>
+<tr><td class="text">ELDEN RING — saves</td><td class="text">ELDEN RING</td><td class="figure">27 MB</td><td class="figure">4</td><td class="path">{APPDATA}\EldenRing</td><td class="path">files/00000000000000a1</td><td class="text">saved</td></tr>
+</tbody>
+</table>
+</div>
+<h3>App settings</h3>
+<p class="hint">4.2 KB, files: 1</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Name</th><th class="text">Program</th><th class="figure">Size</th><th class="figure">Files</th><th class="path">Where it was</th><th class="path">Where in the backup</th><th class="text">State</th></tr></thead>
+<tbody>
+<tr><td class="text">PuTTY</td><td class="text"></td><td class="figure">4.2 KB</td><td class="figure">1</td><td class="path">HKCU\Software\PuTTY</td><td class="path">registry/00000000000000a2.reg</td><td class="text">saved</td></tr>
+</tbody>
+</table>
+</div>
+<h3>App data</h3>
+<p class="hint">3 GB, files: 1,227</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Name</th><th class="text">Program</th><th class="figure">Size</th><th class="figure">Files</th><th class="path">Where it was</th><th class="path">Where in the backup</th><th class="text">State</th></tr></thead>
+<tbody>
+<tr><td class="text">Google Chrome profiles</td><td class="text"></td><td class="figure">3 GB</td><td class="figure">1,227</td><td class="path">{LOCALAPPDATA}\Google\Chrome</td><td class="path">files/00000000000000a4</td><td class="text">partly saved</td></tr>
+<tr><td class="text">Nested</td><td class="text"></td><td class="figure">0 B</td><td class="figure">0</td><td class="path">{HOME}\n</td><td class="path"></td><td class="text">saved as a part of other findings</td></tr>
+</tbody>
+</table>
+</div>
+<h3>System settings</h3>
+<p class="hint">1.9 KB, files: 2</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Name</th><th class="text">Program</th><th class="figure">Size</th><th class="figure">Files</th><th class="path">Where it was</th><th class="path">Where in the backup</th><th class="text">State</th></tr></thead>
+<tbody>
+<tr><td class="text">Wi-Fi profiles</td><td class="text"></td><td class="figure">1.9 KB</td><td class="figure">2</td><td class="path"></td><td class="path">system/wifi</td><td class="text">saved</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section class="attention">
+<h2>Needs attention</h2>
+<h3>Not saved</h3>
+<p class="hint">Nothing of these findings is saved. Details are in the tables below.</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Name</th><th class="path">Where it was</th><th class="text">Reason</th></tr></thead>
+<tbody>
+<tr><td class="text">Gone</td><td class="path">{HOME}\g</td><td class="text">nothing to save: there is no data or the export is not available</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Files in use by other programs</h3>
+<p class="hint">These files are not saved. Close the programs that hold them and make the backup again.</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="path">Where it was</th><th class="text">Name</th><th class="text">Used by</th></tr></thead>
+<tbody>
+<tr><td class="path">{LOCALAPPDATA}\Google\Chrome\History</td><td class="text">Google Chrome profiles</td><td class="text">Google Chrome (chrome.exe, PID 1234), x.exe (PID 5)</td></tr>
+<tr><td class="path">{LOCALAPPDATA}\Google\Chrome\Cookies</td><td class="text">Google Chrome profiles</td><td class="text">could not be determined</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Exports not made for lack of rights</h3>
+<p class="hint">They need administrator rights. Make the backup again and confirm the prompt of Windows.</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Name</th></tr></thead>
+<tbody>
+<tr><td class="text">Drivers</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Files that are only in the cloud</h3>
+<p class="hint">Not downloaded and not saved: 2, 1.5 GB in total. Check that they are available in the cloud, or make them available on this computer and repeat the backup. The files are listed in manifest.json.</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Name</th><th class="figure">Files</th><th class="figure">Size</th><th class="path">Where it was</th></tr></thead>
+<tbody>
+<tr><td class="text">Cloud</td><td class="figure">2</td><td class="figure">1.5 GB</td><td class="path">{HOME}\c</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Files that changed while they were copied</h3>
+<p class="hint">They are saved, but the copy may be damaged. Close the game or program that writes to them and make the backup again.</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="path">Where it was</th><th class="text">Name</th></tr></thead>
+<tbody>
+<tr><td class="path">{APPDATA}\EldenRing\ER0000.sl2</td><td class="text">ELDEN RING — saves</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Warnings of system exports</h3>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Name</th><th class="text">Warning</th></tr></thead>
+<tbody>
+<tr><td class="text">Wi-Fi profiles</td><td class="text">The work tree of the repository has the file {DOCUMENTS}\repo\big.bin only in the cloud (OneDrive or similar): git status was not run, so as not to download files, and the uncommitted files were not saved. Select the repository finding to back up the whole folder</td></tr>
+</tbody>
+</table>
+</div>
+<h3>Errors</h3>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Name</th><th class="path">Where it was</th><th class="text">Reason</th><th class="text">Message</th></tr></thead>
+<tbody>
+<tr><td class="text">Gone</td><td class="path">{HOME}\g</td><td class="text">not found</td><td class="text">not found</td></tr>
+<tr><td class="text">the whole backup</td><td class="path"></td><td class="text">read or write error</td><td class="text">temporary folder</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2>Found but not selected</h2>
+<p class="hint">SaveKeeper suggested saving this, but it was deselected. It is not in the backup.</p>
+<div class="scroll">
+<table>
+<thead><tr><th class="text">Name</th><th class="text">Program</th><th class="text">Category</th><th class="path">Where it was</th></tr></thead>
+<tbody>
+<tr><td class="text">Photos</td><td class="text"></td><td class="text">User files</td><td class="path">{PICTURES}\2025</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section>
+<h2>Checklist before reinstalling</h2>
+<p class="hint">This is not saved as files. Go through the list before you reinstall the system. This file does not remember the marks: you can print the list.</p>
+<ul>
+<li><label><input type="checkbox"><span>BitLocker recovery keys: if a drive is encrypted, or you are not sure, check that the key is in your Microsoft account (account.microsoft.com/devices/recoverykey), or save it separately.</span></label></li>
+<li><label><input type="checkbox"><span>Licenses and keys of programs (Office, JetBrains, Adobe, games outside of launchers): check that you can sign in to the accounts, and deactivate the licenses that have a limited number of activations.</span></label></li>
+<li><label><input type="checkbox"><span>Two-factor authentication: save the recovery codes and move the authenticator (Google Authenticator, Microsoft Authenticator). Do not keep them on this computer.</span></label></li>
+<li><label><input type="checkbox"><span>Browsers: synchronization is on (Chrome, Edge, Firefox), and the passwords are in the cloud or exported to a password manager.</span></label></li>
+<li><label><input type="checkbox"><span>Cloud saves of games: the games are closed, and Steam Cloud and other launchers have finished synchronizing.</span></label></li>
+<li><label><input type="checkbox"><span>Windows: leave the Windows Insider program if you are in it, and check how the digital license is linked to your Microsoft account. Unlink it if the computer gets a new owner.</span></label></li>
+<li><label><input type="checkbox"><span>The backup opens on another device.</span></label></li>
+<li><label><input type="checkbox"><span>Drivers: they are not exported into this backup. Download the driver of the network card or Wi-Fi in advance, or there may be no internet after the reinstallation.</span></label></li>
+</ul>
+</section>
+
+<section>
+<h2>Technical details</h2>
+<dl>
+<dt>SaveKeeper version</dt>
+<dd>0.1.0+g1a2b3c4</dd>
+<dt>Windows</dt>
+<dd>Windows 11 Pro 24H2 26100.2033</dd>
+<dt>Format</dt>
+<dd>zip archive</dd>
+<dt>backup_id</dt>
+<dd>7b1c1f4e-2d3a-4b5c-8d9e-0f1a2b3c4d5e</dd>
+<dt>scan_id</dt>
+<dd>a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d</dd>
+<dt>Verification is on</dt>
+<dd>yes</dd>
+</dl>
+</section>
+</main>
+</body>
+</html>

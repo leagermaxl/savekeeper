@@ -111,6 +111,7 @@ impl FilePhase<'_> {
                 let mut flags = job.archive.flags();
                 if changed {
                     flags.insert(0, EntryFlag::ChangedDuringRead);
+                    self.state.add_changed(&job.finding, &job.source);
                 }
                 self.log(&ManifestEntry {
                     finding_id: job.finding.clone(),

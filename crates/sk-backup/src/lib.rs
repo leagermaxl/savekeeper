@@ -9,6 +9,7 @@ mod files;
 mod lockers;
 mod manifest;
 mod registry;
+mod report;
 mod schema;
 mod serde_util;
 mod session;
