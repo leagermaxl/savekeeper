@@ -1,0 +1,19 @@
+# What the user of the `gamer` profile must get back after a reinstall
+# (SPEC-12 §4.3): `path` is the template of the finding's target, `app` its app.id.
+# Written from the profile and the specs, not from the program's output.
+findings:
+  # Saves of all five games (SPEC-05); only ELDEN RING is still installed.
+  - { path: "{APPDATA}/EldenRing", category: game_save, app: elden-ring }
+  - { path: "{LOCALLOW}/Team Cherry/Hollow Knight", category: game_save, app: hollow-knight }
+  - { path: "{LOCALAPPDATA}/FactoryGame/Saved/SaveGames", category: game_save, app: satisfactory }
+  - { path: "{DOCUMENTS}/My Games/Skyrim Special Edition/Saves", category: game_save, app: the-elder-scrolls-v-skyrim-special-edition }
+  - { path: "{SAVED_GAMES}/CD Projekt Red/Cyberpunk 2077", category: game_save, app: cyberpunk-2077 }
+  # Their settings.
+  - { path: "{LOCALAPPDATA}/FactoryGame/Saved/Config/Windows", category: game_config, app: satisfactory }
+  - { path: "{DOCUMENTS}/My Games/Skyrim Special Edition", category: game_config, app: the-elder-scrolls-v-skyrim-special-edition }
+  - { path: "{LOCALAPPDATA}/CD Projekt Red/Cyberpunk 2077/UserSettings.json", category: game_config, app: cyberpunk-2077 }
+  # Per-account Steam settings (SPEC-04 §4.7.9).
+  - { path: "{STEAM}/userdata/12345678/config", category: game_config, app: steam }
+  # Discord settings without its cache, OBS scenes and profiles (SPEC-04 §4.7.3, §4.7.4).
+  - { path: "{APPDATA}/discord/settings.json", category: app_config, app: discord }
+  - { path: "{APPDATA}/obs-studio", category: app_config, app: obs }

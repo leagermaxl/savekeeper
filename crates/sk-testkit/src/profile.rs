@@ -7,7 +7,9 @@ use sk_core::env::Environment;
 use tempfile::TempDir;
 use time::OffsetDateTime;
 
-use crate::materialize::{create_parent, materialize_profile, resolve, set_modified};
+use crate::materialize::{
+    create_parent, is_manual_profile, materialize_profile, resolve, set_modified,
+};
 
 /// A fake user profile: files under a temporary root and an
 /// [`Environment::fake`] whose known folders point inside it.
@@ -29,7 +31,17 @@ impl FakeProfile {
     /// All known folders and launcher roots are created on disk, then the
     /// items of `tree`. Generated content is cached in `target/fixtures-cache`
     /// and copied (see [`materialize_profile`]).
+    ///
+    /// Panics for a `manual` profile (`huge`): it must not go to a temporary
+    /// folder that is deleted afterwards.
     pub fn load(name: &str) -> Self {
+        match is_manual_profile(name) {
+            Ok(false) => {}
+            Ok(true) => panic!(
+                "fixture profile {name:?} is manual: `cargo xtask fixtures --profile {name}`"
+            ),
+            Err(e) => panic!("fixture profile {name:?}: {e}"),
+        }
         let root = TempDir::new().unwrap_or_else(|e| panic!("cannot create a temp dir: {e}"));
         let env = materialize_profile(name, root.path())
             .unwrap_or_else(|e| panic!("fixture profile {name:?}: {e}"));

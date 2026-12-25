@@ -1,0 +1,21 @@
+# What the user of the `messy` profile must get back after a reinstall
+# (SPEC-12 §4.3): `path` is the template of the finding's target, `app` its app.id.
+# Written from the profile and the specs, not from the program's output. Nothing
+# here is known to the rules or the manifest: the categories are those of
+# SPEC-07 §4.7. That every one of the 200 unknown folders is reported is
+# checked by the test itself.
+findings:
+  # Settings, also under a Cyrillic name with spaces (first and last of a group).
+  - { path: "{APPDATA}/Handy Tool 001", category: app_config }
+  - { path: "{APPDATA}/Handy Tool 030", category: app_config }
+  - { path: "{APPDATA}/Редактор схем 01", category: app_config }
+  - { path: "{APPDATA}/Редактор схем 20", category: app_config }
+  # Saves of games no manifest knows.
+  - { path: "{LOCALLOW}/Indie Studio 01/Tiny Quest", category: game_save }
+  - { path: "{LOCALLOW}/Indie Studio 20/Tiny Quest", category: game_save }
+  - { path: "{SAVED_GAMES}/Моя игра", category: game_save }
+  # Documents, also behind a path longer than MAX_PATH.
+  - { path: "{HOME}/Старые документы (копия)", category: user_files }
+  - { path: "{DOCUMENTS}/Архив проектов", category: user_files }
+  # Settings next to a cache that outweighs them.
+  - { path: "{LOCALAPPDATA}/Media Player 01", category: app_config }

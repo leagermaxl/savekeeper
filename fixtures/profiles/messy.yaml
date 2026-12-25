@@ -1,0 +1,90 @@
+# Messy profile (SPEC-12 §4.3): 200 unknown AppData folders (the groups A-H
+# below: 30 + 20 + 40 + 20 + 30 + 20 + 20 + 20), caches, a path longer than
+# MAX_PATH (260), Cyrillic names, spaces and, on Linux only, names that are not
+# valid UTF-8. No built-in rule or manifest entry covers any of it.
+tree:
+  # --- A: small configs ---
+  - path: "{APPDATA}/Handy Tool 001/settings.json"
+    size: 2 KiB
+    mtime: "-40d"
+    repeat_dirs: 30
+  # --- B: Cyrillic names with spaces ---
+  - path: "{APPDATA}/Редактор схем 01/Настройки программы.ini"
+    size: 3 KiB
+    mtime: "-15d"
+    repeat_dirs: 20
+  - path: "{APPDATA}/Редактор схем 01/Мои шаблоны/Шаблон 1.xml"
+    size: 1 KiB
+    mtime: "-15d"
+    repeat_dirs: 20
+    repeat: 2
+  # --- C: opaque data ---
+  - path: "{LOCALAPPDATA}/DataVault01/store/block_01.bin"
+    size: 4 KiB
+    mtime: "-5d"
+    repeat_dirs: 40
+    repeat: 3
+  # --- D: programs installed into the profile ---
+  - path: "{LOCALAPPDATA}/Portable App 01/app.exe"
+    size: 24 KiB
+    mtime: "2024-03-01T10:00:00Z"
+    repeat_dirs: 20
+  - path: "{LOCALAPPDATA}/Portable App 01/core.dll"
+    size: 16 KiB
+    mtime: "2024-03-01T10:00:00Z"
+    repeat_dirs: 20
+  # --- E: settings next to a cache ---
+  - path: "{LOCALAPPDATA}/Media Player 01/prefs.json"
+    size: 1 KiB
+    mtime: "-8d"
+    repeat_dirs: 30
+  - path: "{LOCALAPPDATA}/Media Player 01/Cache/f_000001"
+    size: 4 KiB
+    repeat_dirs: 30
+    repeat: 5
+  # --- F: nothing but logs ---
+  - path: "{LOCALAPPDATA}/Service Agent 01/logs/agent 1.log"
+    size: 4 KiB
+    repeat_dirs: 20
+    repeat: 3
+  # --- G: games no manifest knows ---
+  - path: "{LOCALLOW}/Indie Studio 01/Tiny Quest/slot1.sav"
+    size: 6 KiB
+    mtime: "-25d"
+    repeat_dirs: 20
+    repeat: 3
+  # --- H: databases ---
+  - path: "{APPDATA}/Заметки 01/notes.db"
+    content: "SQLite format 3\0 invented notes"
+    mtime: "-3d"
+    repeat_dirs: 20
+
+  # --- Caches with a cache name ---
+  - path: "{LOCALAPPDATA}/ShaderCache/shader_001.bin"
+    size: 4 KiB
+    repeat: 50
+
+  # --- User files with awkward names ---
+  - path: "{HOME}/Старые документы (копия)/Отчёт 01.docx"
+    size: 30 KiB
+    mtime: "-700d"
+    repeat: 15
+  - path: "{SAVED_GAMES}/Моя игра/Сохранение 1.dat"
+    size: 8 KiB
+    mtime: "-50d"
+    repeat: 4
+  # Longer than MAX_PATH whatever the root is; every component stays short
+  # enough for ext4 (255 bytes).
+  - path: "{DOCUMENTS}/Архив проектов/Очень длинное название папки проекта номер один для клиента/Вложенная папка с не менее длинным названием и пояснением/Third level folder with a long descriptive name for the project/Fourth level folder with another long descriptive name inside/Fifth level folder which finally holds the documents/Итоговый отчёт 01.docx"
+    size: 40 KiB
+    mtime: "-90d"
+    repeat: 3
+
+  # --- Names that are not valid UTF-8, on Linux only ---
+  - path: "{APPDATA}/Handy Tool 001/legacy.json"
+    size: 1 KiB
+    non_utf8: true
+  - path: "{HOME}/Старые документы (копия)/scan 1.docx"
+    size: 10 KiB
+    non_utf8: true
+    repeat: 2

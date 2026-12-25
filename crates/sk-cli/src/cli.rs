@@ -5,10 +5,11 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use sk_core::config::BackupFormat;
 use sk_core::model::LlmMode;
+use sk_core::version;
 
 /// SaveKeeper command-line interface for development and debugging.
 #[derive(Debug, Parser)]
-#[command(name = "savekeeper-cli", version, about)]
+#[command(name = "savekeeper-cli", version = version::full(), long_version = version::with_date(), about)]
 pub(crate) struct Cli {
     #[command(subcommand)]
     pub(crate) command: Command,

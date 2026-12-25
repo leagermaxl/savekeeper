@@ -56,6 +56,8 @@ mod watchdog;
 #[cfg(all(test, windows))]
 mod broker_tests;
 #[cfg(all(test, windows))]
+mod caller_tests;
+#[cfg(all(test, windows))]
 mod guard_tests;
 #[cfg(all(test, windows))]
 mod protocol_tests;

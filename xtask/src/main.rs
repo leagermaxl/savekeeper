@@ -1,5 +1,6 @@
 //! SaveKeeper project automation, run as `cargo xtask <command>` (SPEC-12 §4.9).
 
+mod bump;
 mod check_deps;
 mod deps_rules;
 mod fixtures;
@@ -29,6 +30,8 @@ enum Command {
     LlmEval,
     /// Build the portable distribution (SPEC-14).
     Dist,
+    /// Set the project version in Cargo.toml, Cargo.lock and app/package.json (SPEC-14 §4.6).
+    Bump(bump::BumpArgs),
 }
 
 impl Command {
@@ -41,6 +44,7 @@ impl Command {
             Command::I18nCheck => "i18n-check",
             Command::LlmEval => "llm-eval",
             Command::Dist => "dist",
+            Command::Bump(_) => "bump",
         }
     }
 
@@ -53,6 +57,7 @@ impl Command {
             Command::I18nCheck => Some("T-12-09"),
             Command::LlmEval => Some("T-12-12"),
             Command::Dist => Some("SPEC-14"),
+            Command::Bump(_) => None,
         }
     }
 }
@@ -61,6 +66,7 @@ fn run(command: &Command) -> anyhow::Result<()> {
     match command {
         Command::CheckDeps => check_deps::run(),
         Command::Fixtures(args) => fixtures::run(args),
+        Command::Bump(args) => bump::run(args),
         stub => bail!(
             "`cargo xtask {}` is not implemented yet ({})",
             stub.name(),
@@ -78,7 +84,7 @@ mod tests {
     use super::*;
     use clap::CommandFactory;
 
-    fn all() -> [Command; 6] {
+    fn all() -> [Command; 7] {
         [
             Command::Fixtures(fixtures::FixturesArgs::default()),
             Command::CheckDeps,
@@ -86,6 +92,9 @@ mod tests {
             Command::I18nCheck,
             Command::LlmEval,
             Command::Dist,
+            Command::Bump(bump::BumpArgs {
+                version: semver::Version::new(1, 2, 3),
+            }),
         ]
     }
 
@@ -97,7 +106,11 @@ mod tests {
     #[test]
     fn every_command_parses_by_name() {
         for command in all() {
-            let cli = Cli::try_parse_from(["xtask", command.name()]).unwrap();
+            let mut args = vec!["xtask", command.name()];
+            if matches!(command, Command::Bump(_)) {
+                args.push("1.2.3");
+            }
+            let cli = Cli::try_parse_from(args).unwrap();
             assert_eq!(cli.command, command);
         }
     }

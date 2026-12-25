@@ -1,4 +1,5 @@
-//! Windows API needed only by tests: a file call that waits for ever.
+//! Windows API needed only by tests: a file call that waits for ever, a handle of another
+//! process.
 
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -7,11 +8,34 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::Path;
 use std::time::Duration;
 
-use windows::Win32::Foundation::{ERROR_IO_PENDING, HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{
+    DuplicateHandle, DUPLICATE_SAME_ACCESS, ERROR_IO_PENDING, HANDLE, WAIT_OBJECT_0,
+};
 use windows::Win32::Storage::FileSystem::FILE_FLAG_OVERLAPPED;
 use windows::Win32::System::Ioctl::FSCTL_REQUEST_BATCH_OPLOCK;
-use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
+use windows::Win32::System::Threading::{CreateEventW, GetCurrentProcess, WaitForSingleObject};
 use windows::Win32::System::IO::{CancelIoEx, DeviceIoControl, GetOverlappedResult, OVERLAPPED};
+
+/// A second handle, owned by this process, for what `value` is in `process`. It keeps the
+/// object when that process ends.
+pub(super) fn copy_handle(process: &impl AsRawHandle, value: usize) -> io::Result<OwnedHandle> {
+    let mut copy = HANDLE::default();
+    // SAFETY: the process handle is open, the pseudo handle of this process is always
+    // valid and `copy` is writable. A wrong `value` is only an error.
+    unsafe {
+        DuplicateHandle(
+            HANDLE(process.as_raw_handle()),
+            HANDLE(value as *mut _),
+            GetCurrentProcess(),
+            &mut copy,
+            0,
+            false,
+            DUPLICATE_SAME_ACCESS,
+        )
+    }?;
+    // SAFETY: `copy` was just created and has no other owner.
+    Ok(unsafe { OwnedHandle::from_raw_handle(copy.0) })
+}
 
 /// A batch oplock whose break is never acknowledged: until this is dropped, every other
 /// attempt to open the file waits.

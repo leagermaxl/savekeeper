@@ -10,6 +10,7 @@
 
 use std::path::Path;
 
+use sk_core::env::Environment;
 use sk_core::model::{Category, FolderSummary};
 use sk_core::path::PathSet;
 use sk_core::template::PathTemplate;
@@ -125,26 +126,33 @@ pub(crate) fn summary_junk_excludes(
         if claimed.covers(&path) {
             continue;
         }
-        let siblings: Vec<&str> = names.iter().copied().filter(|n| *n != child.name).collect();
-        let child_summary = FolderSummary {
-            path: PathTemplate::from_path(&path, env),
-            total_bytes: child.bytes,
-            file_count: child.files,
-            dir_count: 0,
-            max_depth: 0,
-            newest_mtime: None,
-            oldest_mtime: None,
-            ext_histogram: Vec::new(),
-            sample_names: Vec::new(),
-            top_children: Vec::new(),
-            markers: Vec::new(),
-            truncated: false,
-        };
-        let junk = junk_verdict_with_siblings(&child_summary, env, &siblings)
-            .is_some_and(|v| NAME_REASONS.contains(&v.reason_key));
-        if junk && hctx.scanner.metadata(&path).is_ok_and(|m| is_dir(&m)) {
+        if is_junk_by_name(&path, &names, env)
+            && hctx.scanner.metadata(&path).is_ok_and(|m| is_dir(&m))
+        {
             out.push(relative_glob(&path, root));
         }
     }
     out
+}
+
+/// Whether the folder `path` is junk by the rows of §4.5 that depend on the
+/// name only (1, 3, 6, 7). `names` are the entries of its parent folder; its
+/// own name among them changes nothing: no conditional row is its own condition.
+pub(crate) fn is_junk_by_name<S: AsRef<str>>(path: &Path, names: &[S], env: &Environment) -> bool {
+    let summary = FolderSummary {
+        path: PathTemplate::from_path(path, env),
+        total_bytes: 0,
+        file_count: 0,
+        dir_count: 0,
+        max_depth: 0,
+        newest_mtime: None,
+        oldest_mtime: None,
+        ext_histogram: Vec::new(),
+        sample_names: Vec::new(),
+        top_children: Vec::new(),
+        markers: Vec::new(),
+        truncated: false,
+    };
+    junk_verdict_with_siblings(&summary, env, names)
+        .is_some_and(|v| NAME_REASONS.contains(&v.reason_key))
 }

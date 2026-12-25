@@ -57,6 +57,10 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[build-dependencies]
+# Build date in `build.rs` (SPEC-14 §4.6).
+time.workspace = true
+
 [dev-dependencies]
 insta.workspace = true
 # Only in tests/ (SPEC-12 §4.2): unit tests would see a second copy of sk-core.

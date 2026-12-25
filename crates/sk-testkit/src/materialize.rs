@@ -5,7 +5,7 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::time::SystemTime;
 
 use sk_core::env::{Environment, KnownFolder, LauncherInfo, StoreUser};
@@ -13,7 +13,7 @@ use sk_core::template::{PathTemplate, ResolveContext};
 use time::OffsetDateTime;
 
 use crate::cache;
-use crate::fixture::{write_content, Attr, Content, Item, ProfileSpec};
+use crate::fixture::{write_content, Attr, Content, FileSpec, Item, ProfileSpec};
 use crate::fixture_fs::Format;
 use crate::git;
 
@@ -28,10 +28,17 @@ const STEAM_ID64_BASE: u64 = 76_561_197_960_265_728;
 /// copied from there; modification times from the description are relative to
 /// the time of this call. This is what [`FakeProfile::load`](crate::FakeProfile::load)
 /// does in a temporary folder and what `cargo xtask fixtures` does in `target/fixtures`.
+///
+/// A `manual` profile (`huge`) is generated directly into `dest`, without the
+/// cache, and on Windows is refused on drive `C:`.
 pub fn materialize_profile(name: &str, dest: &Path) -> Result<Environment, String> {
-    let file = fixtures_dir().join("profiles").join(format!("{name}.yaml"));
-    let src = fs::read_to_string(&file)
-        .map_err(|e| format!("cannot read fixture {}: {e}", file.display()))?;
+    let (file, src) = read_profile(name)?;
+    let manual = ProfileSpec::parse(&src)
+        .map_err(|e| format!("fixture {}: {e}", file.display()))?
+        .manual;
+    if manual {
+        refuse_drive_c(dest)?;
+    }
     fs::create_dir_all(dest).map_err(|e| format!("cannot create {}: {e}", dest.display()))?;
     let not_empty = fs::read_dir(dest)
         .map_err(|e| format!("cannot read {}: {e}", dest.display()))?
@@ -40,7 +47,46 @@ pub fn materialize_profile(name: &str, dest: &Path) -> Result<Environment, Strin
     if not_empty {
         return Err(format!("{} is not empty", dest.display()));
     }
-    materialize(&src, dest, Some(name)).map_err(|e| format!("fixture {}: {e}", file.display()))
+    let cache_name = (!manual).then_some(name);
+    materialize(&src, dest, cache_name).map_err(|e| format!("fixture {}: {e}", file.display()))
+}
+
+/// Whether `fixtures/profiles/<name>.yaml` is marked `manual: true` (SPEC-12
+/// §4.3): too large for tests, the cache and `cargo xtask fixtures` without
+/// `--profile`.
+pub fn is_manual_profile(name: &str) -> Result<bool, String> {
+    let (file, src) = read_profile(name)?;
+    ProfileSpec::parse(&src)
+        .map(|spec| spec.manual)
+        .map_err(|e| format!("fixture {}: {e}", file.display()))
+}
+
+/// The description of a profile and its file.
+fn read_profile(name: &str) -> Result<(PathBuf, String), String> {
+    let file = fixtures_dir().join("profiles").join(format!("{name}.yaml"));
+    let src = fs::read_to_string(&file)
+        .map_err(|e| format!("cannot read fixture {}: {e}", file.display()))?;
+    Ok((file, src))
+}
+
+/// Large generated trees never go to the system drive.
+fn refuse_drive_c(dest: &Path) -> Result<(), String> {
+    let absolute =
+        std::path::absolute(dest).map_err(|e| format!("cannot resolve {}: {e}", dest.display()))?;
+    let on_c = matches!(
+        absolute.components().next(),
+        Some(Component::Prefix(p)) if matches!(
+            p.kind(),
+            Prefix::Disk(d) | Prefix::VerbatimDisk(d) if d.eq_ignore_ascii_case(&b'C')
+        )
+    );
+    if on_c {
+        return Err(format!(
+            "{} is on drive C:, which is not allowed for a manual profile; choose another folder",
+            dest.display()
+        ));
+    }
+    Ok(())
 }
 
 /// Materializes a description into the empty folder `dest`; with `cache_name`
@@ -134,6 +180,35 @@ pub(crate) fn resolve(env: &Environment, root: &Path, template: &str) -> Result<
     Ok(path)
 }
 
+/// Where a file goes; `None` for a `non_utf8` file outside Linux.
+fn file_path(env: &Environment, root: &Path, file: &FileSpec) -> Result<Option<PathBuf>, String> {
+    let path = resolve(env, root, &file.path)?;
+    Ok(if file.non_utf8 {
+        non_utf8_name(&path)
+    } else {
+        Some(path)
+    })
+}
+
+/// `note.txt` → `note\xFF.txt`.
+#[cfg(target_os = "linux")]
+fn non_utf8_name(path: &Path) -> Option<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    let mut name = path.file_stem()?.to_os_string().into_vec();
+    name.push(0xFF);
+    if let Some(extension) = path.extension() {
+        name.push(b'.');
+        name.extend_from_slice(extension.as_encoded_bytes());
+    }
+    Some(path.with_file_name(std::ffi::OsString::from_vec(name)))
+}
+
+/// Such names do not exist on NTFS (UTF-16) and are rejected by APFS.
+#[cfg(not(target_os = "linux"))]
+fn non_utf8_name(_: &Path) -> Option<PathBuf> {
+    None
+}
+
 /// Creates the known folders, launcher roots, files and repositories.
 fn generate(env: &Environment, root: &Path, items: &[Item], samples: &Path) -> Result<(), String> {
     let launcher_roots = env.launchers.iter().filter_map(|l| l.root.as_ref());
@@ -143,7 +218,9 @@ fn generate(env: &Environment, root: &Path, items: &[Item], samples: &Path) -> R
     for item in items {
         match item {
             Item::File(file) => {
-                let path = resolve(env, root, &file.path)?;
+                let Some(path) = file_path(env, root, file)? else {
+                    continue;
+                };
                 create_parent(&path)?;
                 write_file(&path, &file.path, &file.content, &file.attrs, samples)
                     .map_err(|e| format!("cannot write {}: {e}", path.display()))?;
@@ -255,8 +332,8 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
 fn apply_mtimes(env: &Environment, root: &Path, items: &[Item]) -> Result<(), String> {
     for item in items {
         if let Item::File(file) = item {
-            if let Some(t) = file.mtime {
-                set_modified(&resolve(env, root, &file.path)?, t.into())?;
+            if let (Some(t), Some(path)) = (file.mtime, file_path(env, root, file)?) {
+                set_modified(&path, t.into())?;
             }
         }
     }

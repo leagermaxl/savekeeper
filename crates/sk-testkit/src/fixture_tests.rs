@@ -51,6 +51,42 @@ fn repeat_keeps_width_and_counts_from_value() {
 }
 
 #[test]
+fn repeat_dirs_counts_the_last_folder_number() {
+    assert_eq!(
+        expand_dirs("{APPDATA}/v2/App 09/data/x_1.bin", 2).unwrap(),
+        [
+            "{APPDATA}/v2/App 09/data/x_1.bin",
+            "{APPDATA}/v2/App 10/data/x_1.bin",
+        ]
+    );
+    assert_eq!(
+        expand_dirs(r"{APPDATA}\Папка 1\файл", 2).unwrap(),
+        [r"{APPDATA}\Папка 1\файл", r"{APPDATA}\Папка 2\файл"]
+    );
+    // The number of the file name does not count.
+    assert!(expand_dirs("{HOME}/dir/file1.dat", 2).is_err());
+    assert!(expand_dirs("{HOME}/99999999999999999999/a", 2).is_err());
+
+    let spec = ProfileSpec::parse(
+        "tree:\n  - path: \"{HOME}/d1/f1\"\n    repeat_dirs: 2\n    repeat: 2\n",
+    )
+    .unwrap();
+    let items = spec
+        .items(OffsetDateTime::UNIX_EPOCH, Format::Profile)
+        .unwrap();
+    let paths: Vec<_> = summary(&items).into_iter().map(|(p, _, _)| p).collect();
+    assert_eq!(
+        paths,
+        [
+            "{HOME}/d1/f1",
+            "{HOME}/d1/f2",
+            "{HOME}/d2/f1",
+            "{HOME}/d2/f2"
+        ]
+    );
+}
+
+#[test]
 fn content_is_deterministic_and_sized() {
     let mut a = Vec::new();
     let mut b = Vec::new();
@@ -184,10 +220,22 @@ fn invalid_entries_are_rejected() {
         "tree:\n  - path: \"{HOME}/r/.git\"\n    git: { commits: 1, unpushed: 1 }\n",
         "tree:\n  - path: \"{HOME}/r/.git\"\n    git: { commits: 1, remote: \"u\", unpushed: 2 }\n",
         "tree:\n  - path: \"{HOME}/r/.git\"\n    git: { commits: 1, branch: dev }\n",
+        "tree:\n  - path: \"{HOME}/r1/.git\"\n    git: { commits: 1 }\n    repeat_dirs: 2\n",
+        "tree:\n  - path: \"{HOME}/r/.git\"\n    git: { commits: 1 }\n    non_utf8: true\n",
+        "tree:\n  - path: \"{HOME}/d\"\n    dir: true\n    non_utf8: true\n",
         "launchers:\n  steam: { root: x, games: [] }\n",
     ] {
         let result = ProfileSpec::parse(src)
             .and_then(|s| s.items(OffsetDateTime::UNIX_EPOCH, Format::Profile));
         assert!(result.is_err(), "{src}");
     }
+}
+
+#[test]
+fn non_utf8_is_not_allowed_in_fixtures_fs() {
+    let spec = ProfileSpec::parse("tree:\n  - path: \"{HOME}/a\"\n    non_utf8: true\n").unwrap();
+    assert!(spec
+        .items(OffsetDateTime::UNIX_EPOCH, Format::Profile)
+        .is_ok());
+    assert!(spec.items(OffsetDateTime::UNIX_EPOCH, Format::Fs).is_err());
 }

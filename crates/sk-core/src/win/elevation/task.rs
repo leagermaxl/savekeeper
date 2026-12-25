@@ -29,6 +29,9 @@ pub(super) enum Refusal {
     PipeName,
     #[error("no program serves the pipe")]
     NoPipe,
+    /// Not a refusal of the task: the exit code is that of a cancelled one.
+    #[error("the caller has ended")]
+    CallerEnded,
     #[error("the caller cannot be checked: {0}")]
     Caller(String),
     #[error("the caller is another program")]

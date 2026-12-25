@@ -9,7 +9,7 @@ use sk_core::config::Config;
 use sk_core::env::Environment;
 use sk_core::logging;
 use sk_core::model::{CollectorToggles, LlmMode, ScanReport};
-use sk_core::CancellationToken;
+use sk_core::{version, CancellationToken};
 use sk_engine::{EngineError, ScanOptions, ScanPipeline};
 use tokio::sync::mpsc::unbounded_channel;
 
@@ -34,7 +34,8 @@ pub(crate) async fn run(args: ScanArgs) -> anyhow::Result<Status> {
         .with_environment(env)
         .with_scans_dir(data.scans())
         .with_rules_dir(data.rules())
-        .with_data_dir(data.root.clone());
+        .with_data_dir(data.root.clone())
+        .with_app_version(version::full().to_owned());
 
     let progress = Progress::new();
     let result = execute(&pipeline, opts, &progress, ctrl_c()).await;

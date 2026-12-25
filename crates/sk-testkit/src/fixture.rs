@@ -4,7 +4,7 @@
 //! This module parses a description and expands it into a flat list of items
 //! to create. Keys: `known_folders`, `launchers` and `tree` entries with
 //! `path` plus either content (`size`, `sample` or `content`, with `mtime`,
-//! `repeat`, `attrs`), an empty folder (`dir: true`) or a git repository
+//! `repeat`, `repeat_dirs`, `attrs`, `non_utf8`), an empty folder (`dir: true`) or a git repository
 //! (`git`). `fixtures/fs` descriptions forbid `git` and `sample` and add
 //! `reparse`, `locked` and `cloud_only`. Unknown keys are rejected.
 
@@ -16,11 +16,16 @@ use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
 
 use crate::fixture_fs::{fs_flags, Format, FsFlags, ReparseSpec};
+use crate::fixture_repeat::{expand_dirs, expand_repeat};
 
 /// A parsed profile description.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ProfileSpec {
+    /// Too large for ordinary runs (`huge`): materialized only by an explicit
+    /// `cargo xtask fixtures --profile`, never cached and never on drive `C:`.
+    #[serde(default)]
+    pub manual: bool,
     /// Known folder overrides: token name without braces → folder relative to the root.
     #[serde(default)]
     pub known_folders: BTreeMap<String, String>,
@@ -62,6 +67,14 @@ pub(crate) struct TreeEntry {
     /// Number of files: the last number in the file name is incremented.
     #[serde(default)]
     pub repeat: Option<u32>,
+    /// Number of folders: the last number in the folder part of the path is
+    /// incremented; with `repeat`, every folder gets all the files.
+    #[serde(default)]
+    pub repeat_dirs: Option<u32>,
+    /// A file name that is not valid UTF-8: the byte `0xFF` is added before
+    /// the extension. The file is created on Linux only (profiles only).
+    #[serde(default)]
+    pub non_utf8: bool,
     /// File attributes, applied on Windows only.
     #[serde(default)]
     pub attrs: Vec<Attr>,
@@ -148,6 +161,8 @@ pub(crate) struct FileSpec {
     pub mtime: Option<OffsetDateTime>,
     /// Attributes, sorted and without duplicates.
     pub attrs: Vec<Attr>,
+    /// The name is made invalid UTF-8; Linux only.
+    pub non_utf8: bool,
     /// `fixtures/fs` flags.
     pub fs: FsFlags,
 }
@@ -227,11 +242,13 @@ fn repo_item(entry: &TreeEntry, git: &GitSpec, format: Format) -> Result<RepoSpe
         || entry.dir
         || entry.mtime.is_some()
         || entry.repeat.is_some()
+        || entry.repeat_dirs.is_some()
+        || entry.non_utf8
         || !entry.attrs.is_empty();
     if has_other_keys {
         return Err(format!(
             "{path:?}: `git` cannot be combined with `size`, `sample`, `content`, `dir`, \
-             `mtime`, `repeat` or `attrs`"
+             `mtime`, `repeat`, `repeat_dirs`, `attrs` or `non_utf8`"
         ));
     }
     let name = path.rsplit(['/', '\\']).next().unwrap_or_default();
@@ -256,10 +273,12 @@ fn dir_items(entry: &TreeEntry, fs: FsFlags) -> Result<Vec<DirSpec>, String> {
         || entry.sample.is_some()
         || entry.content.is_some()
         || entry.mtime.is_some()
-        || !entry.attrs.is_empty();
+        || !entry.attrs.is_empty()
+        || entry.non_utf8;
     if has_other_keys {
         return Err(format!(
-            "{:?}: `dir` cannot be combined with `size`, `sample`, `content`, `mtime` or `attrs`",
+            "{:?}: `dir` cannot be combined with `size`, `sample`, `content`, `mtime`, `attrs` \
+             or `non_utf8`",
             entry.path
         ));
     }
@@ -278,6 +297,12 @@ fn file_items(
     if format == Format::Fs && entry.sample.is_some() {
         return Err(format!(
             "{:?}: `sample` is not allowed in fixtures/fs",
+            entry.path
+        ));
+    }
+    if format == Format::Fs && entry.non_utf8 {
+        return Err(format!(
+            "{:?}: `non_utf8` is not allowed in fixtures/fs",
             entry.path
         ));
     }
@@ -309,17 +334,26 @@ fn file_items(
             content: content.clone(),
             mtime,
             attrs: attrs.clone(),
+            non_utf8: entry.non_utf8,
             fs,
         })
         .collect())
 }
 
-/// The entry's path, expanded by `repeat`.
+/// The entry's path, expanded by `repeat_dirs` and `repeat`.
 fn paths(entry: &TreeEntry) -> Result<Vec<String>, String> {
-    match entry.repeat {
-        None => Ok(vec![entry.path.clone()]),
-        Some(n) => expand_repeat(&entry.path, n),
+    let dirs = match entry.repeat_dirs {
+        None => vec![entry.path.clone()],
+        Some(n) => expand_dirs(&entry.path, n)?,
+    };
+    let Some(n) = entry.repeat else {
+        return Ok(dirs);
+    };
+    let mut out = Vec::new();
+    for path in dirs {
+        out.extend(expand_repeat(&path, n)?);
     }
+    Ok(out)
 }
 
 /// A sample name: a relative `/`-separated path inside `fixtures/samples`.
@@ -388,37 +422,6 @@ pub(crate) fn parse_mtime(s: &str, now: OffsetDateTime) -> Result<OffsetDateTime
         now.checked_add(offset)
     };
     t.ok_or_else(|| format!("mtime {s:?} is out of range"))
-}
-
-/// `f_000001` with `repeat: 3` → `f_000001`, `f_000002`, `f_000003`: the last
-/// run of digits in the file name counts up from its value, keeping its width.
-pub(crate) fn expand_repeat(path: &str, count: u32) -> Result<Vec<String>, String> {
-    let name_start = path.rfind(['/', '\\']).map_or(0, |i| i + 1);
-    let name = &path[name_start..];
-    let end = name
-        .rfind(|c: char| c.is_ascii_digit())
-        .map(|i| name_start + i + 1)
-        .ok_or_else(|| format!("`repeat` needs a number in the file name: {path:?}"))?;
-    let start = path[..end]
-        .rfind(|c: char| !c.is_ascii_digit())
-        .map_or(0, |i| i + 1)
-        .max(name_start);
-    let digits = &path[start..end];
-    let first: u64 = digits
-        .parse()
-        .map_err(|_| format!("number in {path:?} is too large"))?;
-    let width = digits.len();
-    Ok((0..u64::from(count))
-        .map(|k| {
-            format!(
-                "{}{:0width$}{}",
-                &path[..start],
-                first + k,
-                &path[end..],
-                width = width
-            )
-        })
-        .collect())
 }
 
 /// Writes `size` bytes of deterministic pseudo-random content seeded by `seed`.

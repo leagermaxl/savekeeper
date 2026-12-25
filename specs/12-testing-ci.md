@@ -8,7 +8,7 @@
 | Крейт(ы) | все, `fixtures/`, `xtask/`, `.github/workflows/` |
 | Зависит от | SPEC-00, SPEC-01, SPEC-02 |
 | Используется в | все спеки (§6 «Тестирование» каждой спеки опирается на эту) |
-| Последнее изменение | 2026-10-19 (§4.5: eval-набор — `fixtures/llm-eval/*.json` из SPEC-08 T-08-14); 2026-10-10 (§4.2: `RegTestKey::set_raw_value` — SPEC-02 T-02-11); 2026-10-04 (§4.3: маркеры `cargo xtask fixtures` и кэша фикстур, вывод в CI — исправление падения CI); 2026-10-03 (§4.3: образец `samples/epic` — T-05-04; T-04-11: проверки xtask i18n-check; T-05-01: API разбора манифеста, конкретные типы, параллельный разбор, бенч; §4.3: фикстура `samples/ludusavi/manifest-sample.yaml`); 2026-10-02 (§4.2: `mem_fixture`; §4.3: фикстуры `fixtures/fs/` для `MemFs` и их ключи; §4.2: `materialize_profile`; §4.3: ключи `git.unpushed`, `attrs: system`, правила `size`/`sample`/`launchers`, повторяемый `--profile`, ключ кэша, `samples/dev/node.gitignore`; §4.6: исключение `xtask` для `sk-testkit`; §4.2: `UnboundedReceiver` в `collect_ctx`/`drain_events`, API `RegTestKey` и `REG_TEST_PARENT`; §7: граница T-12-05/T-12-06 по ключам формата фикстур и кэшу; 2026-10-01: §4.4: снапшот TS-деклараций вместо JSON Schema для SPEC-02; §4.8: Node 24 LTS; §4.2: состав `sk-testkit`, `collect_ctx` со сканером, правило unit-тестов; §4.5: `MockClassifier` в `sk-llm`; §4.6: транзитивные рёбра, `xtask`; зависимости T-12-02/04/05/06; §4.8: MSRV 1.93) |
+| Последнее изменение | 2026-12-25 (§4.2: `is_manual_profile`, `ExpectedFinding`, `expected_findings`; §4.3: ключи `repeat_dirs`, `non_utf8`, `manual`, формат `expected/*.findings.yaml` и `known_gap`, тест recall — T-12-07); 2026-12-25 (§4.9: команда `bump` — SPEC-14 T-14-04); 2026-10-19 (§4.5: eval-набор — `fixtures/llm-eval/*.json` из SPEC-08 T-08-14); 2026-10-10 (§4.2: `RegTestKey::set_raw_value` — SPEC-02 T-02-11); 2026-10-04 (§4.3: маркеры `cargo xtask fixtures` и кэша фикстур, вывод в CI — исправление падения CI); 2026-10-03 (§4.3: образец `samples/epic` — T-05-04; T-04-11: проверки xtask i18n-check; T-05-01: API разбора манифеста, конкретные типы, параллельный разбор, бенч; §4.3: фикстура `samples/ludusavi/manifest-sample.yaml`); 2026-10-02 (§4.2: `mem_fixture`; §4.3: фикстуры `fixtures/fs/` для `MemFs` и их ключи; §4.2: `materialize_profile`; §4.3: ключи `git.unpushed`, `attrs: system`, правила `size`/`sample`/`launchers`, повторяемый `--profile`, ключ кэша, `samples/dev/node.gitignore`; §4.6: исключение `xtask` для `sk-testkit`; §4.2: `UnboundedReceiver` в `collect_ctx`/`drain_events`, API `RegTestKey` и `REG_TEST_PARENT`; §7: граница T-12-05/T-12-06 по ключам формата фикстур и кэшу; 2026-10-01: §4.4: снапшот TS-деклараций вместо JSON Schema для SPEC-02; §4.8: Node 24 LTS; §4.2: состав `sk-testkit`, `collect_ctx` со сканером, правило unit-тестов; §4.5: `MockClassifier` в `sk-llm`; §4.6: транзитивные рёбра, `xtask`; зависимости T-12-02/04/05/06; §4.8: MSRV 1.93) |
 
 ## 1. Цель
 
@@ -101,6 +101,13 @@ pub fn materialize_profile(name: &str, dest: &Path) -> Result<Environment, Strin
 /// Шаблоны разрешаются через Environment::fake(root) + known_folders/launchers, как в materialize_profile.
 /// Паникует с текстом ошибки, как FakeProfile::load.
 pub fn mem_fixture(name: &str, root: &Path) -> (MemFs, Environment);
+
+pub fn is_manual_profile(name: &str) -> Result<bool, String>; // ключ `manual` профиля (§4.3)
+
+/// Запись fixtures/expected/<name>.findings.yaml (§4.3).
+pub struct ExpectedFinding { pub path: PathTemplate, pub category: Category, pub app: Option<String>, pub known_gap: Option<String> }
+impl ExpectedFinding { pub fn matches(&self, finding: &Finding) -> bool; } // шаблон, category и app.id; include/exclude не сравниваются
+pub fn expected_findings(name: &str) -> Vec<ExpectedFinding>; // паникует с текстом ошибки
 ```
 
 ### 4.3 Фикстуры ФС
@@ -148,15 +155,19 @@ tree:
 ```
 - `git: { commits, dirty, remote, unpushed }`: `unpushed` — сколько последних коммитов нет в `origin/main` (≤ `commits`, требует `remote`; при `unpushed = commits` у ветки нет upstream). `path` оканчивается на `.git`; `git` не сочетается с `size`/`sample`/`mtime`/`repeat`/`attrs`.
 - `size` и `sample` взаимоисключающие; `sample` — относительный путь внутри `fixtures/samples`.
+- `repeat_dirs: N` — N копий папки: увеличивается последнее число в папочной части пути; вместе с `repeat` каждая папка получает все файлы. Не сочетается с `git`.
+- `non_utf8: true` — в имя файла перед расширением добавляется байт `0xFF`; файл создаётся только на Linux. Не сочетается с `git` и `dir`, в `fixtures/fs` запрещён.
+- `manual: true` (верхний уровень, `huge`) — профиль только для ручных бенчей: `cargo xtask fixtures` без `--profile` его пропускает, `FakeProfile::load` паникует, кэш не используется, на диске `C:` — ошибка, существующая папка не перезаписывается.
 - `launchers.<id>: { root?: путь от root, users: [...] }`; для `steam` `users` — id3, `alt_id` (id64) вычисляется.
-- `cargo xtask fixtures [--profile gamer]... [--out target/fixtures]` материализует профили; `--profile` можно повторять, без него — все профили. `FakeProfile::load` делает то же в `TempDir` через `materialize_profile` (с кэшем в `target/fixtures-cache`, копированием). Ключ кэша — хэш версии генератора, YAML профиля и использованных `samples`. `cargo xtask fixtures` пишет в `--out` маркер `.savekeeper-fixtures`; непустая папка без маркера — ошибка, а папка, в которой только пустые подпапки, считается пустой (так CI-кэш `target/` восстанавливает прежний вывод). В CI вывод идёт в `${{ runner.temp }}/fixtures`. Запись кэша — папка `target/fixtures-cache/<name>-<key>` с профилем в `tree/` и маркером `.complete`, который пишется до атомарного переименования; запись без маркера не используется и не удаляется — берётся первая полная или первая свободная из `<name>-<key>-1`, `-2`, …
+- `cargo xtask fixtures [--profile gamer]... [--out target/fixtures]` материализует профили; `--profile` можно повторять, без него — все профили, кроме `manual`. `FakeProfile::load` делает то же в `TempDir` через `materialize_profile` (с кэшем в `target/fixtures-cache`, копированием). Ключ кэша — хэш версии генератора, YAML профиля и использованных `samples`. `cargo xtask fixtures` пишет в `--out` маркер `.savekeeper-fixtures`; непустая папка без маркера — ошибка, а папка, в которой только пустые подпапки, считается пустой (так CI-кэш `target/` восстанавливает прежний вывод). В CI вывод идёт в `${{ runner.temp }}/fixtures`. Запись кэша — папка `target/fixtures-cache/<name>-<key>` с профилем в `tree/` и маркером `.complete`, который пишется до атомарного переименования; запись без маркера не используется и не удаляется — берётся первая полная или первая свободная из `<name>-<key>-1`, `-2`, …
 - На Windows генератор выставляет атрибуты, если они указаны в YAML (`attrs: [hidden, readonly, system]`).
 
 **Фикстуры `fixtures/fs/*.yaml`.** Формат тот же, что у профилей (`known_folders`, `launchers`, `tree` с `path`/`size`/`mtime`/`repeat`/`attrs`, те же правила). Загружаются в `MemFs` функцией `mem_fixture` (§4.2), без записи на диск.
 - Запрещены (ошибка): `git`, `sample`.
 - Разрешены только здесь: `content: "<utf-8 текст>"` (исключает `size`; размер — длина в байтах), `dir: true` (пустая папка, без других ключей содержимого), `reparse: symlink|junction|cloud_placeholder|app_exec_link|<u32 tag>`, `locked: true`, `cloud_only: true`. Материализатор профилей может принимать `content` и `dir`; `reparse`/`locked`/`cloud_only` в профилях — ошибка.
 - Файл, заданный только `size`, читается как нули. Без `mtime` время — момент загрузки (в снапшотах `mtime` редактируется, §4.4).
-- `expected/*.findings.yaml` — «золотые» ожидания для pipeline-тестов: тест проверяет, что каждая ожидаемая находка присутствует (recall), и выводит список лишних (без падения, как warning в отчёте теста).
+- `expected/*.findings.yaml` — «золотые» ожидания для pipeline-тестов: тест проверяет, что каждая ожидаемая находка присутствует (recall), и выводит список лишних (без падения, как warning в отчёте теста). Тест — `crates/sk-engine/tests/recall.rs`.
+- Формат `expected/<profile>.findings.yaml`: `findings: [{ path, category, app?, known_gap? }]`; `path` — шаблон корня `FileSet` или файла, без `app` приложение не проверяется. Ожидания пишутся по спекам и пользе для пользователя, а не по выводу программы. `known_gap: "<причина>"` — находка нужна, но пока не выдаётся: входит в recall как пропуск, тест не роняет; если нашлась — тест падает, пока ключ не убран. В `gamer` и `developer` запрещён (§8).
 
 ### 4.4 Snapshot-тесты
 - `insta` с `json`/`yaml`-снапшотами, `redactions` для недетерминированных полей: `scan_id`, `*_at`, `app_version`, `mtime`, абсолютные пути (`[root]`).
@@ -234,7 +245,7 @@ jobs:
 Секреты в CI: **нет** (LLM eval не выполняется в CI).
 
 ### 4.9 `xtask`
-Крейт `xtask/` (бинарник, не публикуется): `fixtures`, `check-deps`, `bindings` (запуск экспорта specta, SPEC-02 T-02-09), `i18n-check`, `llm-eval`, `dist` (SPEC-14). Алиас в `.cargo/config.toml`: `xtask = "run -p xtask --"`.
+Крейт `xtask/` (бинарник, не публикуется): `fixtures`, `check-deps`, `bindings` (запуск экспорта specta, SPEC-02 T-02-09), `i18n-check`, `llm-eval`, `dist` (SPEC-14), `bump` (SPEC-14 §4.6). Алиас в `.cargo/config.toml`: `xtask = "run -p xtask --"`.
 
 ### 4.10 Ручной чек-лист приёмки на эталонной машине (P1 и далее)
 Эталонная машина — реальный Windows-ПК разработчика (+ по возможности чистая VM Windows 10 22H2 и Windows 11 с тестовыми данными).
@@ -271,7 +282,7 @@ jobs:
 - [x] **T-12-04** — `deny.toml`: лицензии (allow: MIT, Apache-2.0, BSD-2/3, ISC, Zlib, Unicode-3.0, MPL-2.0), bans, advisories, sources (только crates.io) + шаг `cargo deny check` в lint-job `ci.yml`. *Зависит:* T-12-02.
 - [x] **T-12-05** — `sk-testkit`: `FakeProfile` (ключи формата §4.3: `known_folders`, `tree` с `path`/`size`/`mtime`/`repeat`), `collect_ctx`, `drain_events`, `tree_hash`, `RegTestKey` (`MockClassifier` — в SPEC-08 T-08-01). *Зависит:* T-02-05, T-01-03. *Готово, когда:* тест детерминизма на встроенном YAML (две загрузки → одинаковый `tree_hash`).
 - [x] **T-12-06** — Генератор фикстур (`cargo xtask fixtures`) + остальные ключи §4.3 (`launchers`, `git`, `sample`, `attrs`) в общем материализаторе + кэш `target/fixtures-cache` в `FakeProfile::load` + профили `empty`, `gamer`, `developer` + `samples/` + шаг `cargo xtask fixtures` в `ci.yml`. *Зависит:* T-12-05, T-12-02. *Готово, когда:* тест детерминизма §6 на `FakeProfile::load("gamer")`.
-- [ ] **T-12-07** — Профили `office`, `messy`, `huge` + `expected/*.findings.yaml`. *Зависит:* T-12-06, фаза P1.
+- [x] **T-12-07** — Профили `office`, `messy`, `huge` + `expected/*.findings.yaml`. *Зависит:* T-12-06, фаза P1.
 - [x] **T-12-08** — Ручной чек-лист `specs/checklists/reference-machine.md`. *Зависит:* —.
 - [ ] **T-12-09** — CI job `frontend` + `xtask bindings` + `xtask i18n-check`. *Зависит:* T-11-02.
 - [ ] **T-12-10** — CI job `build-windows` (артефакт exe). *Зависит:* T-11-01.
