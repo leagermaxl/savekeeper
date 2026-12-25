@@ -8,7 +8,7 @@
 | Крейт(ы) | `sk-core` |
 | Зависит от | SPEC-00 |
 | Используется в | все спеки |
-| Последнее изменение | 2026-12-25 (§3.3: `DriveInfo.bus`, `disk_numbers`, публичные `list_drives`, `running_processes`; §3.6: `system_disk`; новый §3.9 — запрет сна; T-02-13 — SPEC-10, SPEC-11 §4.14); 2026-12-24 (§3.7: `rename_new` — SPEC-10 T-10-10); 2026-12-24 (§3.8: уточнения о длинных путях и `RmAppType` — SPEC-10 T-10-06); 2026-12-24 (§3.8: `sk_core::win::restart_manager` — SPEC-10 T-10-06); 2026-11-21 (§3.7: `sk_core::fs::set_attributes` — SPEC-10 T-10-04); 2026-11-21 (§3.6: `sk_core::fs::volume_info` — SPEC-10 T-10-03); 2026-10-17 (§2: `Finding.children` — также альтернативы с тегом `alternative`, SPEC-07 T-07-10); 2026-10-10 (`ScanReport.unknown_summaries` — источник `CollectOutput::unknown_summaries`, SPEC-07 T-07-05); 2026-10-10 (T-02-12: уточнения §3.5 — NotFound, ссылки, папки); 2026-10-10 (§3.5: `sk_core::fs::cloud_state` — проверка cloud-only без скачивания для бэкапа и копирующих экспортёров, задача T-02-12); 2026-10-10 (T-02-11: детали декодирования `values`, FFI в §3.4); 2026-10-10 (§3.4: `RegistryReader::values`, `RegData`, `RegValue`, `MemRegistry::set_value` — сырые значения ключа для sk-system, задача T-02-11); 2026-10-03 (T-02-10: `normalize_key`, корень вне Windows; общий RegistryReader и PathTemplate::specialize в sk-core; §3.2: `specialize`; §3.4: реестр только для чтения; T-04-05: §3.2, §2.7 — специализация мульти-значных токенов в шаблоне находки до расчёта `FindingId`); 2026-10-02 (§4.1: `Marker::ALL`; §6: `from_env`, `from_json`, `ReportError`, правила снапшота окружения; §2.7: API `FindingId::for_target`, уточнения формулы; §4.2: API `sk-core::privacy`, правила замен, `machine_name`; §3.1–§3.3: синтаксис шаблонов, `Token`, `TemplateError`, правила `resolve`/`from_path`, токены `{STORE_GAME_ID}`/`{GAME_DIR_NAME}` в таблице, `Environment.store_packages` для `{PACKAGE:…}`; §3.3: `Environment::known_folder`, `KnownFolder::ALL/token/from_token`; §3.1, §3.3: OneDrive-корни заполняет `detect()`, `EnvError`, раскладка `fake`, правила для дисков и процессов, состав T-02-05; §5: API `sk-core::path` и `PathSet`; §8, T-02-09: снапшот контракта — TS-декларации вместо JSON Schema, `u64` → `number`; T-02-09: `xtask bindings`, зависит от T-11-01; определены `OsInfo`, `KnownFolder`, `DriveSnapshot`, `LauncherSnapshot`, `ScanOptionsSnapshot`, `CollectorToggles`, `LlmMode`; обязательные Known Folders; состав и зависимости T-02-01/05/08) |
+| Последнее изменение | 2026-12-25 (§3.3: `owner_tag`; §6: `ScanReport.owner`, `ScanOptionsSnapshot.drives`; T-02-14 — SPEC-11 §4.15); 2026-12-25 (§3.3: `DriveInfo.bus`, `disk_numbers`, публичные `list_drives`, `running_processes`; §3.6: `system_disk`; новый §3.9 — запрет сна; T-02-13 — SPEC-10, SPEC-11 §4.14); 2026-12-24 (§3.7: `rename_new` — SPEC-10 T-10-10); 2026-12-24 (§3.8: уточнения о длинных путях и `RmAppType` — SPEC-10 T-10-06); 2026-12-24 (§3.8: `sk_core::win::restart_manager` — SPEC-10 T-10-06); 2026-11-21 (§3.7: `sk_core::fs::set_attributes` — SPEC-10 T-10-04); 2026-11-21 (§3.6: `sk_core::fs::volume_info` — SPEC-10 T-10-03); 2026-10-17 (§2: `Finding.children` — также альтернативы с тегом `alternative`, SPEC-07 T-07-10); 2026-10-10 (`ScanReport.unknown_summaries` — источник `CollectOutput::unknown_summaries`, SPEC-07 T-07-05); 2026-10-10 (T-02-12: уточнения §3.5 — NotFound, ссылки, папки); 2026-10-10 (§3.5: `sk_core::fs::cloud_state` — проверка cloud-only без скачивания для бэкапа и копирующих экспортёров, задача T-02-12); 2026-10-10 (T-02-11: детали декодирования `values`, FFI в §3.4); 2026-10-10 (§3.4: `RegistryReader::values`, `RegData`, `RegValue`, `MemRegistry::set_value` — сырые значения ключа для sk-system, задача T-02-11); 2026-10-03 (T-02-10: `normalize_key`, корень вне Windows; общий RegistryReader и PathTemplate::specialize в sk-core; §3.2: `specialize`; §3.4: реестр только для чтения; T-04-05: §3.2, §2.7 — специализация мульти-значных токенов в шаблоне находки до расчёта `FindingId`); 2026-10-02 (§4.1: `Marker::ALL`; §6: `from_env`, `from_json`, `ReportError`, правила снапшота окружения; §2.7: API `FindingId::for_target`, уточнения формулы; §4.2: API `sk-core::privacy`, правила замен, `machine_name`; §3.1–§3.3: синтаксис шаблонов, `Token`, `TemplateError`, правила `resolve`/`from_path`, токены `{STORE_GAME_ID}`/`{GAME_DIR_NAME}` в таблице, `Environment.store_packages` для `{PACKAGE:…}`; §3.3: `Environment::known_folder`, `KnownFolder::ALL/token/from_token`; §3.1, §3.3: OneDrive-корни заполняет `detect()`, `EnvError`, раскладка `fake`, правила для дисков и процессов, состав T-02-05; §5: API `sk-core::path` и `PathSet`; §8, T-02-09: снапшот контракта — TS-декларации вместо JSON Schema, `u64` → `number`; T-02-09: `xtask bindings`, зависит от T-11-01; определены `OsInfo`, `KnownFolder`, `DriveSnapshot`, `LauncherSnapshot`, `ScanOptionsSnapshot`, `CollectorToggles`, `LlmMode`; обязательные Known Folders; состав и зависимости T-02-01/05/08) |
 
 ## 1. Цель
 
@@ -329,6 +329,8 @@ pub enum KnownFolder {
 - Публичные функции (T-02-13): `sk_core::env::list_drives() -> Vec<DriveInfo>` и `sk_core::env::running_processes() -> Vec<String>` (правила как в `Environment`).
 - `store_packages`: имена подкаталогов `{LOCALAPPDATA}\Packages` как есть, отсортированы. Только имена, без обхода вглубь. В `fake()` список пуст.
 - `OsInfo.product`: в `ProductName` у Windows 11 записано «Windows 10 …», поэтому при `build ≥ 22000` префикс заменяется на «Windows 11».
+- `owner_tag` (T-02-14): первые 16 hex-символов `blake3("savekeeper-owner-v1\n" + machine_name + "\n" + user_sid)`. Без `user_sid` → `None`. SID содержит 96 случайных бит, поэтому по метке его не подобрать.
+- `owner_tag` после переустановки Windows другой, потому что у локального пользователя другой SID; старые сканы не предлагаются. У доменной учётной записи SID прежний: при том же имени компьютера старый скан предложится.
 
 Типы окружения, которые **заполняют фичевые крейты**, определяются в `sk-core`, чтобы не было
 зависимости `sk-core → sk-games/sk-system`. Поля соответствуют SPEC-05 §4.1 и SPEC-06 §4.4:
@@ -351,6 +353,7 @@ impl Environment {
     pub fn detect() -> Result<Self, EnvError>;           // Windows: Known Folders API; другие ОС: заглушка из env/home
     pub fn fake(root: &Path) -> Self;                    // для тестов: все папки внутри root (SPEC-12)
     pub fn known_folder(&self, folder: KnownFolder) -> Option<&Path>;
+    pub fn owner_tag(&self) -> Option<String>;           // метка компьютера и пользователя (T-02-14)
 }
 
 impl KnownFolder {
@@ -609,6 +612,7 @@ pub struct ScanReport {
     pub unknown_summaries: Vec<FolderSummary>, // папки, которые остались Unknown (для UI «Не распознано»); заполняется из CollectOutput::unknown_summaries (SPEC-01 §4.3)
     pub issues: Vec<ScanIssue>,
     pub totals: Totals,                 // SPEC-09 §4.9
+    pub owner: Option<String>,          // Environment::owner_tag(), #[serde(default)]; в EnvironmentSnapshot и манифест бэкапа не входит (T-02-14)
 }
 
 pub struct Totals {
@@ -651,6 +655,7 @@ pub struct ScanOptionsSnapshot {
     pub collectors: CollectorToggles,
     pub llm: LlmMode,
     pub max_depth: Option<u32>,
+    pub drives: Option<Vec<char>>,      // ScanOptions.drives, #[serde(default)] (T-07-15)
 }
 
 /// Вкл/выкл коллекторов по их id (SPEC-01 §4.3). По умолчанию все true.
@@ -711,6 +716,7 @@ impl LauncherSnapshot { pub fn from_launcher(launcher: &LauncherInfo, env: &Envi
 - [x] **T-02-11** — `RegistryReader::values`, `RegData`, `RegValue`, `MemRegistry::set_value` (§3.4); FFI перечисления значений в `sk-core::win::registry` (`RegEnumValueW`, `KEY_READ`). Миграция sk-system: `env-vars` читает значения через `RegistryReader::values` (реестр подменяется `MemRegistry` в тестах), удаляются `sk-system::reg_values`, `sk-system::win` и зависимость `winreg` у sk-system (SPEC-01 §4.2). Вывод и поведение `env-vars` не меняются. *Зависит:* T-02-10, SPEC-06 T-06-06. *Готово, когда:* unit-тесты `MemRegistry::values` (порядок, все типы, `Missing`/`AccessDenied` → `None`, перекрёстная видимость с `set_string`/`set_dword`/`string_value`/`dword_value`); Windows-тест `SystemRegistry::values` на временном ключе HKCU (`sk_testkit::RegTestKey`): `REG_SZ`, `REG_EXPAND_SZ` не раскрыт, `REG_MULTI_SZ`, `REG_DWORD`, `REG_QWORD`, `REG_BINARY`, отсутствующий ключ → `None`; тесты `env-vars` зелёные; в workspace нет других чтений реестра, кроме `sk-core::win::registry`.
 - [x] **T-02-12** — `sk_core::fs::cloud_state` (§3.5). *Зависит:* T-02-11. *Готово, когда:* Windows-тест: файл с атрибутом OFFLINE (`SetFileAttributesW`, во временной папке не на C:) → `CloudOnly`, обычный файл → `Local`, отсутствующий → `NotFound`; путь длиннее 260 символов; тест вне Windows → `Local`.
 - [ ] **T-02-13** — `DriveInfo.bus`, `disk_numbers`, `VolumeInfo.system_disk`, публичные `list_drives` и `running_processes`, `win::power::KeepAwake`. *Зависит:* T-02-05. *Готово, когда:* Windows-тест: системный том имеет непустой `disk_numbers` и `system_disk = true` без прав администратора; запрос сна создаётся и снимается.
+- [ ] **T-02-14** — `Environment::owner_tag`, `ScanReport.owner`, `ScanSummary`, `list_scans` и очистка отчётов (SPEC-01 §4.4). *Зависит:* T-02-08, T-01-06. *Готово, когда:* тесты: разные SID или имя компьютера дают разные метки; чужой отчёт и отчёт без метки не в списке; очистка оставляет 10 отчётов и не оставляет их сводок и выбора; SID и имени пользователя в отчёте нет.
 
 ## 10. Критерии приёмки
 
