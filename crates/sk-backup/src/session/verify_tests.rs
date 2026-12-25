@@ -6,7 +6,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
 use sk_core::events::Event;
@@ -351,12 +351,16 @@ async fn cancelled_verification_ends_like_any_other_phase() {
         for keep in [false, true] {
             let mut world = World::new(format).keep_partial(keep);
             let cancel = world.ctx.cancel.clone();
-            after_seal(&mut world, 1, move |_| cancel.cancel());
-            let started = Instant::now();
+            let cancelled_at = Arc::new(OnceLock::new());
+            let at = Arc::clone(&cancelled_at);
+            after_seal(&mut world, 1, move |_| {
+                at.get_or_init(Instant::now);
+                cancel.cancel();
+            });
             let BackupError::Cancelled { partial: kept } = world.run().await.unwrap_err() else {
                 panic!();
             };
-            assert!(started.elapsed().as_secs() < 5);
+            assert!(cancelled_at.get().unwrap().elapsed().as_secs() < 5);
             assert_eq!(kept, keep.then(|| partial(&world)));
             assert_eq!(world.in_target().len(), usize::from(keep));
             if let Some(kept) = kept {

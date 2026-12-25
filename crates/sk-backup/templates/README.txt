@@ -12,6 +12,7 @@ SaveKeeper - бэкап файлов и настроек
   files          Сохранённые файлы: по одной папке на каждую находку.
   registry       Ключи реестра в файлах .reg.
   system         Системные настройки и списки программ.
+  logs           Журнал создания бэкапа: для сообщения об ошибке.
 Папок, для которых ничего не сохранено, в бэкапе нет.
 
 Как восстановить в SaveKeeper:
@@ -83,6 +84,7 @@ What is inside:
   files          The saved files: one folder for every finding.
   registry       Registry keys as .reg files.
   system         System settings and lists of programs.
+  logs           Log of the backup: for a bug report.
 Folders for which nothing was saved are not in the backup.
 
 To restore with SaveKeeper:

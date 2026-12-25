@@ -3,10 +3,12 @@
 //! Exit codes: `0` success, `1` error, `2` cancelled, `3` success with warnings
 //! (the report has issues).
 
+mod backup;
 mod cli;
 mod commands;
 mod elevated;
 mod manifest;
+mod passphrase;
 mod progress;
 mod rules;
 mod scan;
@@ -90,10 +92,10 @@ fn run(cli: Cli) -> anyhow::Result<Status> {
         Command::Config {
             command: ConfigCommand::Path,
         } => commands::config_path(),
-        Command::Backup(_) => {
+        Command::Backup(args) => {
             // Only one backup at a time (SPEC-01 §5): held until the command ends.
             let _instance = single_instance::acquire()?;
-            commands::not_implemented("backup", "SPEC-10, T-10-14")
+            block_on(backup::run(args))
         }
         Command::Rules {
             command: RulesCommand::Validate(args),

@@ -394,7 +394,7 @@ fn enabled(toggles: &CollectorToggles, id: &str) -> bool {
     }
 }
 
-fn issue(source: &str, message_key: &str, error: &str) -> ScanIssue {
+pub(crate) fn issue(source: &str, message_key: &str, error: &str) -> ScanIssue {
     ScanIssue {
         severity: IssueSeverity::Error,
         source: source.to_owned(),

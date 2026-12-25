@@ -18,8 +18,9 @@ mod source;
 mod types;
 mod verify;
 
+pub use encrypt::MIN_PASSPHRASE_CHARS;
 pub use error::BackupError;
-pub use estimate::estimate;
+pub use estimate::{estimate, stale_partials};
 pub use exports::ExportRunner;
 pub use files::RetryOutcome;
 pub use lockers::{find_lockers, LockingProcess, RmError};

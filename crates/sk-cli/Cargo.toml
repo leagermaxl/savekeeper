@@ -26,6 +26,7 @@ anyhow.workspace = true
 clap.workspace = true
 indicatif.workspace = true
 serde_json.workspace = true
+sk-backup.workspace = true
 sk-core.workspace = true
 sk-engine.workspace = true
 # `manifest update` and the manifest source in `env` (SPEC-05 T-05-10).
@@ -35,11 +36,14 @@ sk-scan.workspace = true
 # RFC 3339 `fetched_at` of the manifest in `env`.
 time.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "sync"] }
+zeroize.workspace = true
 
 [dev-dependencies]
 assert_cmd.workspace = true
 async-trait.workspace = true
 predicates.workspace = true
+# `ExportRunner` of the `backup` tests.
+sk-system.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
 wiremock.workspace = true

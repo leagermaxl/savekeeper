@@ -1,5 +1,6 @@
-//! `report.html` and `README.txt` in the container (FR-10-11, FR-10-12, T-10-13). They are
-//! written after all saved files and before the verification, which covers them too.
+//! `report.html`, `README.txt` and `logs/backup.log` in the container (FR-10-11, FR-10-12,
+//! SPEC-10 §4.2). They are written after all saved files and before the verification, which
+//! covers them too.
 
 use std::collections::BTreeSet;
 use std::io;
@@ -19,9 +20,10 @@ use crate::{BackupStatus, ExportFile, Verification};
 
 const REPORT: &str = "report.html";
 const README: &str = "README.txt";
+const LOG: &str = "logs/backup.log";
 
 impl BackupSession {
-    /// Adds both files. After an error the container is complete but for them, and is kept
+    /// Adds the files. After an error the container is complete but for them, and is kept
     /// like after any other error of the completion.
     pub(super) fn write_service_files(
         &mut self,
@@ -30,7 +32,11 @@ impl BackupSession {
     ) -> Result<(), FilesError> {
         let options = &self.request.options;
         let readme = readme(options.format, options.encryption.is_some());
-        let files = [(REPORT, self.report(status, ctx)), (README, readme)];
+        let files = [
+            (REPORT, self.report(status, ctx)),
+            (README, readme),
+            (LOG, Ok(self.backup_log(status))),
+        ];
         for (archive_path, text) in files {
             let text = text.map_err(|e| FilesError::Target(io::Error::other(e)))?;
             let entry = SinkEntry {
@@ -73,7 +79,7 @@ impl BackupSession {
 
     /// The warnings of the exports after the same step as `errors[].message`. Paths are
     /// templates already, like `errors[].source`.
-    fn clean_warnings(&self) -> Vec<ExportWarning> {
+    pub(super) fn clean_warnings(&self) -> Vec<ExportWarning> {
         let messages = Messages::new(&self.env);
         let mut warnings = self.state.export_warnings.clone();
         for warning in &mut warnings {

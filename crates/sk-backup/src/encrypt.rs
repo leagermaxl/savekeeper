@@ -19,8 +19,8 @@ use crate::source::{Hashed, HashingReader};
 use crate::verify::{open_raw, VerifyError};
 use crate::{Passphrase, RetryPolicy};
 
-/// Shortest passphrase, in characters (§4.7).
-pub(crate) const MIN_PASSPHRASE_CHARS: usize = 8;
+/// Shortest passphrase of an encrypted backup, in characters (SPEC-10 §4.7).
+pub const MIN_PASSPHRASE_CHARS: usize = 8;
 /// Bytes processed between two checks of the cancellation.
 const CHUNK: usize = 1 << 20;
 /// Bytes written between two flushes to the disk. With one flush at the end a slow drive

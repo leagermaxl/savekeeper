@@ -14,7 +14,10 @@ default = ["embedded-manifest"]
 embedded-manifest = ["sk-games/embedded-manifest"]
 
 [dependencies]
+async-trait.workspace = true
 serde_json.workspace = true
+# `BackupJob` (SPEC-10 T-10-14).
+sk-backup.workspace = true
 sk-core.workspace = true
 sk-games.workspace = true
 # The built-in `heuristics` post-collector (SPEC-07 T-07-01).
@@ -29,15 +32,20 @@ sk-score.workspace = true
 sk-system.workspace = true
 time = { workspace = true, features = ["parsing"] }
 tokio = { workspace = true, features = ["macros", "rt", "sync"] }
+# Failures of the detectors and leftovers of a backup.
+tracing.workspace = true
 uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
-async-trait.workspace = true
+# Opens the backups of the `BackupJob` tests (SPEC-10 T-10-14).
+age.workspace = true
+blake3.workspace = true
 # `MockClassifier` for the `Classify` phase tests (SPEC-08 §4.2.4), no network.
 sk-llm = { workspace = true, features = ["mock"] }
 sk-testkit.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]
 workspace = true

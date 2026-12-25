@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use sk_system::ExportError;
 
+use super::owned::Kind;
 use super::test_util::*;
 use super::*;
 use crate::{BackupStatus, ErrorCode, FindingStatus};

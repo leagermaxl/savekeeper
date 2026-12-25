@@ -105,10 +105,13 @@ fn can_create_file(dir: &Path) -> bool {
     }
 }
 
-/// `.partial` backups in `dir`: files `*.zip.partial` and `*.zip.age.partial`, and
+/// What interrupted backups left in `dir`: files `*.zip.partial` and `*.zip.age.partial`, and
 /// folders `*.partial` that contain `manifest.json`, `entries.jsonl` or `files/`, and
 /// temporary folders of a crashed backup that are not empty: they may hold Wi-Fi keys.
-fn stale_partials(dir: &Path) -> Vec<PathBuf> {
+///
+/// [`estimate`](estimate()) looks only into the target folder; such a temporary folder may
+/// also be in the data folder (SPEC-10 §4.3).
+pub fn stale_partials(dir: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(to_extended(dir)) else {
         return Vec::new();
     };

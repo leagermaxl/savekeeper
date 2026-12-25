@@ -1,5 +1,4 @@
-//! `config`, the shared data folder and config helpers, and the commands
-//! that are not implemented yet (`env` is in `manifest`).
+//! `config`, and the shared data folder and config helpers (`env` is in `manifest`).
 
 use std::path::PathBuf;
 
@@ -21,11 +20,6 @@ pub(crate) fn config_path() -> anyhow::Result<Status> {
     let data = data_dir()?;
     println!("{}", data.config_path.display());
     Ok(Status::Success)
-}
-
-/// A command whose spec task is not done yet: a clear message and exit code 1.
-pub(crate) fn not_implemented(command: &str, task: &str) -> anyhow::Result<Status> {
-    anyhow::bail!("`{command}` is not implemented yet ({task})")
 }
 
 /// The data folder next to the program, or the `%LOCALAPPDATA%` fallback with
@@ -97,14 +91,5 @@ mod tests {
         })
         .is_some_and(|t| t.contains("c.json.bak") && t.contains("eof")));
         assert!(describe(&ConfigWarning::NewerSchema(7)).is_some_and(|t| t.contains('7')));
-    }
-
-    #[test]
-    fn not_implemented_is_an_error_with_the_command_name() {
-        let error = not_implemented("backup", "SPEC-10, T-10-14").unwrap_err();
-        assert_eq!(
-            error.to_string(),
-            "`backup` is not implemented yet (SPEC-10, T-10-14)"
-        );
     }
 }

@@ -11,7 +11,7 @@ use sk_core::CancellationToken;
 
 use super::test_util::*;
 use super::*;
-use crate::{BackupStatus, ErrorCode, FindingStatus};
+use crate::{estimate, BackupStatus, ErrorCode, FindingStatus};
 
 const FILE_SHARE_READ: u32 = 1;
 

@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use sk_core::config::BackupFormat;
 use sk_core::model::LlmMode;
 
 /// SaveKeeper command-line interface for development and debugging.
@@ -17,8 +18,8 @@ pub(crate) struct Cli {
 pub(crate) enum Command {
     /// Scan the computer and print or save the report as JSON.
     Scan(ScanArgs),
-    /// Back up the selected findings of a report (not implemented yet).
-    Backup(StubArgs),
+    /// Back up findings of a saved report.
+    Backup(BackupArgs),
     /// Work with rule files.
     Rules {
         #[command(subcommand)]
@@ -135,12 +136,43 @@ pub(crate) struct SummarizeArgs {
     pub(crate) pretty: bool,
 }
 
-/// Arguments of a command that is not implemented yet: accepted and ignored,
-/// so that the command reports "not implemented" instead of a syntax error.
 #[derive(Debug, Args)]
-pub(crate) struct StubArgs {
-    #[arg(trailing_var_arg = true, allow_hyphen_values = true, hide = true)]
-    _args: Vec<String>,
+pub(crate) struct BackupArgs {
+    /// The report of `scan --out`.
+    #[arg(long, value_name = "FILE")]
+    pub(crate) report: PathBuf,
+    /// An existing folder; the backup gets a new name in it.
+    #[arg(long, value_name = "DIR")]
+    pub(crate) to: PathBuf,
+    /// Container; default: `backup.format` from the config.
+    #[arg(long, value_enum)]
+    pub(crate) format: Option<FormatArg>,
+    /// `default` (what the scan suggests), `all`, or a file with one finding id per line
+    /// (empty lines and lines with `#` are ignored).
+    #[arg(long, value_name = "default|all|FILE", default_value = "default")]
+    pub(crate) select: PathBuf,
+    /// Encrypt the backup with a passphrase, also if `backup.encrypt` is off in the config.
+    /// It is asked for twice, or read as one line of UTF-8 from standard input if that is
+    /// not a terminal. Windows PowerShell 5 replaces non-Latin characters by `?` when it
+    /// pipes text to a program: type such a passphrase in the console instead.
+    #[arg(long)]
+    pub(crate) encrypt: bool,
+}
+
+/// `--format` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum FormatArg {
+    Zip,
+    Dir,
+}
+
+impl From<FormatArg> for BackupFormat {
+    fn from(arg: FormatArg) -> Self {
+        match arg {
+            FormatArg::Zip => BackupFormat::Zip,
+            FormatArg::Dir => BackupFormat::Dir,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -203,13 +235,31 @@ mod tests {
     }
 
     #[test]
-    fn stub_commands_accept_their_arguments() {
-        for args in [
-            &["backup", "--report", "r.json", "--to", "E:\\b", "--encrypt"][..],
-            &["backup"],
-        ] {
-            assert!(parse(args).is_ok(), "{args:?}");
-        }
+    fn backup_arguments() {
+        let backup = |more: &[&str]| -> Result<BackupArgs, clap::Error> {
+            let args = [&["backup", "--report", "r.json", "--to", "b"], more].concat();
+            match parse(&args)?.command {
+                Command::Backup(args) => Ok(args),
+                other => panic!("not backup: {other:?}"),
+            }
+        };
+        let args = backup(&[]).unwrap();
+        assert_eq!(args.report, PathBuf::from("r.json"));
+        assert_eq!(args.to, PathBuf::from("b"));
+        assert_eq!(args.select, PathBuf::from("default"));
+        assert!(args.format.is_none() && !args.encrypt);
+
+        let args = backup(&["--format", "dir", "--select", "ids.txt", "--encrypt"]).unwrap();
+        assert_eq!(args.format.map(BackupFormat::from), Some(BackupFormat::Dir));
+        assert_eq!(args.select, PathBuf::from("ids.txt"));
+        assert!(args.encrypt);
+
+        // The passphrase is never an argument.
+        assert!(backup(&["--encrypt", "secret"]).is_err());
+        assert!(backup(&["--encrypt=secret"]).is_err());
+        assert!(backup(&["--format", "rar"]).is_err());
+        assert!(parse(&["backup", "--report", "r.json"]).is_err());
+        assert!(parse(&["backup", "--to", "b"]).is_err());
     }
 
     #[test]

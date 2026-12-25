@@ -484,8 +484,8 @@ pub(super) fn assert_consistent(container: &Path) -> BackupManifest {
     listed.sort();
     let mut saved: Vec<(String, u64, String)> = contents(container)
         .into_iter()
-        // The manifest itself, the journal, the report and README are not listed.
-        .filter(|(name, _)| name.contains('/'))
+        // The manifest itself, the journal, the report, README and the log are not listed.
+        .filter(|(name, _)| name.contains('/') && !name.starts_with("logs/"))
         .map(|(name, content)| {
             let hash = blake3::hash(&content).to_hex().to_string();
             (name, content.len() as u64, hash)

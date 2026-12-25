@@ -1,11 +1,14 @@
 //! Scan progress on standard error with `indicatif` (SPEC-01 §4.5).
 
 use std::fmt::Write as _;
+use std::future::Future;
 use std::time::Duration;
 
-use indicatif::{ProgressBar, ProgressStyle};
+use indicatif::{HumanBytes, ProgressBar, ProgressStyle};
 use sk_core::events::{Event, LogLevel, ScanPhase};
 use sk_core::model::{IssueSeverity, ScanIssue};
+use sk_core::CancellationToken;
+use tokio::sync::mpsc::UnboundedReceiver;
 
 /// A spinner with the current phase; issues and log lines go above it.
 /// Hidden when standard error is not a terminal, except the printed lines.
@@ -40,9 +43,19 @@ impl Progress {
             Event::Log { level, message } => {
                 self.print(&format!("{}: {message}", level_name(level)))
             }
-            Event::PhaseFinished { .. }
-            | Event::FindingsAdded { .. }
-            | Event::BackupProgress { .. } => {}
+            Event::BackupProgress {
+                bytes_done,
+                bytes_total,
+                files_done,
+                files_total,
+                current,
+            } => {
+                self.bar.set_prefix("backup");
+                let bytes = format!("{} of {}", HumanBytes(bytes_done), HumanBytes(bytes_total));
+                let files = progress_message(files_done, Some(files_total), current);
+                self.bar.set_message(format!("{bytes}, {files}"));
+            }
+            Event::PhaseFinished { .. } | Event::FindingsAdded { .. } => {}
         }
     }
 
@@ -54,6 +67,33 @@ impl Progress {
     pub(crate) fn finish(&self) {
         self.bar.finish_and_clear();
     }
+}
+
+/// Waits for `run`, passes its events to `show` and cancels it when `interrupt` completes.
+pub(crate) async fn follow<T>(
+    run: impl Future<Output = T>,
+    mut events: UnboundedReceiver<Event>,
+    cancel: CancellationToken,
+    interrupt: impl Future<Output = ()>,
+    mut show: impl FnMut(Event),
+) -> T {
+    tokio::pin!(run, interrupt);
+    let mut interrupted = false;
+    let result = loop {
+        tokio::select! {
+            biased;
+            () = &mut interrupt, if !interrupted => {
+                interrupted = true;
+                cancel.cancel();
+            }
+            result = &mut run => break result,
+            Some(event) = events.recv() => show(event),
+        }
+    };
+    while let Ok(event) = events.try_recv() {
+        show(event);
+    }
+    result
 }
 
 fn phase_name(phase: ScanPhase) -> &'static str {

@@ -15,7 +15,7 @@ use tokio::sync::mpsc::unbounded_channel;
 
 use crate::cli::ScanArgs;
 use crate::commands;
-use crate::progress::Progress;
+use crate::progress::{follow, Progress};
 use crate::Status;
 
 /// Runs a scan; Ctrl+C cancels it.
@@ -92,26 +92,10 @@ async fn execute(
     progress: &Progress,
     interrupt: impl Future<Output = ()>,
 ) -> Result<ScanReport, EngineError> {
-    let (events, mut rx) = unbounded_channel();
+    let (events, rx) = unbounded_channel();
     let cancel = CancellationToken::new();
     let run = pipeline.run(opts, events, cancel.clone());
-    tokio::pin!(run, interrupt);
-    let mut interrupted = false;
-    let result = loop {
-        tokio::select! {
-            biased;
-            () = &mut interrupt, if !interrupted => {
-                interrupted = true;
-                cancel.cancel();
-            }
-            result = &mut run => break result,
-            Some(event) = rx.recv() => progress.handle(event),
-        }
-    };
-    while let Ok(event) = rx.try_recv() {
-        progress.handle(event);
-    }
-    result
+    follow(run, rx, cancel, interrupt, |event| progress.handle(event)).await
 }
 
 /// The report as JSON in `out`, or on standard output.

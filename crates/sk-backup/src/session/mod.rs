@@ -9,7 +9,9 @@
 //! future. Run a backup on a thread of its own or a multi-thread runtime, so that the
 //! cancellation can come from elsewhere.
 
+mod backup_log;
 mod context;
+mod create;
 mod encrypted;
 mod end;
 mod manifest_file;
@@ -21,33 +23,36 @@ mod temp;
 mod verified;
 
 use std::fmt;
-use std::io::{self, ErrorKind};
+use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
-use sk_core::config::BackupFormat;
 use sk_core::env::Environment;
-use sk_core::model::Target;
+use sk_core::events::Event;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::encrypt::{is_long_enough, MIN_PASSPHRASE_CHARS};
-use crate::estimate::required_space;
 use crate::exports::ExportPhase;
 use crate::files::{EntryLog, FilePhase, FilesError, FilesState, Progress};
 use crate::registry::{BranchExporter, RegExe, RegistryPhase};
-use crate::sink::{ArchiveSink, DirSink, SinkError, ZipSink};
-use crate::{
-    estimate, BackupError, BackupRequest, BackupResult, ExportFile, FsKind, LockedEntry,
-    RetryOutcome,
-};
+use crate::sink::ArchiveSink;
+use crate::{BackupError, BackupRequest, BackupResult, ExportFile, LockedEntry, RetryOutcome};
 
+use backup_log::Timeline;
 pub use context::BackupContext;
 use end::copy_of;
 pub use names::default_backup_name;
 pub(crate) use names::is_temp_name;
 use names::Names;
-use owned::{Kind, Owned};
+use owned::Owned;
+
+// For the tests below, which take everything from here.
+#[cfg(test)]
+use crate::sink::SinkError;
+#[cfg(test)]
+use sk_core::{config::BackupFormat, model::Target};
+#[cfg(test)]
+use std::io::ErrorKind;
 
 /// A backup between its phases: everything is written into the `.partial`, but the
 /// manifest is not and the final name is not given yet.
@@ -77,8 +82,11 @@ pub struct BackupSession {
     required_bytes: u64,
     progress: Progress,
     state: FilesState,
-    /// `report.html` and `README.txt`, once they are in the container; not in the manifest.
+    /// `report.html`, `README.txt` and `logs/backup.log`, once they are in the container; not
+    /// in the manifest.
     service_files: Vec<ExportFile>,
+    /// For `logs/backup.log`.
+    timeline: Timeline,
     /// All files are written: only a cancellation may remove the container now.
     completing: bool,
     /// A write failed in [`retry_locked`]: the container is not to be trusted any more.
@@ -159,12 +167,21 @@ pub async fn retry_locked(
             .file_phase(ctx)
             .and_then(|mut phase| phase.retry_locked()),
     };
-    result.map_err(|stop| {
-        if let FilesError::Target(e) = &stop {
-            session.broken = Some(copy_of(e));
+    match result {
+        Ok(outcome) => {
+            session.timeline.add(&format!(
+                "locked files were tried again: {} saved, {} locked, {} failed",
+                outcome.saved, outcome.locked, outcome.failed
+            ));
+            Ok(outcome)
         }
-        session.error(stop, Some(session.partial.path().to_path_buf()))
-    })
+        Err(stop) => {
+            if let FilesError::Target(e) = &stop {
+                session.broken = Some(copy_of(e));
+            }
+            Err(session.error(stop, Some(session.partial.path().to_path_buf())))
+        }
+    }
 }
 
 /// Writes the manifest and gives the backup its final name: that of the target or, if
@@ -213,101 +230,7 @@ impl BackupSession {
         self.partial.path()
     }
 
-    /// Checks the request and creates the empty `.partial`.
-    fn create(
-        request: BackupRequest,
-        ctx: &BackupContext,
-        tools: &Tools<'_>,
-    ) -> Result<Self, BackupError> {
-        // Before anything is created (§4.7).
-        if let Some(passphrase) = &request.options.encryption {
-            if !is_long_enough(passphrase) {
-                return Err(BackupError::PassphraseTooShort {
-                    min_chars: MIN_PASSPHRASE_CHARS,
-                });
-            }
-        }
-        let estimate = estimate(&request)?;
-        if !estimate.blockers.is_empty() {
-            return Err(BackupError::Blocked {
-                blockers: estimate.blockers,
-            });
-        }
-        if ctx.cancel.is_cancelled() {
-            return Err(BackupError::Cancelled { partial: None });
-        }
-        let names = Names::new(
-            &request.target.parent_dir,
-            &request.target.name,
-            request.options.format,
-            &ctx.env.machine_name,
-        )
-        .encrypted(request.options.encryption.is_some());
-        let created_at = OffsetDateTime::now_utc();
-        let target_error = |source| BackupError::Target {
-            path: names.parent.clone(),
-            source,
-        };
-        let files = create_files(&names, &request, ctx).map_err(target_error)?;
-        let mut session = Self {
-            sink: Some((tools.wrap)(files.sink)),
-            log: Some(files.log),
-            journal: files.journal,
-            partial: files.partial,
-            temp: None,
-            temp_error: None,
-            number: files.number,
-            names,
-            env: Arc::clone(&ctx.env),
-            app_version: ctx.app_version.clone(),
-            backup_id: Uuid::new_v4(),
-            created_at,
-            required_bytes: required_space(&estimate, &request.options),
-            progress: Progress::new(
-                ctx.events.clone(),
-                estimate.total_bytes,
-                estimate.file_count,
-            ),
-            state: FilesState::default(),
-            service_files: Vec::new(),
-            completing: false,
-            broken: None,
-            #[cfg(test)]
-            before_manifest: None,
-            #[cfg(test)]
-            on_step: None,
-            request,
-        };
-        session.create_temp(ctx, estimate.fs_kind == FsKind::Network);
-        Ok(session)
-    }
-
-    /// Creates the temporary folder if a finding needs it; without it those fail (P7).
-    fn create_temp(&mut self, ctx: &BackupContext, remote: bool) {
-        let needs_temp = |target: &Target| {
-            matches!(
-                target,
-                Target::SystemExport { .. }
-                    | Target::Registry {
-                        recursive: true,
-                        ..
-                    }
-            )
-        };
-        let (findings, selection) = (&self.request.report.findings, &self.request.selection);
-        if !findings
-            .iter()
-            .any(|f| selection.contains(&f.id) && needs_temp(&f.target))
-        {
-            return;
-        }
-        let name = self.names.numbered(self.number);
-        let created = temp::create(&self.names.parent, remote, &name, &ctx.data_dir);
-        self.temp = created
-            .ok()
-            .map(|path| Owned::new(path, Kind::Folder, &ctx.env, &ctx.events).hold());
-    }
-
+    /// All phases of [`begin`].
     async fn write_all(
         &mut self,
         ctx: &BackupContext,
@@ -316,9 +239,18 @@ impl BackupSession {
         self.export_all(ctx, tools).await?;
         // Early: it may hold Wi-Fi keys. If that fails, `finish` tries again and reports it.
         let _ = self.remove_temp();
+        for warning in self.clean_warnings() {
+            // Nobody listening is not an error.
+            let _ = ctx.events.send(Event::Issue {
+                issue: warning.issue,
+            });
+        }
+        self.log_phase("exports and registry");
         let report = Arc::clone(&self.request.report);
         let selection = self.request.selection.clone();
-        self.file_phase(ctx)?.run(&report.findings, &selection)
+        self.file_phase(ctx)?.run(&report.findings, &selection)?;
+        self.log_phase("files");
+        Ok(())
     }
 
     /// The export and registry phases.
@@ -407,71 +339,6 @@ impl BackupSession {
             self.state.errors.remove(index);
         }
         Ok(())
-    }
-}
-
-/// The empty `.partial` and the journal, open.
-struct NewFiles {
-    sink: Box<dyn ArchiveSink>,
-    log: EntryLog,
-    journal: Owned,
-    partial: Owned,
-    number: u32,
-}
-
-/// Creates them under the first free number; what an earlier run left stays (§5).
-fn create_files(names: &Names, req: &BackupRequest, ctx: &BackupContext) -> io::Result<NewFiles> {
-    let options = &req.options;
-    let mut number = 0;
-    loop {
-        number += 1;
-        if !names.are_free(number) {
-            continue;
-        }
-        let path = names.partial(number);
-        let created: Result<(Box<dyn ArchiveSink>, _), SinkError> = match options.format {
-            BackupFormat::Zip => ZipSink::create(&path, options.compression_level)
-                .map(|sink| (Box::new(sink) as _, Kind::File)),
-            BackupFormat::Dir => {
-                DirSink::create(&path).map(|sink| (Box::new(sink) as _, Kind::Folder))
-            }
-        };
-        let (sink, kind) = match created {
-            Ok(created) => created,
-            // Taken since the check.
-            Err(SinkError::Target(e)) if e.kind() == ErrorKind::AlreadyExists => continue,
-            Err(SinkError::Target(e)) => return Err(e),
-            Err(e) => return Err(io::Error::other(e)),
-        };
-        let mut partial = Owned::new(path, kind, &ctx.env, &ctx.events);
-        let path = names.journal(number);
-        let log = match EntryLog::create(&path) {
-            Ok(log) => log,
-            Err(e) => {
-                drop(sink);
-                partial.remove()?;
-                if e.kind() == ErrorKind::AlreadyExists {
-                    continue;
-                }
-                return Err(e);
-            }
-        };
-        let mut journal = Owned::new(path, Kind::File, &ctx.env, &ctx.events);
-        if options.format == BackupFormat::Dir {
-            // Goes away with the folder it is in.
-            journal.keep();
-        }
-        if options.keep_partial_on_cancel {
-            journal.keep();
-            partial.keep();
-        }
-        return Ok(NewFiles {
-            sink,
-            log,
-            journal,
-            partial,
-            number,
-        });
     }
 }
 

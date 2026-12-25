@@ -70,6 +70,7 @@ async fn everything_selected_is_in_the_backup() {
             "manifest.json".to_owned(),
             "report.html".to_owned(),
             "README.txt".to_owned(),
+            "logs/backup.log".to_owned(),
         ];
         expected.sort();
         assert_eq!(files, expected);
