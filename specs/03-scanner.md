@@ -3,12 +3,12 @@
 | Поле | Значение |
 |---|---|
 | ID | SPEC-03 |
-| Статус | done |
+| Статус | in-progress |
 | Фаза | P1 |
 | Крейт(ы) | `sk-scan` |
 | Зависит от | SPEC-01, SPEC-02 |
 | Используется в | SPEC-04, SPEC-05, SPEC-07, SPEC-08, SPEC-10 |
-| Последнее изменение | 2026-12-24 (§4.5: `explicit_root` и для корней с условным исключением по имени: `bin`, `obj`, `target`, `venv` — найдено в SPEC-10 T-10-07); 2026-10-02 (§6: дерево бенчмарка постоянное, не удаляется, не на C:; статус done; §8: ручные критерии приняты по автотестам, проверка перенесена в SPEC-04 T-04-07; §4.6: `exclude_globs` не проверяются при загрузке конфига; T-03-10: ссылка на SPEC-01 §4.9; §6: результат бенчмарка NFR-03-01; §4.4: порядок «по пути», глубина Unity-проекта, `SqliteFiles` до первого совпадения; §4.1: `SummaryOptions.excludes`; §4.4: корень, подсчёт, глубина, детерминированная аккумуляция, общие правила маркеров (нулевой знаменатель), уточнения `HasExecutables`/`UnityGame`/`UnrealSaveGames`/`SqliteFiles`/`CacheLike`/`ProjectLike`/`CloudSynced`, `top_children.name` обезличивается; §4.3: reparse-корень для `File`, повторяющийся ключ кэша; §4.1: `MeasureOptions` с исключениями и лимитами, API `DirStatsCache`, `measure` → `Option<TargetStats>`; §4.3: правила подсчёта, кэша и issues `measure_all`; §4.5: определение `explicit_root`; §4.1, T-03-06: как `read_head`/`read_small` открывают файл, по ссылкам не читаем; §5: LastAccessTime при чтении; §4.2: облачные заглушки — `Reparse(CloudPlaceholder)` для файлов и каталогов, различение по `FILE_ATTRIBUTE_DIRECTORY`; §4.2: собственный обход на rayon вместо jwalk, метаданные из листинга, правило числа потоков; T-03-04: ручная проверка Ctrl+C перенесена в SPEC-04 T-04-07; §4.1, T-03-05, §6: `probe_readable` не следует по ссылкам; §4.6: семантика `scan.exclude_globs`; §4.1: `PathFilter::check` → `Exclusion`, `ExcludeSet::builtin/with_user(env)`, `names_only`, поведение `walk`; §4.2: проверка условных исключений; §4.5: раскрытие шаблонов путей; §4.1: соглашения `MemFs`, счётчики вызовов, загрузка фикстур перенесена в `sk_testkit::mem_fixture`; T-03-02; §9; T-03-04: ручная проверка Ctrl+C из SPEC-01 §8; §4.4: правило `UwpPackage`, 14 маркеров как в SPEC-02 §4.1; §4.1: `CloudState` без `Pinned`, как в определении enum; §9: OneDrive-корни заполняет `sk-core`; трейт `FsScanner` и его типы — в `sk-core::fs`; `WalkOptions.excludes` через трейт `PathFilter`) |
+| Последнее изменение | 2026-12-25 (§4.1, §4.6: `folder_exclude_glob`, `folder_of_exclude_glob`, `check_exclude_glob`, новая T-03-11 — SPEC-11 §4.16); 2026-12-24 (§4.5: `explicit_root` и для корней с условным исключением по имени: `bin`, `obj`, `target`, `venv` — найдено в SPEC-10 T-10-07); 2026-10-02 (§6: дерево бенчмарка постоянное, не удаляется, не на C:; статус done; §8: ручные критерии приняты по автотестам, проверка перенесена в SPEC-04 T-04-07; §4.6: `exclude_globs` не проверяются при загрузке конфига; T-03-10: ссылка на SPEC-01 §4.9; §6: результат бенчмарка NFR-03-01; §4.4: порядок «по пути», глубина Unity-проекта, `SqliteFiles` до первого совпадения; §4.1: `SummaryOptions.excludes`; §4.4: корень, подсчёт, глубина, детерминированная аккумуляция, общие правила маркеров (нулевой знаменатель), уточнения `HasExecutables`/`UnityGame`/`UnrealSaveGames`/`SqliteFiles`/`CacheLike`/`ProjectLike`/`CloudSynced`, `top_children.name` обезличивается; §4.3: reparse-корень для `File`, повторяющийся ключ кэша; §4.1: `MeasureOptions` с исключениями и лимитами, API `DirStatsCache`, `measure` → `Option<TargetStats>`; §4.3: правила подсчёта, кэша и issues `measure_all`; §4.5: определение `explicit_root`; §4.1, T-03-06: как `read_head`/`read_small` открывают файл, по ссылкам не читаем; §5: LastAccessTime при чтении; §4.2: облачные заглушки — `Reparse(CloudPlaceholder)` для файлов и каталогов, различение по `FILE_ATTRIBUTE_DIRECTORY`; §4.2: собственный обход на rayon вместо jwalk, метаданные из листинга, правило числа потоков; T-03-04: ручная проверка Ctrl+C перенесена в SPEC-04 T-04-07; §4.1, T-03-05, §6: `probe_readable` не следует по ссылкам; §4.6: семантика `scan.exclude_globs`; §4.1: `PathFilter::check` → `Exclusion`, `ExcludeSet::builtin/with_user(env)`, `names_only`, поведение `walk`; §4.2: проверка условных исключений; §4.5: раскрытие шаблонов путей; §4.1: соглашения `MemFs`, счётчики вызовов, загрузка фикстур перенесена в `sk_testkit::mem_fixture`; T-03-02; §9; T-03-04: ручная проверка Ctrl+C из SPEC-01 §8; §4.4: правило `UwpPackage`, 14 маркеров как в SPEC-02 §4.1; §4.1: `CloudState` без `Pinned`, как в определении enum; §9: OneDrive-корни заполняет `sk-core`; трейт `FsScanner` и его типы — в `sk-core::fs`; `WalkOptions.excludes` через трейт `PathFilter`) |
 
 ## 1. Цель
 
@@ -175,6 +175,12 @@ impl ExcludeSet {
     pub fn names_only(&self) -> Self;
 }
 impl PathFilter for ExcludeSet { /* check */ }
+
+// T-03-11, правила — §4.6
+pub fn folder_exclude_glob(folder: &Path) -> String;             // путь с экранированными знаками шаблона
+pub fn folder_of_exclude_glob(glob: &str) -> Option<PathBuf>;    // обратное; None — это шаблон
+pub fn check_exclude_glob(glob: &str) -> Result<(), ExcludeGlobError>;
+pub enum ExcludeGlobError { Syntax(globset::Error), MatchesEverything }
 ```
 
 Поведение `walk` (одинаково для `RealFs` и `MemFs`):
@@ -308,8 +314,11 @@ Windows.old, Config.Msi, Recovery, MSOCache, PerfLogs
   - сравнение без учёта регистра; `*` и `?` не переходят через разделитель, `**` переходит;
   - глоб без разделителя сравнивается с именем записи (файла или каталога) в любом месте дерева (`*.tmp`);
   - глоб с разделителем сравнивается с абсолютным путём записи без префикса `\\?\` (`D:\Games\**`, `**\build\out`) и исключает также всё, что лежит ниже совпавшего пути (как встроенные исключения по путям §4.5);
-  - ошибка синтаксиса → `globset::Error` из `with_user`; при загрузке конфиг не проверяется (как `scan.ignored_templates`, SPEC-01 §4.8.2): потребитель берёт `ExcludeSet::builtin` с предупреждением (движок — Warning `issue.scan.bad_exclude_globs`, SPEC-01 §4.4; CLI — stderr, SPEC-01 §4.9), UI проверяет глобы при вводе (SPEC-11);
+  - ошибка синтаксиса → `globset::Error` из `with_user`; при загрузке конфиг не проверяется (как `scan.ignored_templates`, SPEC-01 §4.8.2): потребитель берёт `ExcludeSet::builtin` с предупреждением (движок — Warning `issue.scan.bad_exclude_globs`, SPEC-01 §4.4; CLI — stderr, SPEC-01 §4.9), UI проверяет глобы при вводе через `check_exclude_glob` (SPEC-11 §4.16);
   - `names_only` сохраняет глобы по имени и отбрасывает глобы с разделителем (это исключения по путям, §4.5 `explicit_root`).
+- Функции для UI (T-03-11):
+  - `folder_exclude_glob` экранирует знаки шаблона: папка с `[`, `{` или `!` в имени без этого дала бы ошибку или другой смысл;
+  - `MatchesEverything`: шаблон без разделителя совпадает со случайным именем с расширением, шаблон с разделителем — со случайным путём на любом диске. `D:\**` допустим: это один диск.
 - `scan.follow_symlinks` игнорируется в MVP (всегда false), с предупреждением в лог, если true.
 - `scan.max_depth` → `WalkOptions.max_depth`.
 
@@ -359,6 +368,7 @@ Windows.old, Config.Msi, Recovery, MSOCache, PerfLogs
 - [x] **T-03-08** — `summarize` + все маркеры по таблице §4.4. *Зависит:* T-03-06, T-02-07, T-02-04. *Готово, когда:* тесты порогов для всех 14 маркеров.
 - [x] **T-03-09** — Бенчмарк `criterion` и генератор дерева. *Зависит:* T-03-04. *Готово, когда:* результат ≥ NFR-03-01 на машине разработчика, число записано в спеку.
 - [x] **T-03-10** — Команда CLI `savekeeper-cli debug summarize <path>` (вывод FolderSummary JSON; синтаксис и коды — SPEC-01 §4.9). *Зависит:* T-03-08, T-01-07.
+- [ ] **T-03-11** — `folder_exclude_glob`, `folder_of_exclude_glob`, `check_exclude_glob`. *Зависит:* T-03-03. *Готово, когда:* папка с `[`, `{` и `!` в имени исключается, `*`, `**` и `*.*` отклоняются, `*.iso` и `D:\**` принимаются.
 
 ## 8. Критерии приёмки
 
