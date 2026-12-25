@@ -170,6 +170,27 @@ async fn dropping_the_call_stops_the_child_process() {
         .unwrap();
 }
 
+pub(super) fn new_id() -> Uuid {
+    uuid::Builder::from_random_bytes(random().unwrap()).into_uuid()
+}
+
+/// Writes the task file of the process `parent`, `age` seconds old; returns it and its
+/// nonce.
+pub(super) fn write_task(
+    dir: &Path,
+    id: Uuid,
+    task: &ElevatedTask,
+    age: i64,
+    parent: u32,
+) -> (PathBuf, String) {
+    let nonce = base64(&random::<NONCE_BYTES>().unwrap());
+    let created = OffsetDateTime::now_utc() - time::Duration::seconds(age);
+    let content = TaskFile::new(task, nonce.clone(), created, parent).unwrap();
+    let file = dir.join(task_file_name(id));
+    std::fs::write(&file, serde_json::to_vec(&content).unwrap()).unwrap();
+    (file, nonce)
+}
+
 /// This test process as the main process, with a task file made by hand.
 pub(super) struct ByHand {
     pub(super) file: PathBuf,
@@ -180,12 +201,8 @@ pub(super) struct ByHand {
 
 impl ByHand {
     pub(super) fn new(dir: &Path, task: &ElevatedTask, age: i64) -> Self {
-        let id = uuid::Builder::from_random_bytes(random().unwrap()).into_uuid();
-        let nonce = base64(&random::<NONCE_BYTES>().unwrap());
-        let created = OffsetDateTime::now_utc() - time::Duration::seconds(age);
-        let content = TaskFile::new(task, nonce.clone(), created, std::process::id()).unwrap();
-        let file = dir.join(task_file_name(id));
-        std::fs::write(&file, serde_json::to_vec(&content).unwrap()).unwrap();
+        let id = new_id();
+        let (file, nonce) = write_task(dir, id, task, age, std::process::id());
         let pipe = pipe_name(id);
         let server = create_pipe(&pipe).unwrap();
         Self {

@@ -15,6 +15,7 @@ use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 use uuid::Uuid;
+use windows::Win32::Foundation::ERROR_INVALID_PARAMETER;
 
 use super::exec::{self, execute, TaskError};
 use super::guard::{self, describe, Prepared};
@@ -42,6 +43,9 @@ const ALIVE_INTERVAL: Duration = Duration::from_secs(1);
 /// How long the helper waits for the caller to read the result and close the pipe.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Line of the log; a helper that hangs after it waits for the task file.
+pub(super) const CALLER_CHECKED: &str = "the caller is checked";
+
 /// Longest wait for the last lines of the log.
 const LOG_LIMIT: Duration = Duration::from_secs(1);
 
@@ -67,8 +71,9 @@ pub(super) fn run(task_file: &Path, pipe: &str) -> u8 {
 async fn serve(task_file: &Path, pipe: &str) -> (u8, Option<Watchdog>) {
     // Without a caller there is nobody to report to, and no user whose data folder may
     // be written: only the exit code tells about these refusals.
-    let Ok((client, caller)) = connect(task_file, pipe) else {
-        return (EXIT_REFUSED, None);
+    let (client, caller) = match connect(task_file, pipe) {
+        Ok(connected) => connected,
+        Err(refusal) => return (refusal_code(&refusal), None),
     };
     let exe = Caller::current().and_then(|own| own.image()).ok();
     let helper = Helper {
@@ -114,6 +119,7 @@ impl Helper {
         let this = self.clone();
         let read = self.blocking(move || {
             check_caller(&this.caller, this.exe.as_deref())?;
+            this.log.line(CALLER_CHECKED);
             let data_dirs = this.data_dirs();
             read_task(&this.caller, &task_file, &data_dirs).map(|file| (file, data_dirs))
         });
@@ -141,7 +147,13 @@ impl Helper {
                         .line("the preparation took too long, the task is not started");
                     return EXIT_CANCELLED;
                 }
-                self.run_task(prepared, &mut writer).await
+                // The preparation may have ended before the end of the caller was noticed.
+                if self.stop.is_cancelled() || !self.caller.is_alive() {
+                    self.log.line("stopped, the task is not started");
+                    Err(TaskError::Cancelled)
+                } else {
+                    self.run_task(prepared, &mut writer).await
+                }
             }
             Some(Err(refusal)) => Err(TaskError::Refused(refusal)),
             None => Err(TaskError::Cancelled),
@@ -183,8 +195,13 @@ impl Helper {
     }
 
     fn refused(&self, refusal: &Refusal) -> u8 {
-        self.log.line(&format!("refused: {refusal}"));
-        EXIT_REFUSED
+        let code = refusal_code(refusal);
+        if code == EXIT_REFUSED {
+            self.log.line(&format!("refused: {refusal}"));
+        } else {
+            self.log.line(&refusal.to_string());
+        }
+        code
     }
 
     /// Returns the checked task and the longest time it may take.
@@ -268,18 +285,44 @@ fn connect(task_file: &Path, pipe: &str) -> Result<(NamedPipeClient, Arc<Caller>
     let client = ClientOptions::new()
         .open(pipe_path(pipe))
         .map_err(|_| Refusal::NoPipe)?;
-    let caller = os::pipe_server(&client)
-        .and_then(Caller::open)
-        .map_err(|e| Refusal::Caller(describe(&e)))?;
-    Ok((client, Arc::new(caller)))
+    let pid = os::pipe_server(&client).map_err(|e| Refusal::Caller(describe(&e)))?;
+    Ok((client, Arc::new(open_caller(pid)?)))
+}
+
+pub(super) fn open_caller(pid: u32) -> Result<Caller, Refusal> {
+    Caller::open(pid).map_err(|e| {
+        // `OpenProcess`: no process has this id. 0 is not an id but an unknown server.
+        if pid != 0 && e.raw_os_error() == Some(ERROR_INVALID_PARAMETER.0 as i32) {
+            Refusal::CallerEnded
+        } else {
+            Refusal::Caller(describe(&e))
+        }
+    })
+}
+
+/// The exit code: 3 only if something is wrong with the task or the caller. A caller that
+/// has ended has cancelled its task. Without a pipe it is not known whether there was a
+/// caller at all, so [`Refusal::NoPipe`] stays a refusal.
+pub(super) fn refusal_code(refusal: &Refusal) -> u8 {
+    match refusal {
+        Refusal::CallerEnded => EXIT_CANCELLED,
+        _ => EXIT_REFUSED,
+    }
 }
 
 /// The caller must be alive and run the same exe (SPEC-14 §4.5.2).
 pub(super) fn check_caller(caller: &Caller, own_exe: Option<&Path>) -> Result<(), Refusal> {
     if !caller.is_alive() {
-        return Err(Refusal::Caller("it has ended".to_owned()));
+        return Err(Refusal::CallerEnded);
     }
-    let image = caller.image().map_err(|e| Refusal::Caller(describe(&e)))?;
+    let image = caller.image().map_err(|e| {
+        // It may have ended since the check above.
+        if caller.is_alive() {
+            Refusal::Caller(describe(&e))
+        } else {
+            Refusal::CallerEnded
+        }
+    })?;
     if own_exe.is_some_and(|own| eq_ci(own, &image)) {
         Ok(())
     } else {

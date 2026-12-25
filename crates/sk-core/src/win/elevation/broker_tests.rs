@@ -16,9 +16,10 @@ use serde_json::{json, Value};
 use tokio::sync::mpsc::unbounded_channel;
 
 use super::broker::{check_files, create_pipe, helper_args, LaunchFn, Limits};
-use super::helper::pipe_path;
+use super::helper::{check_caller, open_caller, pipe_path, refusal_code};
 use super::os::{Caller, RunasError};
 use super::protocol_tests::data_dir;
+use super::task::Refusal;
 use super::*;
 
 /// Runs `noop` with short limits against a fake helper.
@@ -306,17 +307,34 @@ fn a_foreign_caller_is_recognized() {
     let caller = Caller::open(ping.id()).unwrap();
     let own = Caller::current().unwrap();
     let exe = own.image().unwrap();
-    let check = |caller, exe| super::helper::check_caller(caller, exe).map_err(|e| e.to_string());
+    // The refusal and the exit code of the helper.
+    let check = |caller, exe| check_caller(caller, exe).map_err(|e| (refusal_code(&e), e));
     assert_eq!(check(&own, Some(&exe)), Ok(()));
-    assert!(check(&own, None).is_err());
-    assert_eq!(
-        check(&caller, Some(&exe)),
-        Err("the caller is another program".to_owned())
-    );
+    let foreign = Err((EXIT_REFUSED, Refusal::ForeignCaller));
+    assert_eq!(check(&own, None), foreign);
+    assert_eq!(check(&caller, Some(&exe)), foreign);
     ping.kill().unwrap();
     ping.wait().unwrap();
     assert!(!caller.is_alive());
-    assert!(check(&caller, Some(&exe)).is_err());
+    let ended = Err((EXIT_CANCELLED, Refusal::CallerEnded));
+    assert_eq!(check(&caller, Some(&exe)), ended);
+}
+
+#[test]
+fn only_a_missing_process_counts_as_an_ended_caller() {
+    let open = |pid| open_caller(pid).map(|caller| caller.pid());
+    let own = std::process::id();
+    assert_eq!(open(own), Ok(own));
+    // Process ids are multiples of 4 and never this large.
+    assert_eq!(open(u32::MAX - 3), Err(Refusal::CallerEnded));
+    assert!(matches!(open(0), Err(Refusal::Caller(_))));
+    // `System` exists, but its token is out of reach without administrator rights.
+    if !super::os::is_elevated() {
+        assert!(matches!(open(4), Err(Refusal::Caller(_))));
+    }
+    for refusal in [Refusal::NoPipe, Refusal::Caller(String::new())] {
+        assert_eq!(refusal_code(&refusal), EXIT_REFUSED);
+    }
 }
 
 #[test]

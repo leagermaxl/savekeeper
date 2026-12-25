@@ -6,7 +6,7 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::os::windows::io::OwnedHandle;
+use std::os::windows::io::{AsRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{channel, Receiver};
@@ -17,7 +17,7 @@ use tokio::sync::mpsc::unbounded_channel;
 
 use super::broker::create_pipe;
 use super::guard_tests::{junction, Temp};
-use super::helper::{pipe_path, TASK_DIR};
+use super::helper::{pipe_path, CALLER_CHECKED, TASK_DIR};
 use super::here::run_here;
 use super::log::{file_name, open, Log};
 use super::message::HelperMessage;
@@ -30,12 +30,12 @@ use crate::win::process::ProcessJob;
 
 const CANCELLED: Option<i32> = Some(EXIT_CANCELLED as i32);
 
-/// Starts the helper for the main process below and says so. In the mode `pause` it
-/// first shows the task file and waits for a line of the test.
+/// Starts the helper for the main process below; shows the task file and the helper. In
+/// the mode `pause` it waits in between for a line of the test.
 fn launch(task: &Path, pipe: &str) -> Result<OwnedHandle, RunasError> {
     let [_, mode, _] = harness_values().unwrap();
+    println!("\n(task {})", task.display());
     if mode == "pause" {
-        println!("\n(task {})", task.display());
         wait_for_line();
     }
     let helper: OwnedHandle = spawn_helper(task, pipe).into();
@@ -48,7 +48,7 @@ fn wait_for_line() {
 }
 
 /// The task of the mode `copy`, in the folder `base`.
-fn stuck_export(base: &Path) -> ElevatedTask {
+pub(super) fn stuck_export(base: &Path) -> ElevatedTask {
     ElevatedTask::FakeExport {
         out_dir: base.join(r"S.partial\drivers"),
         staging: base.join("staging"),
@@ -66,6 +66,13 @@ async fn broker_process() {
         return;
     }
     wait_for_line();
+    if mode == "serve" {
+        // Only a pipe for a helper the test starts.
+        let server = create_pipe(&base).unwrap();
+        println!("\n(pipe {})", server.as_raw_handle() as usize);
+        wait_for_line();
+        return;
+    }
     let task = match mode.as_str() {
         "copy" => stuck_export(Path::new(&base)),
         _ => ElevatedTask::Noop { hang: true },
@@ -83,15 +90,15 @@ async fn broker_process() {
 }
 
 /// The main process and everything it starts; all are killed when this is dropped.
-struct Main {
-    child: Child,
+pub(super) struct Main {
+    pub(super) child: Child,
     stdin: ChildStdin,
     lines: Receiver<String>,
     _job: ProcessJob,
 }
 
 impl Main {
-    fn start(exe: &Path, mode: &str, base: &Path) -> Self {
+    pub(super) fn start(exe: &Path, mode: &str, base: &Path) -> Self {
         let values = ["broker", mode, base.to_str().unwrap()];
         let job = ProcessJob::new().unwrap();
         let mut child = Command::new(exe)
@@ -127,7 +134,7 @@ impl Main {
     }
 
     /// The value of the next line `(<name> <value>)`.
-    fn value(&self, name: &str) -> String {
+    pub(super) fn value(&self, name: &str) -> String {
         let prefix = format!("({name} ");
         loop {
             let line = self.lines.recv_timeout(LONG).unwrap();
@@ -142,7 +149,7 @@ impl Main {
         Caller::open(pid).unwrap().into_process()
     }
 
-    fn kill(&mut self) {
+    pub(super) fn kill(&mut self) {
         self.child.kill().unwrap();
         self.child.wait().unwrap();
     }
@@ -159,33 +166,72 @@ fn wait_exit(process: &OwnedHandle) -> Option<i32> {
     None
 }
 
-fn own_exe() -> PathBuf {
-    std::env::current_exe().unwrap()
+/// What the helpers have logged since the test began: process ids come back, and the log
+/// of the data folder stays from run to run.
+pub(super) struct HelperLog {
+    name: String,
+    skip: usize,
 }
 
-/// Deletes the task file a killed main process has left.
-fn remove_task_of(main: &Main) {
-    for entry in fs::read_dir(data_dir().join(TASK_DIR)).unwrap() {
-        let path = entry.unwrap().path();
-        // Other tests delete their files at the same time.
-        let text = fs::read_to_string(&path).unwrap_or_default();
-        let task: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
-        if task["parent_pid"] == main.child.id() {
-            fs::remove_file(path).unwrap();
+impl HelperLog {
+    pub(super) fn new() -> Self {
+        let name = file_name();
+        let skip = Self::read(&name).len();
+        Self { name, skip }
+    }
+
+    fn read(name: &str) -> String {
+        fs::read_to_string(data_dir().join("logs").join(name)).unwrap_or_default()
+    }
+
+    /// The lines of one helper.
+    pub(super) fn of(&self, helper: &OwnedHandle) -> String {
+        let mut text = Self::read(&self.name).split_off(self.skip);
+        // Midnight.
+        if file_name() != self.name {
+            text += &Self::read(&file_name());
+        }
+        let id = format!(" [{}] ", process_id(helper));
+        text.lines()
+            .filter(|line| line.contains(&id))
+            .map(|line| format!("{line}\n"))
+            .collect()
+    }
+
+    /// Waits until the helper has accepted its caller. After that only the task file can
+    /// be opened by it: an oplock alone does not tell who has broken it.
+    pub(super) fn wait_checked(&self, helper: &OwnedHandle) {
+        let start = Instant::now();
+        while !self.of(helper).contains(CALLER_CHECKED) {
+            assert!(start.elapsed() < LONG, "log: {:?}", self.of(helper));
+            std::thread::sleep(Duration::from_millis(20));
         }
     }
+
+    /// Waits for the exit code 2. On another one shows what the helper has logged;
+    /// nothing at all: it was refused before it had a caller.
+    pub(super) fn assert_cancelled(&self, helper: &OwnedHandle) {
+        let code = wait_exit(helper);
+        assert_eq!(code, CANCELLED, "log of the helper: {:?}", self.of(helper));
+    }
+}
+
+pub(super) fn own_exe() -> PathBuf {
+    std::env::current_exe().unwrap()
 }
 
 #[test]
 fn helper_stops_when_the_main_process_dies() {
+    let log = HelperLog::new();
     let mut main = Main::start(&own_exe(), "noop", Path::new("-"));
+    let task = main.value("task");
     let helper = main.helper();
     let ping = main.value("ping").parse().unwrap();
     assert!(is_ping(ping));
     main.kill();
-    assert_eq!(wait_exit(&helper), CANCELLED);
+    log.assert_cancelled(&helper);
     wait_gone(ping);
-    remove_task_of(&main);
+    fs::remove_file(task).unwrap();
 }
 
 /// The reviewed case: somebody holds an oplock on the log. The program is a copy, because
@@ -211,15 +257,17 @@ fn stuck_log_does_not_keep_the_helper() {
 
 #[test]
 fn stuck_task_file_does_not_keep_the_helper() {
+    let log = HelperLog::new();
     let mut main = Main::start(&own_exe(), "pause", Path::new("-"));
     let task = PathBuf::from(main.value("task"));
     let oplock = Oplock::take(&task).unwrap();
     main.go_on();
     let helper = main.helper();
+    log.wait_checked(&helper);
     assert!(oplock.is_waited_for(LONG), "the task file was not opened");
     assert_eq!(exit_code(&helper).unwrap(), None);
     main.kill();
-    assert_eq!(wait_exit(&helper), CANCELLED);
+    log.assert_cancelled(&helper);
     drop(oplock);
     fs::remove_file(task).unwrap();
 }
@@ -231,10 +279,11 @@ async fn stuck_setup_ends_at_the_deadline() {
     let by_hand = ByHand::new(&data_dir().join(TASK_DIR), &task, 0);
     let oplock = Oplock::take(&by_hand.file).unwrap();
     let job = ProcessJob::new().unwrap();
+    let log = HelperLog::new();
     let start = Instant::now();
     let helper = spawn_helper(&by_hand.file, &by_hand.pipe);
     job.assign(helper.id()).unwrap();
-    assert_eq!(wait_exit(&helper.into()), CANCELLED);
+    log.assert_cancelled(&helper.into());
     assert!(start.elapsed() >= SETUP_LIMIT + GRACE);
     drop(oplock);
     fs::remove_file(&by_hand.file).unwrap();
@@ -270,15 +319,17 @@ fn stuck_copy_does_not_keep_the_helper_or_its_files() {
     let temp = Temp::new();
     temp.dir(r"S.partial\drivers");
     let oplock = Oplock::take(&temp.path.join("stuck")).unwrap();
+    let log = HelperLog::new();
     let mut main = Main::start(&own_exe(), "copy", &temp.path);
+    let task = main.value("task");
     let helper = main.helper();
     assert!(oplock.is_waited_for(LONG), "the copy did not start");
     let staging = temp.path.join("staging");
     assert!(staging.join(r"pkg\a.inf").is_file());
     main.kill();
-    assert_eq!(wait_exit(&helper), CANCELLED);
+    log.assert_cancelled(&helper);
     assert!(!staging.exists());
-    remove_task_of(&main);
+    fs::remove_file(task).unwrap();
 }
 
 #[tokio::test]
