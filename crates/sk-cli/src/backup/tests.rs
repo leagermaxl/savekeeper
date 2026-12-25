@@ -89,6 +89,7 @@ fn report() -> ScanReport {
         unknown_summaries: vec![],
         issues: vec![],
         totals: Totals::default(),
+        owner: None,
     }
 }
 

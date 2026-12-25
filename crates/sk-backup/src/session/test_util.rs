@@ -4,10 +4,9 @@
 #![allow(clippy::unwrap_used)]
 
 use std::collections::BTreeSet;
-use std::fs;
-use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::{fs, io::Read};
 
 use async_trait::async_trait;
 use sk_core::config::UiLanguage;
@@ -334,6 +333,7 @@ impl World {
                 unknown_summaries: vec![],
                 issues: vec![],
                 totals: Totals::default(),
+                owner: None,
             }),
             selection,
             target: BackupTarget {

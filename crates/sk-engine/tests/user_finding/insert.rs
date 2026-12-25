@@ -63,6 +63,7 @@ pub(super) fn report(findings: Vec<Finding>) -> (ScanReport, BTreeSet<FindingId>
         unknown_summaries: vec![],
         issues: vec![],
         totals: out.totals,
+        owner: env.owner_tag(),
     };
     (report, BTreeSet::new())
 }

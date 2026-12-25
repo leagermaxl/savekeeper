@@ -93,6 +93,7 @@ fn request(findings: Vec<Finding>, parent_dir: &Path) -> BackupRequest {
         unknown_summaries: vec![],
         issues: vec![],
         totals: Totals::default(),
+        owner: None,
     };
     BackupRequest {
         report: Arc::new(report),

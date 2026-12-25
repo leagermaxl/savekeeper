@@ -381,6 +381,7 @@ impl ScanPipeline {
             unknown_summaries,
             issues: Vec::new(),
             totals,
+            owner: env.owner_tag(),
         };
         if let Some(dir) = &self.scans_dir {
             if let Err(error) = reports::save(dir, &report) {

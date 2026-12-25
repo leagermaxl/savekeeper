@@ -96,6 +96,7 @@ fn request(findings: Vec<Finding>, format: BackupFormat, parent_dir: &Path) -> B
         unknown_summaries: vec![],
         issues: vec![],
         totals: Totals::default(),
+        owner: None,
     };
     let selection: BTreeSet<FindingId> = report.findings.iter().map(|f| f.id.clone()).collect();
     BackupRequest {

@@ -22,7 +22,7 @@ use sk_core::model::{
 use sk_core::registry::MemRegistry;
 use sk_core::template::PathTemplate;
 use sk_core::CancellationToken;
-use sk_engine::{EngineError, ScanOptions, ScanPipeline};
+use sk_engine::{list_scans, EngineError, ScanOptions, ScanPipeline};
 use sk_system::SystemCollector;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
@@ -332,7 +332,14 @@ async fn already_cancelled_does_not_start() {
 #[tokio::test]
 async fn reports_are_saved_and_pruned() {
     let dir = tempfile::tempdir().unwrap();
-    let pipeline = pipeline().with_scans_dir(dir.path().to_path_buf());
+    let mut owner = env();
+    owner.machine_name = "OWN-PC".to_owned();
+    owner.user_name = "somebody".to_owned();
+    owner.user_sid = Some("S-1-5-21-1-2-3-1001".to_owned());
+    let tag = owner.owner_tag().unwrap();
+    let pipeline = pipeline()
+        .with_environment(owner)
+        .with_scans_dir(dir.path().to_path_buf());
     let mut ids = Vec::new();
     for _ in 0..12 {
         let (tx, _rx) = unbounded_channel();
@@ -340,6 +347,7 @@ async fn reports_are_saved_and_pruned() {
             .run(ScanOptions::default(), tx, CancellationToken::new())
             .await
             .unwrap();
+        assert_eq!(report.owner.as_ref(), Some(&tag));
         ids.push(report.scan_id);
         tokio::time::sleep(Duration::from_millis(2)).await;
     }
@@ -348,13 +356,29 @@ async fn reports_are_saved_and_pruned() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     files.sort();
-    let mut expected: Vec<String> = ids[2..].iter().map(|id| format!("{id}.json")).collect();
+    let mut expected: Vec<String> = ids[2..]
+        .iter()
+        .flat_map(|id| [format!("{id}.json"), format!("{id}.summary.json")])
+        .collect();
     expected.sort();
     assert_eq!(files, expected);
+
+    let listed = list_scans(dir.path(), &tag);
+    let newest_first: Vec<_> = ids[2..].iter().rev().copied().collect();
+    let listed: Vec<_> = listed.iter().map(|s| s.scan_id).collect();
+    assert_eq!(listed, newest_first);
+    assert!(list_scans(dir.path(), "0123456789abcdef").is_empty());
 
     let saved = std::fs::read_to_string(dir.path().join(format!("{}.json", ids[11]))).unwrap();
     let report = sk_core::model::ScanReport::from_json(&saved).unwrap();
     assert_eq!(report.scan_id, ids[11]);
+
+    // Whose scan it is, but not who that is.
+    for name in files {
+        let text = std::fs::read_to_string(dir.path().join(&name)).unwrap();
+        assert!(!text.contains("S-1-5-21"), "{name}: {text}");
+        assert!(!text.contains("somebody"), "{name}: {text}");
+    }
 }
 
 /// Lists `dir` through the context's scanner and records what it saw.

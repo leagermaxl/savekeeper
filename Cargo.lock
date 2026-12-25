@@ -4143,6 +4143,7 @@ dependencies = [
  "age",
  "async-trait",
  "blake3",
+ "serde",
  "serde_json",
  "sk-backup",
  "sk-core",

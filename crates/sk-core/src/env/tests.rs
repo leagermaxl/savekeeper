@@ -49,6 +49,29 @@ fn fake_does_not_touch_the_disk() {
 }
 
 #[test]
+fn owner_tag_depends_on_the_computer_and_the_sid() {
+    let sid = "S-1-5-21-1111111111-2222222222-3333333333-1001";
+    let tag = |machine: &str, sid: Option<&str>, user: &str| {
+        let mut env = Environment::fake(&fake_root());
+        env.machine_name = machine.to_owned();
+        env.user_sid = sid.map(str::to_owned);
+        env.user_name = user.to_owned();
+        env.owner_tag()
+    };
+    let own = tag("PC", Some(sid), "max").unwrap();
+    let hash = blake3::hash(format!("savekeeper-owner-v1\nPC\n{sid}").as_bytes());
+    assert_eq!(own, hash.to_hex()[..16]);
+    // Saved in reports: another value would hide the scans made before.
+    assert_eq!(own, "19477467ab3cc433");
+
+    let other_sid = "S-1-5-21-1111111111-2222222222-3333333333-1002";
+    assert_ne!(tag("PC", Some(other_sid), "max").unwrap(), own);
+    assert_ne!(tag("PC2", Some(sid), "max").unwrap(), own);
+    assert_eq!(tag("PC", Some(sid), "renamed").unwrap(), own);
+    assert_eq!(tag("PC", None, "max"), None);
+}
+
+#[test]
 fn drive_json_without_the_new_fields_still_loads() {
     let drive = Environment::fake(&fake_root()).drives.remove(0);
     let mut json = serde_json::to_value(&drive).unwrap();

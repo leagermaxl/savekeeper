@@ -94,6 +94,7 @@ expression: "serde_json::to_value(report()).unwrap()"
       "{DRIVE:D}"
     ]
   },
+  "owner": "0123456789abcdef",
   "scan_id": "a1b2c3d4-e5f6-4711-8899-aabbccddeeff",
   "schema_version": 1,
   "started_at": "2026-09-28T14:30:12Z",

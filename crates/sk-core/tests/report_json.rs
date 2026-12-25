@@ -118,6 +118,7 @@ fn report() -> ScanReport {
             needs_elevation_count: 0,
             too_large_count: 0,
         },
+        owner: Some("0123456789abcdef".to_owned()),
     }
 }
 
@@ -135,6 +136,20 @@ fn snapshot_report() {
     let text = serde_json::to_string(&report()).unwrap();
     let json: serde_json::Value = serde_json::from_str(&text).unwrap();
     insta::assert_json_snapshot!("scan_report", json);
+}
+
+#[test]
+fn report_without_owner_still_loads() {
+    let mut json = serde_json::to_value(report()).unwrap();
+    json.as_object_mut().unwrap().remove("owner").unwrap();
+    let old = ScanReport::from_json(&json.to_string()).unwrap();
+    assert_eq!(
+        old,
+        ScanReport {
+            owner: None,
+            ..report()
+        }
+    );
 }
 
 #[test]

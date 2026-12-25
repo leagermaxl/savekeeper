@@ -96,6 +96,17 @@ impl Environment {
     pub fn known_folder(&self, folder: KnownFolder) -> Option<&Path> {
         self.known_folders.get(&folder).map(PathBuf::as_path)
     }
+
+    /// Tag of this computer and user (SPEC-02 §3.3): 16 hex characters of a hash of the
+    /// computer name and the SID, so that a report says whose it is without naming
+    /// anyone. `None` without a SID.
+    pub fn owner_tag(&self) -> Option<String> {
+        let sid = self.user_sid.as_deref()?;
+        let text = format!("savekeeper-owner-v1\n{}\n{sid}", self.machine_name);
+        let mut tag = blake3::hash(text.as_bytes()).to_hex().to_string();
+        tag.truncate(16);
+        Some(tag)
+    }
 }
 
 /// Logical drives as they are now, by the rules of [`Environment::drives`]: network and

@@ -15,6 +15,7 @@ embedded-manifest = ["sk-games/embedded-manifest"]
 
 [dependencies]
 async-trait.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 # `BackupJob` (SPEC-10 T-10-14).
 sk-backup.workspace = true
@@ -34,7 +35,7 @@ time = { workspace = true, features = ["parsing"] }
 tokio = { workspace = true, features = ["macros", "rt", "sync"] }
 # Failures of the detectors and leftovers of a backup.
 tracing.workspace = true
-uuid = { workspace = true, features = ["v4"] }
+uuid = { workspace = true, features = ["serde", "v4"] }
 
 [dev-dependencies]
 # Opens the backups of the `BackupJob` tests (SPEC-10 T-10-14).

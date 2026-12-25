@@ -42,6 +42,11 @@ pub struct ScanReport {
     pub issues: Vec<ScanIssue>,
     /// Totals (SPEC-09 §4.9).
     pub totals: Totals,
+    /// [`Environment::owner_tag`] of the computer and user that made the scan; `None` in
+    /// reports of older versions. Not a part of [`EnvironmentSnapshot`], so it does not
+    /// get into the backup manifest.
+    #[serde(default)]
+    pub owner: Option<String>,
 }
 
 /// Reading a saved report failed.

@@ -134,6 +134,7 @@ impl Pc {
             unknown_summaries: vec![],
             issues: vec![],
             totals: Totals::default(),
+            owner: self.env.owner_tag(),
         };
         let json = serde_json::to_string(&report).unwrap();
         Arc::new(ScanReport::from_json(&json).unwrap())

@@ -147,6 +147,7 @@ fn report(findings: Vec<Finding>) -> ScanReport {
         unknown_summaries: vec![],
         issues: vec![],
         totals: Totals::default(),
+        owner: None,
     }
 }
 

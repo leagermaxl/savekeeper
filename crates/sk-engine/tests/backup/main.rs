@@ -176,7 +176,8 @@ fn assert_throttled(events: &[Event], elapsed: Duration) {
 /// A scan, its default selection and a backup of that.
 #[tokio::test]
 async fn scan_and_backup_of_a_fixture() {
-    let pc = Pc::fixture("developer");
+    let mut pc = Pc::fixture("developer");
+    pc.env.user_sid = Some("S-1-5-21-1-2-3-1001".to_owned());
     let before = snapshot(&pc.root());
     let pipeline = ScanPipeline::new(Arc::new(pc.config.clone()))
         .with_environment(pc.env.clone())
@@ -207,6 +208,8 @@ async fn scan_and_backup_of_a_fixture() {
         .collect();
     assert!(selection.len() > 3, "{selection:?}");
     assert_only_files_of(&pc, &report, &selection);
+    let tag = report.owner.clone().unwrap();
+    assert_eq!(Some(&tag), pc.env.owner_tag().as_ref());
 
     let result = pc
         .job()
@@ -224,6 +227,14 @@ async fn scan_and_backup_of_a_fixture() {
     assert!(manifest.verification.ok);
     assert_eq!(manifest.findings.len(), selection.len());
     assert!(manifest.entries.len() > 5);
+    // Whose scan it was stays in the report (SPEC-02 §6).
+    for (name, content) in &saved {
+        let text = String::from_utf8_lossy(content);
+        assert!(
+            !text.contains(&tag) && !text.contains("S-1-5-21-1-2-3"),
+            "{name}"
+        );
+    }
     // Every entry leads back to a file with the same content.
     for entry in manifest.entries.iter().filter(|e| e.blake3.is_some()) {
         let source = entry.source.resolve(&pc.env, &Default::default()).remove(0);
