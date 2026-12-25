@@ -8,7 +8,7 @@ use crate::EstimateBlocker;
 /// Failure of a backup operation.
 ///
 /// `partial` is the unfinished backup that was kept (`keep_partial_on_cancel`, FR-10-08,
-/// or an error after all files were written, §4.3)
+/// or an error after all files were written, §4.3); it is never encrypted
 /// or, from [`retry_locked`](crate::retry_locked), still belongs to the session.
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
@@ -29,9 +29,12 @@ pub enum BackupError {
         /// The blockers, never empty.
         blockers: Vec<EstimateBlocker>,
     },
-    /// Encryption is not implemented yet (T-10-12); nothing was written.
-    #[error("encrypted backups are not supported yet")]
-    EncryptionUnsupported,
+    /// The passphrase is too short (§4.7); nothing was written.
+    #[error("the passphrase has less than {min_chars} characters")]
+    PassphraseTooShort {
+        /// Characters it needs at least.
+        min_chars: usize,
+    },
     /// Cancelled by the user (FR-10-08).
     #[error("the backup was cancelled")]
     Cancelled {
@@ -58,12 +61,24 @@ pub enum BackupError {
         #[source]
         source: io::Error,
     },
+    /// The backup is written, but it could not be encrypted, or the encrypted file could not
+    /// be decrypted again (§4.7). The complete backup is always kept, **not encrypted**.
+    #[error("the backup is written, but {partial} is not encrypted: {source}")]
+    NotEncrypted {
+        /// The complete plain `.zip.partial`.
+        partial: PathBuf,
+        /// What failed.
+        #[source]
+        source: io::Error,
+    },
     /// Everything is written, but the `.partial` cannot get its final name. It is always
     /// kept: renaming it by hand gives the finished backup.
     #[error("the backup is written, but {partial} cannot be renamed: {source}")]
     Rename {
-        /// The complete `.partial`.
+        /// The complete `.partial`; of an encrypted backup the encrypted one.
         partial: PathBuf,
+        /// The complete plain `.zip.partial`, which also stays after an encryption.
+        unencrypted_copy: Option<PathBuf>,
         /// The OS error.
         #[source]
         source: io::Error,

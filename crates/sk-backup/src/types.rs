@@ -46,7 +46,8 @@ pub struct BackupOptions {
     pub format: BackupFormat,
     /// Zip compression level `0..=9`, from `config.backup.compression_level`.
     pub compression_level: u8,
-    /// Encrypt the archive with this passphrase; zip only (FR-10-10).
+    /// Encrypt the archive with this passphrase of at least 8 characters; zip only
+    /// (FR-10-10). Its UTF-8 bytes are used as they are, as `age` does.
     pub encryption: Option<Passphrase>,
     /// Read every entry back after writing (FR-10-09).
     pub verify: bool,
@@ -203,6 +204,12 @@ pub struct BackupResult {
     #[serde(with = "crate::serde_util::lossy_path")]
     #[specta(type = String)]
     pub output_path: PathBuf,
+    /// A plain copy of a backup that should be encrypted: the `.zip.partial` that could not
+    /// be removed after the encryption, or was not encrypted because of the status
+    /// `VerifyFailed`. The user must know about it (§4.7).
+    #[serde(default, with = "crate::serde_util::lossy_path_opt")]
+    #[specta(type = Option<String>)]
+    pub unencrypted_copy: Option<PathBuf>,
     /// Manifest written into the backup (§4.4), except that `entries` is empty: the
     /// entries are only in `manifest.json`, one per file (NFR-10-02), and
     /// `totals.archive_bytes` is the final size of the container. A `VerifyFailed` container

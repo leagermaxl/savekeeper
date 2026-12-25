@@ -379,6 +379,19 @@ impl Pass<'_> {
     }
 }
 
+/// Opens a file the backup has written to read it from the disk, with retries.
+pub(crate) fn open_raw(
+    path: &Path,
+    retry: &RetryPolicy,
+    cancel: &CancellationToken,
+) -> Result<impl Read, VerifyError> {
+    let opener = Opener { retry, cancel };
+    opener.open(path, &mut None).map_err(|e| match e {
+        OpenError::Cancelled => VerifyError::Cancelled,
+        e => VerifyError::Unreadable(e.into()),
+    })
+}
+
 /// How a file that another program holds is opened (FR-10-05).
 #[derive(Clone, Copy)]
 struct Opener<'a> {

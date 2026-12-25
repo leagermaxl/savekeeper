@@ -10,6 +10,7 @@
 //! cancellation can come from elsewhere.
 
 mod context;
+mod encrypted;
 mod end;
 mod manifest_file;
 mod message;
@@ -29,6 +30,7 @@ use sk_core::model::Target;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::encrypt::{is_long_enough, MIN_PASSPHRASE_CHARS};
 use crate::estimate::required_space;
 use crate::exports::ExportPhase;
 use crate::files::{EntryLog, FilePhase, FilesError, FilesState, Progress};
@@ -72,14 +74,14 @@ pub struct BackupSession {
     required_bytes: u64,
     progress: Progress,
     state: FilesState,
-    /// All files are written and the container is being completed: only a cancellation may
-    /// remove it now.
+    /// All files are written: only a cancellation may remove the container now.
     completing: bool,
     /// A write failed in [`retry_locked`]: the container is not to be trusted any more.
     broken: Option<io::Error>,
-    /// Called between the verification and the manifest.
-    #[cfg(test)]
+    #[cfg(test)] // Called between the verification and the manifest.
     before_manifest: Option<Box<dyn FnOnce() + Send>>,
+    #[cfg(test)] // Called after every step of the encryption.
+    on_step: Option<encrypted::OnStep>,
 }
 
 impl fmt::Debug for BackupSession {
@@ -170,13 +172,16 @@ pub async fn retry_locked(
 /// Errors are the same as those of [`begin`], and [`BackupError::EntryLog`],
 /// [`BackupError::Unverified`] and [`BackupError::Rename`], after which the `.partial` is
 /// always kept. Once all files are written, every error but a cancellation keeps it, with
-/// the list of saved files. Once the manifest is written, a cancellation comes too
-/// late.
+/// the list of saved files. Once the manifest is written, it is too late to cancel.
+///
+/// With `options.encryption` the finished `zip` is then encrypted (`encrypted.rs`): it can be
+/// cancelled until the final name is given, and after any other error, mostly
+/// [`BackupError::NotEncrypted`], the complete plain `.partial` stays.
 pub async fn finalize(
     session: BackupSession,
     ctx: &BackupContext,
 ) -> Result<BackupResult, BackupError> {
-    session.finish(&ctx.cancel)
+    session.finish(ctx)
 }
 
 /// Ends the backup without a result. With `keep_partial` the `.partial` stays, with a
@@ -209,15 +214,19 @@ impl BackupSession {
         ctx: &BackupContext,
         tools: &Tools<'_>,
     ) -> Result<Self, BackupError> {
+        // Before anything is created (§4.7).
+        if let Some(passphrase) = &request.options.encryption {
+            if !is_long_enough(passphrase) {
+                return Err(BackupError::PassphraseTooShort {
+                    min_chars: MIN_PASSPHRASE_CHARS,
+                });
+            }
+        }
         let estimate = estimate(&request)?;
         if !estimate.blockers.is_empty() {
             return Err(BackupError::Blocked {
                 blockers: estimate.blockers,
             });
-        }
-        // T-10-12 replaces this with the encryption in `finish`.
-        if request.options.encryption.is_some() {
-            return Err(BackupError::EncryptionUnsupported);
         }
         if ctx.cancel.is_cancelled() {
             return Err(BackupError::Cancelled { partial: None });
@@ -227,7 +236,8 @@ impl BackupSession {
             &request.target.name,
             request.options.format,
             &ctx.env.machine_name,
-        );
+        )
+        .encrypted(request.options.encryption.is_some());
         let created_at = OffsetDateTime::now_utc();
         let target_error = |source| BackupError::Target {
             path: names.parent.clone(),
@@ -258,14 +268,15 @@ impl BackupSession {
             broken: None,
             #[cfg(test)]
             before_manifest: None,
+            #[cfg(test)]
+            on_step: None,
             request,
         };
         session.create_temp(ctx, estimate.fs_kind == FsKind::Network);
         Ok(session)
     }
 
-    /// Creates the temporary folder if a selected finding needs it. Without the folder
-    /// those findings fail and the backup goes on (principle P7).
+    /// Creates the temporary folder if a finding needs it; without it those fail (P7).
     fn create_temp(&mut self, ctx: &BackupContext, remote: bool) {
         let needs_temp = |target: &Target| {
             matches!(
@@ -297,8 +308,7 @@ impl BackupSession {
         tools: &Tools<'_>,
     ) -> Result<(), FilesError> {
         self.export_all(ctx, tools).await?;
-        // As early as possible: it may hold Wi-Fi keys. If that fails, `finish` tries
-        // again and reports it.
+        // Early: it may hold Wi-Fi keys. If that fails, `finish` tries again and reports it.
         let _ = self.remove_temp();
         let report = Arc::clone(&self.request.report);
         let selection = self.request.selection.clone();
@@ -403,8 +413,7 @@ struct NewFiles {
     number: u32,
 }
 
-/// Creates them under the first number that nobody uses: what an earlier run left is
-/// neither used nor removed (§5).
+/// Creates them under the first free number; what an earlier run left stays (§5).
 fn create_files(names: &Names, req: &BackupRequest, ctx: &BackupContext) -> io::Result<NewFiles> {
     let options = &req.options;
     let mut number = 0;
@@ -460,7 +469,7 @@ fn create_files(names: &Names, req: &BackupRequest, ctx: &BackupContext) -> io::
     }
 }
 
-/// The session was used after its end; no public function allows it.
+/// The session was used after its end.
 fn closed() -> FilesError {
     FilesError::Target(io::Error::other("the backup is closed"))
 }
@@ -473,6 +482,8 @@ fn copy_of(e: &io::Error) -> io::Error {
     }
 }
 
+#[cfg(test)]
+mod encrypt_tests;
 #[cfg(test)]
 mod failure_tests;
 #[cfg(test)]

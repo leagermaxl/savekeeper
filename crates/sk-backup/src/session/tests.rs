@@ -275,9 +275,6 @@ async fn dropped_session_cleans_up() {
 async fn rejected_requests_write_nothing() {
     let mut world = World::new(BackupFormat::Zip);
     world.options.encryption = Some("long enough".to_owned().into());
-    let error = world.begin().await.unwrap_err();
-    assert!(matches!(error, BackupError::EncryptionUnsupported));
-
     world.options.format = BackupFormat::Dir;
     let error = world.begin().await.unwrap_err();
     assert!(matches!(error, BackupError::Blocked { blockers } if blockers.len() == 1));

@@ -9,6 +9,8 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
+# `<name>.zip.age` (SPEC-10 §4.7).
+age.workspace = true
 # `BranchExporter` of the registry phase is async, as `export_registry` (SPEC-10 §4.3).
 async-trait.workspace = true
 # blake3 of every entry, hashed while it is copied (SPEC-10 §4.3, FR-10-02).

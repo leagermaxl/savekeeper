@@ -1,6 +1,7 @@
 //! Backup writer: archive, manifest, report, encryption and verification (SPEC-10).
 
 mod archive_path;
+mod encrypt;
 mod error;
 mod estimate;
 mod exports;

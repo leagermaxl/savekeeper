@@ -1,0 +1,59 @@
+SaveKeeper - зашифрованный бэкап
+================================
+
+Рядом с этим файлом лежит бэкап SaveKeeper с расширением .zip.age. Это обычный
+zip-архив, зашифрованный паролем, который вы задали при создании бэкапа.
+
+Без пароля открыть бэкап нельзя. Пароль нигде не сохранён, восстановить его
+невозможно.
+
+Как открыть бэкап в SaveKeeper:
+  Запустите SaveKeeper, выберите восстановление, укажите файл .zip.age и введите
+  пароль.
+
+Как расшифровать без SaveKeeper:
+  1. Скачайте программу age: https://github.com/FiloSottile/age
+  2. Выполните в командной строке (подставьте имя своего файла):
+       age -d -o backup.zip "backup.zip.age"
+  3. Введите пароль. Получится обычный zip-архив backup.zip.
+
+Пароль вводите точно так же, как при создании: важны регистр букв, пробелы и
+раскладка клавиатуры.
+
+Перед переустановкой системы проверьте, что бэкап открывается с вашим паролем.
+
+Во время создания бэкапа на этом диске временно лежала его незашифрованная копия.
+SaveKeeper её удаляет, но специальные программы иногда могут восстановить
+удалённые файлы. Если рядом остался файл .zip.partial, это незашифрованная копия:
+удалите её, когда убедитесь, что бэкап открывается.
+
+
+SaveKeeper - encrypted backup
+=============================
+
+The file with the extension .zip.age next to this one is a SaveKeeper backup. It
+is an ordinary zip archive, encrypted with the passphrase you chose when you made
+the backup.
+
+The backup cannot be opened without the passphrase. The passphrase is not saved
+anywhere and cannot be recovered.
+
+To open the backup with SaveKeeper:
+  Start SaveKeeper, choose to restore, select the .zip.age file and enter the
+  passphrase.
+
+To decrypt it without SaveKeeper:
+  1. Download the program age: https://github.com/FiloSottile/age
+  2. Run on the command line (with the name of your file):
+       age -d -o backup.zip "backup.zip.age"
+  3. Enter the passphrase. The result is an ordinary zip archive, backup.zip.
+
+Enter the passphrase exactly as you did when you made the backup: upper and lower
+case, spaces and the keyboard layout matter.
+
+Before you reinstall the system, check that the backup opens with your passphrase.
+
+While the backup was made, an unencrypted copy of it was on this drive for a while.
+SaveKeeper deletes it, but special programs can sometimes recover deleted files. If
+there still is a .zip.partial file next to this one, it is the unencrypted copy:
+delete it once you have checked that the backup opens.

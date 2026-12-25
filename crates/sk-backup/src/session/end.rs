@@ -2,7 +2,7 @@
 //! (FR-10-07, FR-10-08, SPEC-10 §5).
 
 use std::io::{self, ErrorKind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::Duration;
 
@@ -14,7 +14,7 @@ use time::OffsetDateTime;
 
 use super::names::exists;
 use super::owned::PAUSES_MS;
-use super::{closed, manifest_file, BackupSession};
+use super::{closed, manifest_file, BackupContext, BackupSession};
 use crate::files::FilesError;
 use crate::sink::{SinkEntry, SinkError};
 use crate::source::{Hashed, HashingReader};
@@ -28,30 +28,34 @@ pub(super) const MANIFEST: &str = "manifest.json";
 
 impl BackupSession {
     /// See [`finalize`](super::finalize).
-    pub(super) fn finish(
-        mut self,
-        cancel: &CancellationToken,
-    ) -> Result<BackupResult, BackupError> {
+    pub(super) fn finish(mut self, ctx: &BackupContext) -> Result<BackupResult, BackupError> {
         let keep = self.request.options.keep_partial_on_cancel;
-        let manifest = match self.complete(cancel) {
+        let manifest = match self.complete(&ctx.cancel) {
             Ok(manifest) => manifest,
             Err(stop) => return Err(self.stop(stop, keep)),
         };
         if manifest.status == BackupStatus::VerifyFailed {
             self.partial.keep();
+            let output_path = self.partial.path().to_path_buf();
+            let encryption = &self.request.options.encryption;
             return Ok(BackupResult {
-                output_path: self.partial.path().to_path_buf(),
+                unencrypted_copy: encryption.is_some().then(|| output_path.clone()),
+                output_path,
                 status: manifest.status,
                 manifest,
             });
         }
-        let output_path = match self.rename() {
-            Ok(path) => path,
+        if let Some(passphrase) = self.request.options.encryption.take() {
+            return self.finish_encrypted(manifest, passphrase, ctx);
+        }
+        let output_path = match self.rename(self.partial.path()) {
+            Ok((path, _)) => path,
             Err(source) => {
                 // A complete backup is not thrown away for its name.
                 self.partial.keep();
                 return Err(BackupError::Rename {
                     partial: self.partial.path().to_path_buf(),
+                    unencrypted_copy: None,
                     source,
                 });
             }
@@ -59,6 +63,7 @@ impl BackupSession {
         self.partial.keep(); // Nothing has this name any more.
         Ok(BackupResult {
             output_path,
+            unencrypted_copy: None,
             status: manifest.status,
             manifest,
         })
@@ -87,7 +92,6 @@ impl BackupSession {
         } else {
             BackupStatus::CompleteWithIssues
         };
-        // T-10-12: encryption of the verified zip.
         if self.request.options.verify {
             return self.complete_verified(status, cancel);
         }
@@ -101,13 +105,7 @@ impl BackupSession {
     /// Ends the backup without a result; the error tells why and what is left.
     pub(super) fn stop(mut self, stop: FilesError, keep: bool) -> BackupError {
         let mut left = Vec::new();
-        if let Err(e) = self.remove_temp() {
-            self.report_temp(&e);
-            left.extend(self.temp.as_mut().map(|temp| {
-                temp.keep(); // Reported here.
-                (temp.path().to_path_buf(), e)
-            }));
-        }
+        left.extend(self.leave_temp());
         let damaged = matches!(stop, FilesError::EntryLog(_));
         // All files are written: they are not thrown away for an error.
         let complete = self.completing && !matches!(stop, FilesError::Cancelled);
@@ -135,21 +133,17 @@ impl BackupSession {
             }
             None
         };
-        let cause = self.error(stop, partial);
-        let mut errors = Vec::new();
-        let mut paths = Vec::new();
-        for (path, e) in left {
-            paths.push(path);
-            errors.push(e);
-        }
-        match errors.into_iter().next() {
-            None => cause,
-            Some(source) => BackupError::Cleanup {
-                paths,
-                source,
-                cause: Some(Box::new(cause)),
-            },
-        }
+        with_left(self.error(stop, partial), left)
+    }
+
+    /// Removes the temporary folder for the last time; if that fails, it is left for the
+    /// caller to report.
+    pub(super) fn leave_temp(&mut self) -> Option<(PathBuf, io::Error)> {
+        let e = self.remove_temp().err()?;
+        self.report_temp(&e);
+        let temp = self.temp.as_mut()?;
+        temp.keep(); // Not again on drop.
+        Some((temp.path().to_path_buf(), e))
     }
 
     /// The error for the caller.
@@ -280,7 +274,12 @@ impl BackupSession {
             finished_at: OffsetDateTime::now_utc(),
             container: ManifestContainer {
                 format: self.request.options.format,
-                encrypted: false,
+                // Any other status stays in a plain `.partial`.
+                encrypted: self.request.options.encryption.is_some()
+                    && matches!(
+                        status,
+                        BackupStatus::Complete | BackupStatus::CompleteWithIssues
+                    ),
                 compression_level: self.request.options.compression_level,
             },
             environment: report.environment.clone(),
@@ -342,15 +341,21 @@ impl BackupSession {
         sink.finish().map_err(write_error)
     }
 
-    /// Gives the `.partial` the first final name that is free, never replacing anything:
-    /// the name may have been taken while the backup was written.
-    fn rename(&self) -> io::Result<PathBuf> {
+    /// Gives the finished file `from` the first final name that is free, never replacing
+    /// anything: the name may have been taken while the backup was written. Returns the
+    /// name with its number, which is also free for the instructions of an encrypted
+    /// backup.
+    pub(super) fn rename(&self, from: &Path) -> io::Result<(PathBuf, u32)> {
         let mut number = self.number;
         let mut pauses = PAUSES_MS.iter();
         loop {
+            if self.names.is_encrypted() && exists(&self.names.instructions(number)) {
+                number += 1;
+                continue;
+            }
             let output = self.names.output(number);
-            match rename_new(self.partial.path(), &output) {
-                Ok(()) => return Ok(output),
+            match rename_new(from, &output) {
+                Ok(()) => return Ok((output, number)),
                 Err(e) if e.kind() == ErrorKind::AlreadyExists || exists(&output) => number += 1,
                 // An antivirus may still read a new file.
                 Err(e) => match pauses.next() {
@@ -359,6 +364,19 @@ impl BackupSession {
                 },
             }
         }
+    }
+}
+
+/// `cause`, or [`BackupError::Cleanup`] if something could not be removed after it.
+pub(super) fn with_left(cause: BackupError, left: Vec<(PathBuf, io::Error)>) -> BackupError {
+    let (paths, errors): (Vec<_>, Vec<_>) = left.into_iter().unzip();
+    match errors.into_iter().next() {
+        None => cause,
+        Some(source) => BackupError::Cleanup {
+            paths,
+            source,
+            cause: Some(Box::new(cause)),
+        },
     }
 }
 

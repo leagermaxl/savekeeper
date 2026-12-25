@@ -30,6 +30,9 @@ sk-testkit = { path = "crates/sk-testkit" }
 # Feature-crate dependencies are added together with their specs.
 # Versions must stay compatible with rust-version (see .cargo/config.toml).
 anyhow = "1"
+# Encrypted backups `<name>.zip.age` (SPEC-10 §4.7): passphrase (scrypt) files only, no SSH, no
+# plugins, no armor, no legacy X25519 keys.
+age = { version = "0.13", default-features = false }
 async-trait = "0.1"
 blake3 = "1"
 # OEM code page decoding of console tool output (SPEC-06 §4.6).
@@ -108,4 +111,13 @@ todo = "warn"
 # sk-games/build.rs compresses the ~17 MB Ludusavi snapshot at zstd level 19, and tests
 # decompress it: build the zstd C library optimized in dev and test builds too.
 [profile.dev.package.zstd-sys]
+opt-level = 3
+
+# The scrypt key derivation of encrypted backups (SPEC-10 §4.7) takes about 20 s per file
+# without optimization, and tests run it several times.
+[profile.dev.package.scrypt]
+opt-level = 3
+[profile.dev.package.salsa20]
+opt-level = 3
+[profile.dev.package.sha2]
 opt-level = 3
