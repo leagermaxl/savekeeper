@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sk_core::env::Environment;
+use sk_core::events::BackupPhase;
 use sk_core::fs::{
     DirEntryInfo, EntryKind as FsEntryKind, EntryMeta, FsError, FsScanner, PathFilter, ReparseKind,
     WalkControl, WalkOptions,
@@ -118,6 +119,9 @@ impl FilePhase<'_> {
             names_only: self.excludes_names_only,
         };
         let plan = Plan::new(findings, selection, filters);
+        if !plan.items.is_empty() && !self.cancel.is_cancelled() {
+            self.progress.phase(BackupPhase::Files);
+        }
         let mut result = Ok(());
         for (index, item) in plan.items.iter().enumerate() {
             if self.cancel.is_cancelled() {

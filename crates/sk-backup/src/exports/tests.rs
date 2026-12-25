@@ -6,7 +6,7 @@
 use std::fs;
 
 use serde_json::json;
-use sk_core::events::Event;
+use sk_core::events::{BackupPhase, Event};
 use sk_core::model::Score;
 use sk_core::win::elevation::MockBroker;
 
@@ -50,6 +50,11 @@ async fn files_are_saved_with_their_real_size_and_hash() {
 
     // One "file" of the progress, with the bytes of its parts (FR-10-13).
     let mut steps = Vec::new();
+    let phase = BackupPhase::Exports;
+    assert_eq!(
+        out.events.try_recv().unwrap(),
+        Event::BackupPhaseStarted { phase }
+    );
     while let Ok(event) = out.events.try_recv() {
         let Event::BackupProgress {
             bytes_done,

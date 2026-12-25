@@ -5,7 +5,7 @@
 
 use std::fs;
 
-use sk_core::events::Event;
+use sk_core::events::{BackupPhase, Event};
 use sk_core::model::{Category, Score};
 use sk_core::registry::{MemRegistry, RegData};
 use tokio::sync::mpsc::unbounded_channel;
@@ -70,6 +70,11 @@ async fn branch_goes_through_a_temporary_file() {
     );
     let totals = out.state.totals();
     assert_eq!((totals.files, totals.bytes, totals.errors), (1, 8, 0));
+    let phase = BackupPhase::Registry;
+    assert_eq!(
+        out.events.try_recv().unwrap(),
+        Event::BackupPhaseStarted { phase }
+    );
     assert_eq!(
         out.events.try_recv().unwrap(),
         Event::BackupProgress {

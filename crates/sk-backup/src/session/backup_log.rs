@@ -6,6 +6,7 @@
 //! the verification and the encryption, cannot be in it.
 
 use std::borrow::Cow;
+use std::io;
 
 use serde::Serialize;
 use time::format_description::well_known::Rfc3339;
@@ -131,6 +132,13 @@ impl BackupSession {
         for line in &lines {
             self.timeline.add(line);
         }
+    }
+
+    /// The computer could not be kept awake. That is no reason to stop or to warn.
+    pub(super) fn log_no_awake(&mut self, e: &io::Error) {
+        let e = Messages::new(&self.env).clean(&e.to_string());
+        let text = format!("the computer may go to sleep during the backup: {e}");
+        self.timeline.add(&text);
     }
 
     /// The line after a phase.

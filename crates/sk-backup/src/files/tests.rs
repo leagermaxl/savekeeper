@@ -7,7 +7,7 @@ use std::fs::{self, File};
 use std::io::{self, Read};
 use std::sync::Arc;
 
-use sk_core::events::Event;
+use sk_core::events::{BackupPhase, Event};
 use sk_core::model::{Category, Finding};
 
 use super::test_fs::{ranked, HookSink, TestExcludes, World};
@@ -424,6 +424,11 @@ fn large_file_reports_progress_while_it_is_read() {
     let mut out = world.run(&[world.set(r"{APPDATA}\App", &[], &[])]);
     out.result.unwrap();
     let mut done = Vec::new();
+    let phase = BackupPhase::Files;
+    assert_eq!(
+        out.events.try_recv().unwrap(),
+        Event::BackupPhaseStarted { phase }
+    );
     while let Ok(Event::BackupProgress { bytes_done, .. }) = out.events.try_recv() {
         done.push(bytes_done >> 20);
     }

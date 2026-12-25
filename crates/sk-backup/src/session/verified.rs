@@ -10,6 +10,7 @@
 //! So whatever happens in between, no manifest says that a verification was done which
 //! was not. The final name comes after step 4.
 
+use sk_core::events::BackupPhase;
 use sk_core::CancellationToken;
 
 use super::end::{write_error, MANIFEST};
@@ -30,6 +31,10 @@ impl BackupSession {
         cancel: &CancellationToken,
     ) -> Result<BackupManifest, FilesError> {
         let before = self.seal()?;
+        if cancel.is_cancelled() {
+            return Err(FilesError::Cancelled);
+        }
+        self.progress.phase(BackupPhase::Verify);
         let mut outcome = self.read_back(before, cancel)?;
         let status = if outcome.foreign.is_empty() {
             status
@@ -62,6 +67,7 @@ impl BackupSession {
             result => result.map_err(write_error)?,
         }
         let (mut manifest, written) = self.write_manifest(status, verification, cancel)?;
+        self.manifest_written();
         let layouts = before.zip(self.seal()?);
         let wrong = check_manifest(
             self.partial.path(),
@@ -147,6 +153,8 @@ impl BackupSession {
     /// Completes the container with a manifest that says what is wrong, as far as that is
     /// possible: one with a damaged directory is left as it is, with the journal.
     fn verify_failed(&mut self, outcome: Outcome) -> BackupManifest {
+        // It is too late to cancel, and such a backup is not encrypted.
+        self.start_finish();
         if outcome.not_listed > 0 {
             self.io_error(format!(
                 "the verification found {} more differences that are not listed",
@@ -156,7 +164,6 @@ impl BackupSession {
         let status = BackupStatus::VerifyFailed;
         let size = self.sink.as_ref().map_or(0, |sink| sink.size());
         let manifest = self.manifest(status, outcome.verification.clone(), size);
-        // It is too late to cancel.
         let written = self.retract_manifest().and_then(|()| {
             self.write_manifest(status, outcome.verification, &CancellationToken::new())
         });

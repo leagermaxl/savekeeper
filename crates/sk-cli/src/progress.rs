@@ -5,7 +5,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use indicatif::{HumanBytes, ProgressBar, ProgressStyle};
-use sk_core::events::{Event, LogLevel, ScanPhase};
+use sk_core::events::{BackupPhase, Event, LogLevel, ScanPhase};
 use sk_core::model::{IssueSeverity, ScanIssue};
 use sk_core::CancellationToken;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -50,10 +50,13 @@ impl Progress {
                 files_total,
                 current,
             } => {
-                self.bar.set_prefix("backup");
                 let bytes = format!("{} of {}", HumanBytes(bytes_done), HumanBytes(bytes_total));
                 let files = progress_message(files_done, Some(files_total), current);
                 self.bar.set_message(format!("{bytes}, {files}"));
+            }
+            Event::BackupPhaseStarted { phase } => {
+                self.bar.set_prefix(backup_phase_name(phase));
+                self.bar.set_message("");
             }
             Event::PhaseFinished { .. } | Event::FindingsAdded { .. } => {}
         }
@@ -105,6 +108,18 @@ fn phase_name(phase: ScanPhase) -> &'static str {
         ScanPhase::Classify => "classify",
         ScanPhase::Score => "score",
         ScanPhase::Done => "done",
+    }
+}
+
+fn backup_phase_name(phase: BackupPhase) -> &'static str {
+    match phase {
+        BackupPhase::Exports => "exports",
+        BackupPhase::Registry => "registry",
+        BackupPhase::Files => "files",
+        BackupPhase::Verify => "verify",
+        BackupPhase::Encrypt => "encrypt",
+        BackupPhase::CheckEncrypted => "check encrypted",
+        BackupPhase::Finish => "finish",
     }
 }
 
@@ -164,6 +179,31 @@ mod tests {
             issue_line(&issue),
             r"error [games] collector.failed error=boom path={HOME}\x"
         );
+    }
+
+    #[test]
+    fn backup_phase_is_shown_with_its_progress() {
+        let progress = Progress::new();
+        progress.handle(Event::BackupPhaseStarted {
+            phase: BackupPhase::CheckEncrypted,
+        });
+        assert_eq!(progress.bar.prefix(), "check encrypted");
+        progress.handle(Event::BackupProgress {
+            bytes_done: 1024,
+            bytes_total: 2048,
+            files_done: 0,
+            files_total: 1,
+            current: Some("b.zip.age".to_owned()),
+        });
+        assert_eq!(progress.bar.prefix(), "check encrypted");
+        let message = progress.bar.message();
+        assert_eq!(message, "1.00 KiB of 2.00 KiB, 0/1 b.zip.age");
+        // What the previous phase did is not shown under the name of the next one.
+        progress.handle(Event::BackupPhaseStarted {
+            phase: BackupPhase::Finish,
+        });
+        assert_eq!(progress.bar.prefix(), "finish");
+        assert_eq!(progress.bar.message(), "");
     }
 
     #[test]

@@ -29,6 +29,7 @@ use std::sync::Arc;
 
 use sk_core::env::Environment;
 use sk_core::events::Event;
+use sk_core::win::power::KeepAwake;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -64,6 +65,8 @@ use std::io::ErrorKind;
 /// A backup between its phases: everything is written into the `.partial`, but the
 /// manifest is not and the final name is not given yet.
 ///
+/// While it exists, the computer does not go to sleep on its own.
+///
 /// End it with [`finalize`] or [`abort`]. Dropping it removes the `.partial`, unless
 /// `keep_partial_on_cancel` is set; then it stays without a manifest.
 pub struct BackupSession {
@@ -96,12 +99,17 @@ pub struct BackupSession {
     timeline: Timeline,
     /// All files are written: only a cancellation may remove the container now.
     completing: bool,
+    /// The last phase was reported: it is too late to cancel.
+    finishing: bool,
     /// A write failed in [`retry_locked`]: the container is not to be trusted any more.
     broken: Option<io::Error>,
     #[cfg(test)] // Called between the verification and the manifest.
     before_manifest: Option<Box<dyn FnOnce() + Send>>,
     #[cfg(test)] // Called after every step of the encryption.
     on_step: Option<encrypted::OnStep>,
+    /// Keeps the computer awake (SPEC-02 §3.9), also while the user is asked. Dropped last,
+    /// after the files above are removed.
+    awake: Option<Box<dyn Send>>,
 }
 
 impl fmt::Debug for BackupSession {
@@ -119,6 +127,14 @@ struct Tools<'a> {
     branches: &'a dyn BranchExporter,
     /// Gets the container once it is created.
     wrap: &'a (dyn Fn(Box<dyn ArchiveSink>) -> Box<dyn ArchiveSink> + Sync),
+    /// Keeps the computer awake until the result is dropped.
+    keep_awake: fn() -> io::Result<Box<dyn Send>>,
+}
+
+/// For [`Tools::keep_awake`]. Everybody can see the reason (`powercfg /requests`).
+fn keep_awake() -> io::Result<Box<dyn Send>> {
+    let request = KeepAwake::new("SaveKeeper is making a backup")?;
+    Ok(Box::new(request))
 }
 
 /// Makes a whole backup: [`begin`] and [`finalize`], without a retry in between.
@@ -140,6 +156,7 @@ pub async fn begin(req: BackupRequest, ctx: &BackupContext) -> Result<BackupSess
     let tools = Tools {
         branches: &RegExe,
         wrap: &|sink| sink,
+        keep_awake,
     };
     begin_with(req, ctx, &tools).await
 }
@@ -201,7 +218,8 @@ pub async fn retry_locked(
 /// Errors are the same as those of [`begin`], and [`BackupError::EntryLog`],
 /// [`BackupError::Unverified`] and [`BackupError::Rename`], after which the `.partial` is
 /// always kept. Once all files are written, every error but a cancellation keeps it, with
-/// the list of saved files. Once the manifest is written, it is too late to cancel.
+/// the list of saved files. Once the manifest is written, it is too late to cancel:
+/// `BackupPhase::Finish` is reported, and the backup ends as if nobody had tried.
 ///
 /// With `options.encryption` the finished `zip` is then encrypted (`encrypted.rs`): it can be
 /// cancelled until the final name is given, and after any other error, mostly
@@ -360,6 +378,8 @@ mod encrypt_tests;
 mod failure_tests;
 #[cfg(all(test, windows))]
 mod live_tests;
+#[cfg(test)]
+mod phase_tests;
 #[cfg(test)]
 mod test_util;
 #[cfg(test)]

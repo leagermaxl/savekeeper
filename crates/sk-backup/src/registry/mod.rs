@@ -16,6 +16,7 @@ use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
+use sk_core::events::BackupPhase;
 use sk_core::model::{Finding, FindingId, RegHive, Target};
 use sk_core::registry::{normalize_key, KeyState, RegistryReader};
 use sk_core::CancellationToken;
@@ -94,6 +95,9 @@ impl RegistryPhase<'_> {
             .filter(|f| selection.contains(&f.id) && matches!(f.target, Target::Registry { .. }))
             .collect();
         selected.sort_by(|a, b| by_importance(a, b));
+        if !selected.is_empty() && !self.cancel.is_cancelled() {
+            self.progress.phase(BackupPhase::Registry);
+        }
         for finding in selected {
             let Target::Registry {
                 hive,

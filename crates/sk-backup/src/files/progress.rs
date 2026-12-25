@@ -1,9 +1,9 @@
-//! `Event::BackupProgress` of the write phases (FR-10-13). Events are not
-//! throttled here.
+//! `Event::BackupPhaseStarted` and `Event::BackupProgress` (FR-10-13, SPEC-10 §4.3). Events
+//! are not throttled here.
 
 use std::io::{self, Read};
 
-use sk_core::events::{Event, EventSink};
+use sk_core::events::{BackupPhase, Event, EventSink};
 
 /// Bytes of one file between two progress events.
 const STEP_BYTES: u64 = 8 << 20;
@@ -28,6 +28,13 @@ impl Progress {
             files_done: 0,
             files_total,
         }
+    }
+
+    /// Reports that `phase` starts now. A phase with nothing to do, or cancelled before it
+    /// began, is not reported.
+    pub fn phase(&self, phase: BackupPhase) {
+        // Nobody listening is not an error.
+        let _ = self.events.send(Event::BackupPhaseStarted { phase });
     }
 
     /// A second pass over the files, counted from the start.

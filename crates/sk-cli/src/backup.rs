@@ -15,7 +15,7 @@ use std::sync::Arc;
 use anyhow::{bail, Context as _};
 use sk_backup::{BackupError, BackupResult, BackupStatus, BackupTarget, Passphrase};
 use sk_core::env::Environment;
-use sk_core::events::{Event, LogLevel};
+use sk_core::events::{BackupPhase, Event, LogLevel};
 use sk_core::logging;
 use sk_core::model::{FindingId, IssueSeverity, ScanReport};
 use sk_core::CancellationToken;
@@ -167,6 +167,7 @@ async fn execute(
     let cancel = CancellationToken::new();
     let progress = Progress::new();
     let warned = Cell::new(false);
+    let finishing = Cell::new(false);
     let run = job.run(
         Arc::clone(&report),
         selection,
@@ -176,7 +177,7 @@ async fn execute(
     );
     let interrupt = async {
         interrupt.await;
-        progress.print("cancelling; press Ctrl+C again to stop at once");
+        progress.print(messages::interrupted(finishing.get()));
     };
     let on_panic = OnPanic {
         target: &target.parent_dir,
@@ -184,6 +185,10 @@ async fn execute(
     };
     let run = follow(run, received, cancel, interrupt, |event| {
         warned.set(warned.get() || is_warning(&event));
+        let finish = BackupPhase::Finish;
+        if matches!(event, Event::BackupPhaseStarted { phase } if phase == finish) {
+            finishing.set(true);
+        }
         progress.handle(event);
     });
     let result = tokio::select! {

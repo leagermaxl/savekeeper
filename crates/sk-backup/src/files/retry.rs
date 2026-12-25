@@ -1,5 +1,7 @@
 //! Another attempt for the locked files (FR-10-06): the user has closed the programs.
 
+use sk_core::events::BackupPhase;
+
 use super::{FilePhase, FilesError, LockedFile};
 
 /// Result of [`retry_locked`](crate::retry_locked).
@@ -23,6 +25,9 @@ impl FilePhase<'_> {
         let files_before = self.saved_files();
         let waiting = std::mem::take(&mut self.state.locked);
         let total = waiting.len() as u64;
+        if total > 0 && !self.cancel.is_cancelled() {
+            self.progress.phase(BackupPhase::Files);
+        }
         let mut result = Ok(());
         for file in waiting {
             if result.is_err() {

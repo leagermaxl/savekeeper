@@ -18,7 +18,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
 use sk_core::env::Environment;
-use sk_core::events::EventSink;
+use sk_core::events::{BackupPhase, EventSink};
 use sk_core::model::{Finding, FindingId, ScanIssue, Target};
 use sk_core::path::to_extended;
 use sk_core::template::PathTemplate;
@@ -126,6 +126,10 @@ impl ExportPhase<'_> {
         if selected.is_empty() {
             return Ok(());
         }
+        if self.cancel.is_cancelled() {
+            return Err(FilesError::Cancelled);
+        }
+        self.progress.phase(BackupPhase::Exports);
         let staging = Staging::create(self.temp_dir).map_err(|e| e.to_string());
         // Exporters with files in the backup.
         let mut saved = HashSet::new();

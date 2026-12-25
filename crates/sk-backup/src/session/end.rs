@@ -7,6 +7,7 @@ use std::thread::sleep;
 use std::time::Duration;
 
 use sk_core::config::BackupFormat;
+use sk_core::events::BackupPhase;
 use sk_core::fs::rename_new;
 use sk_core::template::PathTemplate;
 use sk_core::CancellationToken;
@@ -96,10 +97,27 @@ impl BackupSession {
             return self.complete_verified(status, cancel);
         }
         let (mut manifest, _) = self.write_manifest(status, Verification::default(), cancel)?;
+        self.manifest_written();
         // Also puts it on the disk: that must be done before it gets the final name.
         manifest.totals.archive_bytes = self.close()?;
         self.remove_journal();
         Ok(manifest)
+    }
+
+    /// The manifest of a finished backup is in the container: only its encryption can still
+    /// be cancelled.
+    pub(super) fn manifest_written(&mut self) {
+        if self.request.options.encryption.is_none() {
+            self.start_finish();
+        }
+    }
+
+    /// Reports the last phase, once. Call it right after the last look at the cancellation:
+    /// from here on nothing may ask for it.
+    pub(super) fn start_finish(&mut self) {
+        if !std::mem::replace(&mut self.finishing, true) {
+            self.progress.phase(BackupPhase::Finish);
+        }
     }
 
     /// Ends the backup without a result; the error tells why and what is left.

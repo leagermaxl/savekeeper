@@ -255,6 +255,60 @@ async fn interrupt_cancels_and_leaves_nothing() {
     assert_eq!(fs::read_dir(&to).unwrap().count(), 0);
 }
 
+/// Ctrl+C once the backup has its final name: whether it comes before or after the end, the
+/// backup is not reported as cancelled.
+#[tokio::test]
+async fn late_interrupt_does_not_change_the_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let to = dir.path().join("to");
+    fs::create_dir(&to).unwrap();
+    let file = dir.path().join("save.dat");
+    fs::write(&file, "save").unwrap();
+    let mut finding = finding("save", true);
+    finding.target = Target::File {
+        path: sk_core::template::PathTemplate::parse(r"{HOME}\save.dat").unwrap(),
+        resolved: file,
+    };
+    finding.id = FindingId::for_target(&finding.target);
+    let mut report = report();
+    report.findings = vec![finding];
+    let report = Arc::new(report);
+    let selection = select(&report, Path::new("all")).unwrap();
+    let mut env = Environment::fake(&dir.path().join("pc"));
+    env.drives.clear();
+    let job = BackupJob::new(Arc::new(Config::default()), dir.path().join("data"), env)
+        .with_registry(Arc::new(MemRegistry::new()))
+        .with_elevation(Arc::new(MockBroker::new()))
+        .with_exporters(Arc::new(Endless));
+    let output = to.join("backup.zip");
+    let interrupt = async {
+        while !output.exists() {
+            tokio::time::sleep(std::time::Duration::from_millis(1)).await;
+        }
+    };
+    let force = std::future::pending();
+    let status = execute(
+        &job,
+        report,
+        selection,
+        target(&to),
+        dir.path(),
+        interrupt,
+        force,
+    )
+    .await
+    .unwrap();
+    assert_eq!(status, Status::Success);
+    assert!(output.is_file());
+    assert_eq!(fs::read_dir(&to).unwrap().count(), 1);
+}
+
+#[test]
+fn answer_to_an_interrupt() {
+    assert!(messages::interrupted(false).starts_with("cancelling"));
+    assert!(messages::interrupted(true).starts_with("too late to cancel"));
+}
+
 /// Does not react to the cancellation, as a read from a network drive that is gone.
 struct Hung;
 

@@ -149,6 +149,7 @@ impl BackupSession {
         if cancel.is_cancelled() {
             return Err(EncryptError::Cancelled);
         }
+        self.start_finish();
         Ok(size)
     }
 

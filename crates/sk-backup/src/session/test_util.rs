@@ -59,6 +59,7 @@ impl ExportRunner for FakeExporter {
     ) -> Result<ExportResult, ExportError> {
         self.folders.lock().unwrap().push(out_dir.to_owned());
         fs::write(out_dir.join("Wi-Fi.xml"), SECRET).unwrap();
+        tokio::task::yield_now().await;
         (self.after)(out_dir)?;
         Ok(ExportResult {
             files: vec![ExportedFile {
@@ -356,6 +357,7 @@ impl World {
         let tools = Tools {
             branches: &FakeBranches,
             wrap: &wrap,
+            keep_awake: phase_tests::fake_awake,
         };
         send(begin_with(self.request(), &self.ctx, &tools)).await
     }

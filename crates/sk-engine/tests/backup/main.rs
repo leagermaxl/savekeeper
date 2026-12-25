@@ -6,6 +6,7 @@
 
 mod exports;
 mod pc;
+mod phases;
 #[cfg(windows)]
 mod win;
 
@@ -20,7 +21,7 @@ use sk_backup::{
     FindingStatus, Passphrase,
 };
 use sk_core::config::BackupFormat;
-use sk_core::events::Event;
+use sk_core::events::{BackupPhase, Event};
 use sk_core::fs::{Exclusion, PathFilter};
 use sk_core::model::{CollectorToggles, Finding, FindingId, ScanReport, Target};
 use sk_core::registry::MemRegistry;
@@ -33,6 +34,7 @@ use tokio::sync::mpsc::unbounded_channel;
 
 use exports::FakeExports;
 use pc::*;
+use phases::phases;
 
 type RunResult = Result<BackupResult, BackupError>;
 
@@ -133,11 +135,21 @@ async fn full_cycle_of_a_fixture() {
         assert!(snapshot(&pc.root()) == before, "the sources are changed");
 
         assert_throttled(&events, elapsed);
+        let mut expected = vec![
+            BackupPhase::Registry,
+            BackupPhase::Files,
+            BackupPhase::Verify,
+            BackupPhase::Finish,
+        ];
+        if cfg!(windows) {
+            expected.insert(0, BackupPhase::Exports);
+        }
+        assert_eq!(phases(&events), expected);
     }
     assert_eq!(pc.in_target(), ["backup", "backup.zip"]);
 }
 
-/// At most ten `BackupProgress` a second, and the last one is not lost (FR-10-13).
+/// At most ten `BackupProgress` a second in a phase, and the last one is not lost (FR-10-13).
 fn assert_throttled(events: &[Event], elapsed: Duration) {
     let progress: Vec<_> = events
         .iter()
@@ -155,7 +167,8 @@ fn assert_throttled(events: &[Event], elapsed: Duration) {
             _ => None,
         })
         .collect();
-    let limit = elapsed.as_millis() / 100 + 2;
+    // A phase starts with a progress, and the last one before it is not held back.
+    let limit = elapsed.as_millis() / 100 + 2 + 2 * phases(events).len() as u128;
     assert!(progress.len() as u128 <= limit, "{} events", progress.len());
     assert_eq!(progress.last(), Some(&(true, true)));
 }

@@ -18,6 +18,15 @@ warning: while the backup is written, an unencrypted copy of it is in the target
 removed after the encryption, but could be restored with special programs: do not use a drive \
 that others can get";
 
+/// The answer to the first Ctrl+C; `finishing` after the start of `BackupPhase::Finish`.
+pub(super) fn interrupted(finishing: bool) -> &'static str {
+    if finishing {
+        "too late to cancel, the backup is almost finished; press Ctrl+C again to stop at once"
+    } else {
+        "cancelling; press Ctrl+C again to stop at once"
+    }
+}
+
 /// `a, b, c and 4 more`.
 pub(super) fn list(items: &[impl Display]) -> String {
     let shown: Vec<String> = items.iter().take(SHOWN).map(ToString::to_string).collect();

@@ -356,6 +356,7 @@ async fn no_temporary_folder_without_need() {
     let tools = Tools {
         branches: &RegExe,
         wrap: &|sink| sink,
+        keep_awake: phase_tests::fake_awake,
     };
     let session = begin_with(request, &world.ctx, &tools).await.unwrap();
     let result = finalize(session, &world.ctx).await.unwrap();

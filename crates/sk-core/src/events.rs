@@ -59,6 +59,11 @@ pub enum Event {
         /// File being written, anonymized.
         current: Option<String>,
     },
+    /// A phase of a backup began; skipped phases have no event.
+    BackupPhaseStarted {
+        /// The phase.
+        phase: BackupPhase,
+    },
     /// A log line for the UI.
     Log {
         /// Severity.
@@ -86,6 +91,29 @@ pub enum ScanPhase {
     Score,
     /// Building and saving the report.
     Done,
+}
+
+/// Phases of a backup, in their order (SPEC-10 §4.3).
+///
+/// `Exports`, `Registry` and `Files` share the counters of [`Event::BackupProgress`]; the
+/// later phases count from zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupPhase {
+    /// System exports.
+    Exports,
+    /// Registry keys.
+    Registry,
+    /// Files; once more for every retry of the locked ones.
+    Files,
+    /// Reading the backup back.
+    Verify,
+    /// Writing the encrypted file.
+    Encrypt,
+    /// Reading the encrypted file back.
+    CheckEncrypted,
+    /// The last steps up to the final name: the backup cannot be cancelled any more.
+    Finish,
 }
 
 /// Severity of an [`Event::Log`].
@@ -133,7 +161,9 @@ struct Slot {
 ///
 /// `Progress` and `BackupProgress` go out at most every 100 ms per phase;
 /// in between the newest one is kept and sent by [`flush`](Self::flush),
-/// on drop, or before any other event. Can be shared between threads.
+/// on drop, or before any other event. Other events are never held back, and
+/// after `BackupPhaseStarted` the first progress of the new phase is not either.
+/// Can be shared between threads.
 #[derive(Debug)]
 pub struct ThrottledSink {
     sink: EventSink,
@@ -179,6 +209,11 @@ impl ThrottledSink {
             }
             None => {
                 self.flush_pending(&mut slots, now);
+                if matches!(event, Event::BackupPhaseStarted { .. }) {
+                    // `BackupProgress` does not name its phase: else the counters of the
+                    // previous one would stay visible, e.g. during a key derivation.
+                    slots.remove(&Key::Backup);
+                }
                 self.deliver(event);
             }
         }
@@ -344,6 +379,38 @@ mod tests {
     }
 
     #[test]
+    fn backup_phases_are_never_held_and_keep_their_place() {
+        let (tx, mut rx) = unbounded_channel();
+        let sink = ThrottledSink::new(tx);
+        let t0 = Instant::now();
+        let backup = |bytes_done| Event::BackupProgress {
+            bytes_done,
+            bytes_total: 10,
+            files_done: 0,
+            files_total: 1,
+            current: None,
+        };
+        let phase = |phase| Event::BackupPhaseStarted { phase };
+        let sent = [
+            phase(BackupPhase::Files),
+            backup(1),
+            backup(2), // Replaced by the next one.
+            backup(10),
+            phase(BackupPhase::Encrypt),
+            backup(0),
+            backup(3),
+            phase(BackupPhase::CheckEncrypted),
+            phase(BackupPhase::Finish),
+        ];
+        for event in &sent {
+            sink.send_at(event.clone(), t0);
+        }
+        let mut expected = sent.to_vec();
+        expected.remove(2);
+        assert_eq!(drain(&mut rx), expected);
+    }
+
+    #[test]
     fn closed_channel_is_ignored() {
         let (tx, rx) = unbounded_channel();
         drop(rx);
@@ -367,6 +434,13 @@ mod tests {
         assert_eq!(
             serde_json::to_value(log).unwrap(),
             serde_json::json!({ "type": "log", "level": "warn", "message": "x" })
+        );
+        let phase = Event::BackupPhaseStarted {
+            phase: BackupPhase::CheckEncrypted,
+        };
+        assert_eq!(
+            serde_json::to_value(phase).unwrap(),
+            serde_json::json!({ "type": "backup_phase_started", "phase": "check_encrypted" })
         );
     }
 }

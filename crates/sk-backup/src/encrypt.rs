@@ -12,6 +12,7 @@ use std::path::Path;
 
 use age::{DecryptError, Decryptor, Encryptor};
 use secrecy::ExposeSecret;
+use sk_core::events::BackupPhase;
 use sk_core::CancellationToken;
 
 use crate::files::Progress;
@@ -86,7 +87,7 @@ pub(crate) fn encrypt(
     passphrase: &Passphrase,
     mut job: Job<'_>,
 ) -> Result<Hashed, EncryptError> {
-    job.start()?;
+    job.start(BackupPhase::Encrypt)?;
     let content = open_raw(plain, job.retry, job.cancel)?;
     let encryptor = encryptor(passphrase.clone())?;
     let out = Synced {
@@ -109,7 +110,7 @@ pub(crate) fn check(
     passphrase: Passphrase,
     mut job: Job<'_>,
 ) -> Result<(), EncryptError> {
-    job.start()?;
+    job.start(BackupPhase::CheckEncrypted)?;
     let file = open_raw(encrypted, job.retry, job.cancel)?;
     let file = BufReader::with_capacity(1 << 16, file);
     let mut identity = age::scrypt::Identity::new(passphrase);
@@ -141,10 +142,11 @@ fn encryptor(passphrase: Passphrase) -> io::Result<Encryptor> {
 
 impl Job<'_> {
     /// Reports the pass before the key derivation, which takes a while.
-    fn start(&mut self) -> Result<(), EncryptError> {
+    fn start(&mut self, phase: BackupPhase) -> Result<(), EncryptError> {
         if self.cancel.is_cancelled() {
             return Err(EncryptError::Cancelled);
         }
+        self.progress.phase(phase);
         self.progress.part_done(0, self.shown);
         Ok(())
     }

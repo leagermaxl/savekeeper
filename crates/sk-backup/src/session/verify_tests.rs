@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
-use sk_core::events::Event;
+use sk_core::events::{BackupPhase, Event};
 
 use super::test_util::*;
 use super::*;
@@ -393,6 +393,11 @@ async fn progress_counts_the_files_again() {
         while world.events.try_recv().is_ok() {}
         let totals = finalize(session, &world.ctx).await.unwrap().manifest.totals;
         let mut done = Vec::new();
+        let phase = BackupPhase::Verify;
+        assert_eq!(
+            world.events.try_recv().unwrap(),
+            Event::BackupPhaseStarted { phase }
+        );
         while let Ok(Event::BackupProgress {
             bytes_done,
             bytes_total,

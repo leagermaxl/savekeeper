@@ -43,6 +43,7 @@ impl BackupSession {
         if ctx.cancel.is_cancelled() {
             return Err(BackupError::Cancelled { partial: None });
         }
+        let awake = (tools.keep_awake)();
         let names = Names::new(
             &request.target.parent_dir,
             &request.target.name,
@@ -79,14 +80,20 @@ impl BackupSession {
             service_files: Vec::new(),
             timeline: Timeline::default(),
             completing: false,
+            finishing: false,
             broken: None,
             #[cfg(test)]
             before_manifest: None,
             #[cfg(test)]
             on_step: None,
             request,
+            awake: None,
         };
         session.log_start(&estimate);
+        match awake {
+            Ok(awake) => session.awake = Some(awake),
+            Err(e) => session.log_no_awake(&e),
+        }
         session.create_temp(ctx, estimate.fs_kind == FsKind::Network);
         Ok(session)
     }
