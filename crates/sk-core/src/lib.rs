@@ -13,6 +13,7 @@ pub mod path;
 pub mod privacy;
 pub mod registry;
 pub mod template;
+pub mod version;
 pub mod win;
 
 mod serde_util;

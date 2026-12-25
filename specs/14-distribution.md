@@ -8,7 +8,7 @@
 | Крейт(ы) | `app/src-tauri`, `sk-core::win::elevation`, `xtask` (dist), `.github/workflows/release.yml` |
 | Зависит от | SPEC-00, SPEC-01, SPEC-06, SPEC-11, SPEC-12 |
 | Используется в | SPEC-10 (экспорты с правами), SPEC-13 (драйверы) |
-| Последнее изменение | 2026-12-25 (§4.7: место и кодировка `README.txt`, имена `<arch>`, адрес релизов; §4.9: где публикуются хэши — T-14-12); 2026-12-24 (§4.5: проверка вызывающего и папок, выгрузка через админскую папку, `exit_code`, `Cancelled`, формат канала, сторож, лог хелпера, `Timeout`; §5 — T-14-05); 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
+| Последнее изменение | 2026-12-25 (§4.6: место `build.rs`, когда он перезапускается, сборка без git, `with_date()`, `AppInfo`, что меняет `xtask bump` — T-14-04); 2026-12-25 (§4.7: место и кодировка `README.txt`, имена `<arch>`, адрес релизов; §4.9: где публикуются хэши — T-14-12); 2026-12-24 (§4.5: проверка вызывающего и папок, выгрузка через админскую папку, `exit_code`, `Cancelled`, формат канала, сторож, лог хелпера, `Timeout`; §5 — T-14-05); 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
 
 ## 1. Цель
 
@@ -202,9 +202,13 @@ pub struct AlreadyElevatedBroker;                     // если основно
 - Если основной процесс уже запущен от администратора (`Environment.is_elevated`), используется `AlreadyElevatedBroker` без повторного UAC.
 
 ### 4.6 Версионирование
-- SemVer в `[workspace.package] version` корневого `Cargo.toml`, единая для всех крейтов и `app/package.json` (синхронизирует `cargo xtask bump <version>`).
-- `build.rs` в `sk-core` (или `app/src-tauri`) выставляет `SK_GIT_HASH` (`git rev-parse --short=8 HEAD`, `unknown` без git), `SK_BUILD_DATE`, `SK_DIRTY`.
+- SemVer в `[workspace.package] version` корневого `Cargo.toml`, единая для всех крейтов и `app/package.json` (синхронизирует `cargo xtask bump <version>`). `bump` меняет версию в корневом `Cargo.toml`, `Cargo.lock` (крейты workspace) и `app/package.json` (если он есть). Версия — строгий SemVer без `v` и без build-метаданных. `CHANGELOG.md` команда не трогает.
+- `build.rs` в `sk-core` (модуль `sk_core::version`) выставляет `SK_GIT_HASH` (`git rev-parse --short=8 HEAD`, `unknown` без git), `SK_BUILD_DATE` (UTC, `YYYY-MM-DD`), `SK_DIRTY` (изменены отслеживаемые файлы).
+- Скрипт перезапускается при смене коммита `HEAD` (в т.ч. в связанном worktree) и исходников `sk-core`, а не при каждой сборке. Поэтому в инкрементальной сборке дата и `SK_DIRTY` относятся к последнему запуску скрипта; релиз собирается с нуля, там они точные.
+- Без git, без коммитов или если корень исходников не является корнем репозитория: `SK_GIT_HASH = unknown`, `version::full()` = `0.1.0+unknown`.
 - `version::full()` = `0.1.0+g1a2b3c4d` (+ `.dirty`) — формат для `app_version` (SPEC-10 §4.4).
+- `version::with_date()` = `0.1.0+g1a2b3c4d (2026-12-25)` — для `--version` и строки лога о запуске. `-V` и `app_version` — `version::full()`.
+- `version::AppInfo { version, git_hash, build_date, data_dir, portable }` (`version` = `version::full()`) — ответ команды `app_info` (SPEC-11 §4.1); саму команду Tauri добавляет T-11-01.
 - Теги: `v0.1.0`. Пререлизы: `v0.2.0-beta.1` (GitHub prerelease).
 - `CHANGELOG.md` по Keep a Changelog. Раздел для версии обязателен перед тегом (проверка в release job).
 
@@ -284,7 +288,7 @@ jobs:
 - [ ] **T-14-01** — Конфиг Tauri §4.1 (`bundle.active=false`, версия из workspace, WebView data dir в `savekeeper-data/webview`), release-профиль, `crt-static`. *Зависит:* T-11-01.
 - [ ] **T-14-02** — Windows manifest + VERSIONINFO для обоих exe. *Зависит:* T-14-01. *Готово, когда:* проверка `mt.exe` в CI.
 - [ ] **T-14-03** — Точка входа `main.rs` (режимы, `windows_subsystem`), проверка WebView2 + нативный диалог ru/en. *Зависит:* T-14-01.
-- [ ] **T-14-04** — Версионирование: `build.rs` (git hash, дата), `version::full()`, `xtask bump`, `app_info`. *Зависит:* T-12-01.
+- [x] **T-14-04** — Версионирование: `build.rs` (git hash, дата), `version::full()`, `xtask bump`, `app_info`. *Зависит:* T-12-01.
 - [x] **T-14-05** — Elevation: `ElevatedTask`, `ElevationBroker`, `ShellRunasBroker`, `AlreadyElevatedBroker`, `MockBroker`, `helper_main`, канал с ACL, nonce, job object, отмена. *Зависит:* T-02-05. *Готово, когда:* unit-тесты валидации и Windows-тест протокола с `noop`.
 - [ ] **T-14-06** — Детект запуска из zip/только-для-чтения папки + баннер (совместно с SPEC-01 FR-01-05). *Зависит:* T-01-04, T-11-05.
 - [ ] **T-14-07** — `cargo xtask dist` (сборка, проверка фич, размер, упаковка zip, `--bundle-manifest`). *Зависит:* T-14-01..04.

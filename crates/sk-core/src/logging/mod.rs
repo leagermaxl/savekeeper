@@ -58,6 +58,7 @@ pub fn init(
     let (subscriber, guard) = build(logs_dir, env, events, &filter)?;
     tracing::subscriber::set_global_default(subscriber)
         .map_err(|_| LogError::AlreadyInitialized)?;
+    tracing::info!(version = crate::version::with_date(), "SaveKeeper started");
     Ok(guard)
 }
 

@@ -14,6 +14,7 @@ use assert_cmd::Command;
 use predicates::prelude::*;
 use predicates::str::contains;
 use sk_core::model::{FolderSummary, Marker, ScanReport};
+use sk_core::version;
 use sk_rules::compile::compile_yaml;
 use tempfile::TempDir;
 
@@ -100,6 +101,7 @@ fn scan_out_writes_a_valid_report() {
     let text = std::fs::read_to_string(cli.path().join("r.json")).unwrap();
     let report = ScanReport::from_json(&text).unwrap();
     assert_eq!(report.schema_version, ScanReport::SCHEMA_VERSION);
+    assert_eq!(report.app_version, version::full());
     assert!(report.findings.is_empty());
     assert!(report.issues.is_empty());
     assert!(!report.options.collectors.games);
@@ -112,7 +114,10 @@ fn scan_out_writes_a_valid_report() {
     let saved = scans.join(format!("{}.json", report.scan_id));
     assert!(saved.is_file(), "{} missing", saved.display());
     let logs = std::fs::read_dir(cli.path().join("savekeeper-data").join("logs")).unwrap();
-    assert!(logs.count() > 0);
+    let log: String = logs
+        .map(|file| std::fs::read_to_string(file.unwrap().path()).unwrap())
+        .collect();
+    assert!(log.contains(version::with_date()), "{log}");
 }
 
 #[test]
@@ -357,7 +362,7 @@ fn help_and_version_succeed() {
     cli.cmd(&["--version"])
         .assert()
         .code(0)
-        .stdout(contains(env!("CARGO_PKG_VERSION")));
+        .stdout(contains(version::full()).and(contains(version::BUILD_DATE)));
 }
 
 /// The hidden mode of SPEC-14 §4.5: without a program that serves the pipe every task is
