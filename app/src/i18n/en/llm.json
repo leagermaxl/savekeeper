@@ -1,0 +1,48 @@
+{
+  "unreachable": "Could not connect to the AI ($t(llm.provider.{{provider}}), model “{{model}}”): {{error}}. Unrecognized folders were not analyzed. If the model runs on this computer, start its server and scan again",
+  "model_missing": "Model “{{model}}” was not found ($t(llm.provider.{{provider}})), unrecognized folders were not analyzed. Check the model name; in Ollama you can install it with the command ollama pull {{model}}",
+  "auth_failed": "$t(llm.provider.{{provider}}) does not accept the API key (model “{{model}}”). Check the key in the AI settings",
+  "no_api_key": "No API key is set for the cloud AI, unrecognized folders were not analyzed. Add a key in the AI settings",
+  "cloud_declined": "Nothing was sent to the cloud AI: not confirmed. Folders not analyzed: {{count}}.",
+  "privacy_blocked": "A folder description was not sent to the AI: it contains $t(llm.privacy_reason.{{reason}}). Folders: {{count}}",
+  "limit_reached": "There are more unrecognized folders than may be sent to the AI in one scan ({{limit}}). Folders skipped: {{skipped}}",
+  "phase_timeout": "The AI analysis was stopped: it did not finish in {{budget_s}} s. The remaining folders stay unrecognized",
+  "provider_failed": "The AI analysis was stopped after several errors in a row ($t(llm.provider.{{provider}}), model “{{model}}”). The remaining folders stay unrecognized",
+  "request_failed": "The request to the AI failed ($t(llm.provider.{{provider}}), model “{{model}}”): {{error}}. Folders not analyzed: {{count}}",
+  "bad_json": "Could not read the answer of model “{{model}}”: {{error}}. Folders not analyzed: {{count}}",
+  "truncated": "The answer of model “{{model}}” was cut off by the length limit. Folders not analyzed: {{count}}",
+  "refusal": "Model “{{model}}” declined to answer. Folders not analyzed: {{count}}",
+  "missing_result": "Model “{{model}}” gave no answer for some folders. Folders not analyzed: {{count}}",
+  "cache_error": "Could not use the cache of AI answers, the next scan may analyze the folders again: {{error}}",
+  "provider": {
+    "ollama": "Ollama",
+    "openai_compat": "OpenAI-compatible server",
+    "anthropic": "Anthropic"
+  },
+  "privacy_reason": {
+    "user_name": "the user name",
+    "machine_name": "the computer name",
+    "absolute_path": "a full path",
+    "email": "an email address",
+    "token": "a string that looks like a key or token"
+  },
+  "health": {
+    "off": "AI is off",
+    "ok": "Connected, the model is available",
+    "model_missing": "The server responds, but the model was not found",
+    "unreachable": "Could not connect to the server",
+    "no_api_key": "No API key is set",
+    "auth_failed": "The API key was not accepted",
+    "error": "The check failed"
+  },
+  "recommended": {
+    "gpu_6gb": "For a graphics card with 6 GB of memory or more",
+    "low_end": "For a slow computer or one without a graphics card",
+    "gpu_12gb": "For a graphics card with 12 GB of memory or more, best quality",
+    "gpu_8gb_newer": "For a graphics card with 8 GB of memory or more, newer than Qwen2.5",
+    "gpu_4gb": "For a graphics card with 4–6 GB of memory",
+    "json_schema": "Any instruct model with JSON schema support (GGUF Q4_K_M)",
+    "cheap_fast": "Cheap and fast",
+    "higher_quality": "Higher quality, input costs about twice as much as Haiku"
+  }
+}

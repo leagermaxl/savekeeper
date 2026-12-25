@@ -200,12 +200,18 @@ fn preview_shows_the_first_three_items_as_sent() {
         max_batch: 20,
         max_concurrency: 2,
     };
-    let items: Vec<ClassifyItem> = (0..5).map(|i| item(&format!("id{i}"))).collect();
+    let mut items: Vec<ClassifyItem> = (0..5).map(|i| item(&format!("id{i}"))).collect();
+    // Beyond the sample: still counted.
+    items[4].peek = vec![ContentPeek {
+        file: "a.ini".to_owned(),
+        head: "x=1".to_owned(),
+    }];
     let p = RequestPreview::new(&info, &items, Some(0.01));
     assert_eq!(p.provider, "anthropic");
     assert_eq!(p.model, "claude-haiku-4-5");
     assert!(!p.is_local);
     assert_eq!(p.item_count, 5);
+    assert_eq!(p.peek_count, 1);
     assert_eq!(p.sample.len(), PREVIEW_SAMPLE_ITEMS);
     assert_eq!(p.sample[0], item_for_prompt(&items[0]));
     assert_eq!(p.sample[2]["id"], json!("id2"));
@@ -214,6 +220,7 @@ fn preview_shows_the_first_three_items_as_sent() {
 
     let empty = RequestPreview::new(&info, &[], None);
     assert_eq!(empty.item_count, 0);
+    assert_eq!(empty.peek_count, 0);
     assert!(empty.sample.is_empty());
     assert_eq!(empty.est_cost_usd, None);
 }

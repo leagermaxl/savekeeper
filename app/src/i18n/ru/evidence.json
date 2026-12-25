@@ -8,6 +8,8 @@
     "xbox_wgs": "Сохранения игры Xbox / Microsoft Store из пакета {{package}}",
     "ubisoft_savegames": "Локальные сохранения игр Ubisoft Connect"
   },
+  "llm": "Вывод ИИ: {{reason}}",
+  "user_added": "Вы добавили эту папку вручную",
   "system_export": "Состояние системы, которое не хранится в обычных файлах: SaveKeeper экспортирует его при бэкапе",
   "scoring_fallback": "Для этой находки не сохранилось обоснований, поэтому SaveKeeper оценивает её с низкой уверенностью"
 }

@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sk_core::fs::{EntryKind, Exclusion, PathFilter, WalkControl, WalkOptions};
+use sk_core::model::{Finding, Target};
 use sk_core::path::{eq_ci, PathSet};
 
 use crate::git_finding::{bundle_finding, failed_issue, repo_finding, truncated_issue, Outcome};
@@ -118,26 +119,54 @@ impl Heuristic for HGit {
                     .filter(|r| !found.contains(&path_key(r.path())) && !bare.covers(r.path())),
             );
         }
-        link_parents(&mut repos);
-        let max = usize::try_from(hctx.cfg.git.max_repos).unwrap_or(usize::MAX);
-        let mut outcomes = Vec::with_capacity(repos.len());
-        for (n, repo) in repos.iter().enumerate() {
-            if hctx.cancel.is_cancelled() {
-                return out;
-            }
-            outcomes.push(if n < max {
-                analyze_repo(hctx, repo)
-            } else {
-                Outcome::NotAnalyzed
-            });
-        }
-        if repos.len() > max {
-            out.issues.push(truncated_issue(repos.len() - max, max));
-        }
-        let merged = merge_submodules(&repos, &mut outcomes);
-        build(hctx, &repos, &outcomes, &merged, &mut out);
+        read_repos(hctx, repos, &mut out);
         out
     }
+}
+
+/// The finding of the repository `path` itself (§4.4.3), wherever it lies;
+/// `None` if the folder is not a repository. Only `path` is walked.
+pub(crate) fn evaluate(
+    hctx: &HeuristicContext<'_>,
+    path: &Path,
+    max_depth: u32,
+) -> Option<Finding> {
+    let has = |name: &str| hctx.scanner.metadata(&path.join(name)).is_ok();
+    // Checked first: most folders are not repositories and need no walk.
+    if !has(".git") && !(has("HEAD") && has("objects") && has("refs")) {
+        return None;
+    }
+    let (walk, _) = walk_roots(hctx, &[path.to_path_buf()], max_depth);
+    let mut repos = Vec::new();
+    find_repos(hctx, &walk, &mut repos);
+    let mut out = HeuristicOutput::default();
+    read_repos(hctx, repos, &mut out);
+    out.findings
+        .into_iter()
+        .find(|f| matches!(&f.target, Target::FileSet { resolved, .. } if eq_ci(resolved, path)))
+}
+
+/// Reads the found repositories and adds their findings to `out`; none if
+/// the scan is cancelled meanwhile.
+fn read_repos(hctx: &HeuristicContext<'_>, mut repos: Vec<Repo<'_>>, out: &mut HeuristicOutput) {
+    link_parents(&mut repos);
+    let max = usize::try_from(hctx.cfg.git.max_repos).unwrap_or(usize::MAX);
+    let mut outcomes = Vec::with_capacity(repos.len());
+    for (n, repo) in repos.iter().enumerate() {
+        if hctx.cancel.is_cancelled() {
+            return;
+        }
+        outcomes.push(if n < max {
+            analyze_repo(hctx, repo)
+        } else {
+            Outcome::NotAnalyzed
+        });
+    }
+    if repos.len() > max {
+        out.issues.push(truncated_issue(repos.len() - max, max));
+    }
+    let merged = merge_submodules(&repos, &mut outcomes);
+    build(hctx, &repos, &outcomes, &merged, out);
 }
 
 /// A found repository.

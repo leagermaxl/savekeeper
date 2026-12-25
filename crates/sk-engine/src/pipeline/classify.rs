@@ -11,8 +11,11 @@
 //!   `final_check` (SPEC-08 §4.12).
 //! - A classifier that sends data off the machine with
 //!   `confirm_cloud_each_scan = true` needs a confirmation of the preview
-//!   (FR-08-05). The engine has no way to ask for it yet, so such a phase is
-//!   skipped with `llm.cloud_declined` unless nothing would be sent.
+//!   (FR-08-05): [`ScanPipeline::with_cloud_confirmation`] is asked once,
+//!   unless nothing would be sent. Without a hook or a consent the phase is
+//!   skipped with `llm.cloud_declined`; with it only what the preview counted
+//!   is sent. The wait is outside of the time budget of the runner.
+//!   `evaluate_single` never asks and never sends in that case.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -31,7 +34,7 @@ use sk_llm::{
 };
 use tokio::task::JoinSet;
 
-use super::{issue, Accumulated, Run, ScanPipeline};
+use super::{issue, Accumulated, CloudConfirmation, Run, ScanPipeline};
 
 /// Issue of a cloud classification that was not confirmed (SPEC-08 §4.8).
 pub(crate) const CLOUD_DECLINED_KEY: &str = "llm.cloud_declined";
@@ -43,6 +46,18 @@ pub(crate) struct BuiltinLlm {
     pub(crate) classifier: Option<Arc<dyn Classifier>>,
     /// Replaces `FallbackStore::for_cloud` (unit tests).
     pub(crate) secrets: Option<Arc<dyn SecretStore>>,
+    /// Asked before data leaves the machine
+    /// ([`ScanPipeline::with_cloud_confirmation`]); `None` declines.
+    pub(crate) confirmation: Option<Arc<dyn CloudConfirmation>>,
+}
+
+/// What to do before data leaves the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CloudQuestion {
+    /// Ask the hook of [`ScanPipeline::with_cloud_confirmation`].
+    Ask,
+    /// Do not ask and do not classify, without an issue (`evaluate_single`).
+    Never,
 }
 
 /// An `Unknown` folder to classify.
@@ -66,6 +81,7 @@ impl ScanPipeline {
         &self,
         ctx: &CollectContext,
         mode: LlmMode,
+        question: CloudQuestion,
         acc: &mut Accumulated,
         run: &Run<'_>,
     ) {
@@ -77,7 +93,7 @@ impl ScanPipeline {
         };
         let mut cfg = self.config.llm.clone();
         cfg.mode = mode;
-        let runner = match self.runner(&cfg, data_dir) {
+        let mut runner = match self.runner(&cfg, data_dir) {
             Ok(Some(runner)) => runner.with_env((*ctx.env).clone()),
             Ok(None) => return,
             Err(issue) => {
@@ -85,6 +101,9 @@ impl ScanPipeline {
                 return;
             }
         };
+        if question == CloudQuestion::Never && runner.needs_cloud_confirmation() {
+            return;
+        }
         let targets = targets(&acc.findings, &acc.unknown_summaries);
         if targets.is_empty() {
             return;
@@ -96,9 +115,13 @@ impl ScanPipeline {
             cfg.allow_content_peek_cloud
         };
         let items = items(ctx, targets, allow_peek).await;
-        if runner.needs_cloud_confirmation() && runner.preview(&items).item_count > 0 {
-            acc.push_issue(cloud_declined(&info, items.len()), run);
-            return;
+        if runner.needs_cloud_confirmation() {
+            let (limited, preview) = runner.with_preview(&items);
+            runner = limited;
+            if preview.item_count > 0 && !self.cloud_confirmed(preview).await {
+                acc.push_issue(cloud_declined(&info, items.len()), run);
+                return;
+            }
         }
         let output = match classify_task(runner, items, &ctx.events, &ctx.cancel).await {
             Ok(output) => output,

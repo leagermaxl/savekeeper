@@ -2,7 +2,9 @@
 
 mod builtin;
 mod classify;
+mod confirm;
 mod environment;
+mod evaluate;
 mod games;
 mod heuristics;
 mod run;
@@ -35,7 +37,8 @@ use uuid::Uuid;
 
 use crate::reports;
 use crate::rules::BuiltinRules;
-use classify::BuiltinLlm;
+use classify::{BuiltinLlm, CloudQuestion};
+pub use confirm::CloudConfirmation;
 use games::BuiltinGames;
 use run::Run;
 use system::BuiltinSystem;
@@ -192,7 +195,7 @@ impl ScanPipeline {
 
         run.phase(
             ScanPhase::Classify,
-            self.classify(&ctx, opts.llm, &mut acc, &run),
+            self.classify(&ctx, opts.llm, CloudQuestion::Ask, &mut acc, &run),
         )
         .await?;
         run.phase(ScanPhase::Score, async {
@@ -222,6 +225,16 @@ impl ScanPipeline {
                 .filter(|c| enabled(toggles, c.id()))
                 .cloned(),
         );
+        Self::run_collectors(ctx, collectors, &mut outcomes).await;
+        outcomes
+    }
+
+    /// Runs `collectors` in parallel tasks and appends their outcomes.
+    async fn run_collectors(
+        ctx: &CollectContext,
+        collectors: Vec<Arc<dyn Collector>>,
+        outcomes: &mut Vec<Outcome>,
+    ) {
         let mut tasks = JoinSet::new();
         let mut ids = HashMap::new();
         for collector in collectors {
@@ -238,7 +251,6 @@ impl ScanPipeline {
             };
             outcomes.extend(outcome);
         }
-        outcomes
     }
 
     /// Post-collectors one after another, each seeing the results so far.

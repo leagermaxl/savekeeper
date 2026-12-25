@@ -59,7 +59,7 @@ impl Ord for Desc {
 ///
 /// Nested findings are sorted the same way; the UI groups them under their
 /// parent through `children`.
-pub(crate) fn sort_findings(findings: &mut [Finding]) {
+pub fn sort_findings(findings: &mut [Finding]) {
     findings.sort_by_cached_key(|f| {
         (
             category_rank(f.category),

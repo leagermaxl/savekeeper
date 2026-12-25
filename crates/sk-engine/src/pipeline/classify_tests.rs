@@ -20,7 +20,11 @@ use super::*;
 use crate::ScanOptions;
 
 fn env() -> sk_core::env::Environment {
-    sk_core::env::Environment::fake(Path::new(if cfg!(windows) { r"C:\fake" } else { "/fake" }))
+    let root = Path::new(if cfg!(windows) { r"C:\fake" } else { "/fake" });
+    let mut env = sk_core::env::Environment::fake(root);
+    // No scan of the drives of this machine.
+    env.drives.clear();
+    env
 }
 
 /// No secret at all.
