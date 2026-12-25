@@ -78,6 +78,7 @@ impl Case {
             scanner: fs,
             excludes: &excludes,
             claimed: &self.claimed,
+            ignored: &PathSet::new(),
             prior: &[],
             cfg: &self.cfg,
             cancel: &self.cancel,

@@ -12,8 +12,9 @@ use sk_core::model::{AppKind, Category, EvidenceSource, Finding, FindingId, Sens
 use sk_core::CancellationToken;
 use sk_scan::RealFs;
 
-use super::repo_tests::{finding, repo, run, run_case, temp_dir};
+use super::repo_tests::{finding, repo, run, run_case, temp_dir, REMOTE};
 use super::test_repo::write;
+use super::tests::exclude_of;
 use crate::evaluate_folder;
 use crate::git_finding::*;
 
@@ -221,4 +222,30 @@ fn a_repository_chosen_by_the_user_has_no_bundle() {
     assert_eq!(f.category, Category::DevEnvironment);
     assert_eq!(f.tags, ["git", "git-unsaved"]);
     assert!(f.children.is_empty());
+}
+
+/// A submodule in an ignored folder (T-07-14; the collector puts such folders
+/// into `claimed`): its changes do not count, and the outer repository
+/// excludes it.
+#[test]
+fn an_ignored_submodule_does_not_count() {
+    let dir = temp_dir();
+    let root = dir.path().join("root");
+    let outer_path = root.join("outer");
+    let sub_path = outer_path.join("sub");
+    let mut outer = repo(&outer_path, 1, Some(1));
+    let sub = repo(&sub_path, 1, Some(1));
+    sub.write_file("scratch.txt", "x");
+    let id = outer.add_gitlink("sub", sub.commits[0]);
+    outer.remote(REMOTE, Some(id));
+
+    let out = run_case(dir.path(), &root, |case| {
+        case.claimed.insert(sub_path.clone());
+    });
+    assert!(out.issues.is_empty(), "{:?}", out.issues);
+    let [f] = out.findings.as_slice() else {
+        panic!("{:#?}", out.findings)
+    };
+    assert_eq!(f.tags, ["git", "git-clean"]);
+    assert_eq!(exclude_of(f), ["sub"]);
 }

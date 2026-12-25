@@ -227,3 +227,47 @@ async fn a_rules_collector_replaces_the_built_in_one() {
     assert!(report.findings.is_empty());
     assert!(report.issues.is_empty(), "{:?}", report.issues);
 }
+
+/// T-07-14 (FR-07-10): `scan.ignored_templates` hides folders from the
+/// heuristics only; a rule for a folder inside an ignored one still works.
+#[tokio::test]
+async fn a_rule_works_inside_an_ignored_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("alpha.yaml"),
+        rule_file("user.alpha", r"Hidden\Alpha"),
+    )
+    .unwrap();
+    let mut fs = profile();
+    fs.add_file(&app_data("Hidden/Alpha/settings.json"), 10, "-1d", None);
+    fs.add_file(&app_data("Hidden/other.bin"), 5000, "-1d", None);
+    let fs = Arc::new(fs);
+
+    for ignored in [false, true] {
+        let mut config = Config::default();
+        if ignored {
+            config.scan.ignored_templates = vec![r"{APPDATA}\Hidden".to_owned()];
+        }
+        let report = ScanPipeline::new(Arc::new(config))
+            .with_environment(env())
+            .with_scanner(fs.clone())
+            .with_rules_dir(dir.path().to_path_buf())
+            .with_rules_registry(Arc::new(MemRegistry::new()))
+            .with_games_registry(Arc::new(MemRegistry::new()))
+            .with_system_registry(Arc::new(MemRegistry::new()))
+            .with_collector(Arc::new(SystemCollector::with_exporters(Vec::new())))
+            .run(
+                ScanOptions::default(),
+                unbounded_channel().0,
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(rule_ids(&report), ["user.alpha"]);
+        let hidden = app_data("Hidden");
+        let found = report.findings.iter().any(|f| {
+            matches!(&f.target, Target::FileSet { resolved, .. } if *resolved == Path::new(&hidden))
+        });
+        assert_eq!(found, !ignored);
+    }
+}

@@ -75,6 +75,7 @@ impl Setup {
             scanner: fs,
             excludes: &self.excludes,
             claimed: &claimed,
+            ignored: &PathSet::new(),
             prior: &[],
             cfg: &self.cfg,
             cancel: &self.cancel,

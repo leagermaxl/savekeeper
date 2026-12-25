@@ -15,6 +15,7 @@ mod git;
 mod git_finding;
 mod git_state;
 mod heuristic;
+mod ignored;
 mod junk;
 mod junk_exclude;
 mod unk;

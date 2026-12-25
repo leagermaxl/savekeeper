@@ -25,10 +25,11 @@ const LANGUAGES: [&str; 2] = ["ru", "en"];
 const PREFIX: &str = "heuristic.";
 
 /// Keys listed in SPEC-07 T-07-11 and the reasons of §4.5 and §4.7.
-const SPEC_KEYS: [&str; 42] = [
+const SPEC_KEYS: [&str; 43] = [
     "heuristic.access_denied",
     "heuristic.read_failed",
     "heuristic.data_invalid",
+    "heuristic.bad_ignored_template",
     "heuristic.dotfile",
     "heuristic.dotfolder",
     "heuristic.uwp_saves",
@@ -71,10 +72,11 @@ const SPEC_KEYS: [&str; 42] = [
 ];
 
 /// Arguments of every issue: the text uses exactly these (SPEC-07 §4.3.3, §4.4.3, §5).
-const ISSUE_ARGS: [(&str, &[&str]); 6] = [
+const ISSUE_ARGS: [(&str, &[&str]); 7] = [
     ("heuristic.access_denied", &[]),
     ("heuristic.read_failed", &["error"]),
     ("heuristic.data_invalid", &["error"]),
+    ("heuristic.bad_ignored_template", &["error"]),
     ("heuristic.usr_truncated", &["count", "limit"]),
     ("heuristic.git_failed", &["error"]),
     ("heuristic.git_truncated", &["count", "limit"]),

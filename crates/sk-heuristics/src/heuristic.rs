@@ -34,7 +34,11 @@ pub struct HeuristicContext<'a> {
     /// `scan.exclude_globs`, or only the built-in ones if the globs are broken.
     pub excludes: &'a Arc<ExcludeSet>,
     /// Paths claimed by the collectors and by the heuristics that ran before.
+    /// The folders of `ignored` are in it from the start.
     pub claimed: &'a PathSet,
+    /// Folders of `scan.ignored_templates` (FR-07-10): their contents are left
+    /// out of the summaries of the folders around them.
+    pub ignored: &'a PathSet,
     /// Findings of the collectors and of the heuristics that ran before.
     pub prior: &'a [Finding],
     /// Configuration of the heuristics (SPEC-07 §4.9).
