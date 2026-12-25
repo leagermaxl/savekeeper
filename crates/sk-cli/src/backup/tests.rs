@@ -84,6 +84,7 @@ fn report() -> ScanReport {
             collectors: CollectorToggles::default(),
             llm: LlmMode::Off,
             max_depth: None,
+            exclude_digest: None,
         },
         findings: vec![finding("one", true), finding("two", false)],
         unknown_summaries: vec![],

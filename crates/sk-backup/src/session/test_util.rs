@@ -12,8 +12,7 @@ use async_trait::async_trait;
 use sk_core::config::UiLanguage;
 use sk_core::events::Event;
 use sk_core::model::{
-    CollectorToggles, EnvironmentSnapshot, Finding, FindingId, LlmMode, RegHive,
-    ScanOptionsSnapshot, ScanReport, Totals,
+    EnvironmentSnapshot, Finding, FindingId, LlmMode, RegHive, ScanOptionsSnapshot, ScanReport,
 };
 use sk_core::path::to_extended;
 use sk_core::registry::{MemRegistry, RegData};
@@ -325,14 +324,15 @@ impl World {
                 environment: EnvironmentSnapshot::from_env(&self.ctx.env),
                 options: ScanOptionsSnapshot {
                     roots: vec![],
-                    collectors: CollectorToggles::default(),
+                    collectors: Default::default(),
                     llm: LlmMode::Off,
                     max_depth: None,
+                    exclude_digest: None,
                 },
                 findings,
                 unknown_summaries: vec![],
                 issues: vec![],
-                totals: Totals::default(),
+                totals: Default::default(),
                 owner: None,
             }),
             selection,

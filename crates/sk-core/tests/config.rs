@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use sk_core::config::{Config, ConfigError, ConfigWarning, DataDir, LocalLlmKind};
+use sk_core::config::{Config, ConfigError, ConfigWarning, DataDir, LocalLlmKind, ScanConfig};
 use sk_core::model::{Category, LlmMode};
 
 /// The schema of SPEC-01 §4.8.2 without comments.
@@ -182,6 +182,69 @@ fn save_round_trips() {
     assert_eq!(loaded.warnings, []);
     assert_eq!(loaded.config, config);
     assert!(!dir.path().join("a").join("b.json.tmp").exists());
+}
+
+fn exclude_digest(globs: &[&str]) -> String {
+    ScanConfig {
+        exclude_globs: globs.iter().map(|g| (*g).to_owned()).collect(),
+        ..ScanConfig::default()
+    }
+    .exclude_digest()
+}
+
+#[test]
+fn exclude_digest_ignores_what_does_not_change_the_exclusions() {
+    let digest = exclude_digest(&["*.tmp", r"D:\Игры\**"]);
+    for same in [
+        &[r"D:\Игры\**", "*.tmp"][..],
+        &["  *.tmp\t", "\u{a0}D:\\Игры\\** "],
+        &["", "*.tmp", "   ", r"D:\Игры\**"],
+        &["*.tmp", r"D:\Игры\**", " *.tmp"],
+    ] {
+        assert_eq!(exclude_digest(same), digest, "{same:?}");
+    }
+    assert_eq!(exclude_digest(&["", " "]), exclude_digest(&[]));
+
+    // Only the exclusions count.
+    let other = ScanConfig {
+        max_depth: 5,
+        ignored_templates: vec!["*.tmp".to_owned()],
+        ..ScanConfig::default()
+    };
+    assert_eq!(other.exclude_digest(), exclude_digest(&[]));
+}
+
+#[test]
+fn exclude_digest_differs_for_different_lists() {
+    let lists: [&[&str]; 9] = [
+        &[],
+        &["a"],
+        &["a", "b"],
+        &["ab"],
+        &["a\nb"],
+        &["a\n1:b"],
+        &["a b"],
+        &["a,b"],
+        &["1:a", "1:b"],
+    ];
+    let digests: std::collections::BTreeSet<_> = lists.map(exclude_digest).into();
+    assert_eq!(digests.len(), lists.len());
+}
+
+/// Saved in reports: another value would warn about every scan made before.
+#[test]
+fn exclude_digest_is_stable() {
+    assert_eq!(
+        exclude_digest(&[]),
+        "747dfbde712ab831c5b64263cb584ba374a00c446197b7baf2816eeae1940cee"
+    );
+    let two = exclude_digest(&["*.tmp", r"D:\Игры\**"]);
+    let text = "savekeeper-exclude-v1\n5:*.tmp\n14:D:\\Игры\\**\n";
+    assert_eq!(two, blake3::hash(text.as_bytes()).to_hex().as_str());
+    assert_eq!(
+        two,
+        "73955d75802deabfa689111659fc6e8b5d1fe14c50352e7fd8c3517e80099c8f"
+    );
 }
 
 #[test]

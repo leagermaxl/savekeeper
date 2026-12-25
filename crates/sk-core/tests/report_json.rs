@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
+use sk_core::config::ScanConfig;
 use sk_core::env::{
     CloudProvider, CloudRoot, DriveKind, Environment, InstalledGame, KnownFolder, LauncherInfo,
     OsInfo,
@@ -100,6 +101,7 @@ fn report() -> ScanReport {
             collectors: CollectorToggles::default(),
             llm: LlmMode::Off,
             max_depth: None,
+            exclude_digest: Some(ScanConfig::default().exclude_digest()),
         },
         findings: vec![finding],
         unknown_summaries: vec![],
@@ -150,6 +152,17 @@ fn report_without_owner_still_loads() {
             ..report()
         }
     );
+}
+
+#[test]
+fn report_without_exclude_digest_still_loads() {
+    let mut json = serde_json::to_value(report()).unwrap();
+    let options = json["options"].as_object_mut().unwrap();
+    options.remove("exclude_digest").unwrap();
+    let old = ScanReport::from_json(&json.to_string()).unwrap();
+    let mut expected = report();
+    expected.options.exclude_digest = None;
+    assert_eq!(old, expected);
 }
 
 #[test]

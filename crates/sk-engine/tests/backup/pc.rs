@@ -129,6 +129,7 @@ impl Pc {
                 collectors: CollectorToggles::default(),
                 llm: LlmMode::Off,
                 max_depth: None,
+                exclude_digest: None,
             },
             findings: findings.to_vec(),
             unknown_summaries: vec![],

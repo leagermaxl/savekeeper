@@ -177,6 +177,10 @@ pub struct ScanOptionsSnapshot {
     pub llm: LlmMode,
     /// Depth limit, if set.
     pub max_depth: Option<u32>,
+    /// `ScanConfig::exclude_digest` of the config the scan used; `None` only in reports of
+    /// older versions.
+    #[serde(default)]
+    pub exclude_digest: Option<String>,
 }
 
 impl EnvironmentSnapshot {

@@ -88,6 +88,7 @@ expression: "serde_json::to_value(report()).unwrap()"
       "rules": true,
       "system": true
     },
+    "exclude_digest": "747dfbde712ab831c5b64263cb584ba374a00c446197b7baf2816eeae1940cee",
     "llm": "off",
     "max_depth": null,
     "roots": [

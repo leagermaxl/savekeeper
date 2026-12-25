@@ -382,6 +382,7 @@ impl ScanPipeline {
                 collectors: opts.collectors,
                 llm: opts.llm,
                 max_depth: Some(max_depth),
+                exclude_digest: Some(self.config.scan.exclude_digest()),
             },
             findings,
             unknown_summaries,

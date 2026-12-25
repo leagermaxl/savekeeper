@@ -142,6 +142,7 @@ fn report(findings: Vec<Finding>) -> ScanReport {
             collectors: CollectorToggles::default(),
             llm: LlmMode::Off,
             max_depth: None,
+            exclude_digest: None,
         },
         findings,
         unknown_summaries: vec![],

@@ -91,6 +91,7 @@ fn request(findings: Vec<Finding>, format: BackupFormat, parent_dir: &Path) -> B
             collectors: CollectorToggles::default(),
             llm: LlmMode::Off,
             max_depth: None,
+            exclude_digest: None,
         },
         findings,
         unknown_summaries: vec![],

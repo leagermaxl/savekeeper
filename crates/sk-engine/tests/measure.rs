@@ -199,6 +199,35 @@ async fn bad_exclude_globs_fall_back_to_builtin() {
     assert_eq!(app.stats.as_ref().unwrap().total_bytes, 42);
 }
 
+/// The fingerprint of the exclusions the scan used, never the exclusions themselves.
+#[tokio::test]
+async fn report_has_the_exclude_digest() {
+    let mut digests = Vec::new();
+    for globs in [vec![], vec!["*maxim-secret*".to_owned()]] {
+        let mut config = Config::default();
+        config.scan.exclude_globs = globs;
+        let expected = config.scan.exclude_digest();
+        let pipeline = ScanPipeline::new(Arc::new(config))
+            .with_environment(env())
+            .with_scanner(scanner())
+            .with_games_registry(Arc::new(MemRegistry::new()))
+            .with_system_registry(Arc::new(MemRegistry::new()))
+            .with_collector(Arc::new(SystemCollector::with_exporters(Vec::new())))
+            .with_collector(Arc::new(Rules));
+        let (tx, _rx) = unbounded_channel();
+        let report = pipeline
+            .run(ScanOptions::default(), tx, CancellationToken::new())
+            .await
+            .unwrap();
+        // Without exclusions too: the first one added after the scan must be noticed.
+        assert_eq!(report.options.exclude_digest, Some(expected));
+        let json = serde_json::to_string(&report).unwrap();
+        assert!(!json.contains("maxim-secret"), "{json}");
+        digests.push(report.options.exclude_digest);
+    }
+    assert_ne!(digests[0], digests[1]);
+}
+
 /// The error quotes the pattern, which can be a path in the profile.
 #[tokio::test]
 async fn bad_exclude_globs_do_not_name_the_user() {

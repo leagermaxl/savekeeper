@@ -1,5 +1,6 @@
 //! Small config sections: ui, scan, games, system, backup, updates (SPEC-01 §4.8.2).
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -68,6 +69,27 @@ impl Default for ScanConfig {
             max_depth: 32,
             ignored_templates: Vec::new(),
         }
+    }
+}
+
+impl ScanConfig {
+    /// Fingerprint of `exclude_globs` (SPEC-02 §6): 64 hex characters of a hash that does
+    /// not depend on the order, outer spaces, empty entries and duplicates. A report keeps
+    /// it instead of the globs, which may name the user. An empty list has one too.
+    pub fn exclude_digest(&self) -> String {
+        // Trimmed and skipped as in `ExcludeSet::with_user` (SPEC-03 §4.6).
+        let globs: BTreeSet<&str> = self
+            .exclude_globs
+            .iter()
+            .map(|glob| glob.trim())
+            .filter(|glob| !glob.is_empty())
+            .collect();
+        let mut text = String::from("savekeeper-exclude-v1\n");
+        for glob in globs {
+            // With the length in bytes, different lists never give the same text.
+            text.push_str(&format!("{}:{glob}\n", glob.len()));
+        }
+        blake3::hash(text.as_bytes()).to_hex().to_string()
     }
 }
 
