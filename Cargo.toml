@@ -110,6 +110,11 @@ expect_used = "warn"
 dbg_macro = "warn"
 todo = "warn"
 
+# Full debug information made .pdb files most of `target/` (100 of 137 GB). Backtraces keep
+# files and lines; to see variables in a debugger set CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
+
 # sk-games/build.rs compresses the ~17 MB Ludusavi snapshot at zstd level 19, and tests
 # decompress it: build the zstd C library optimized in dev and test builds too.
 [profile.dev.package.zstd-sys]
