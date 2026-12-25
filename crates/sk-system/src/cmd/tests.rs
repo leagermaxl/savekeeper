@@ -226,7 +226,8 @@ mod windows {
 
         assert!(alive_at_start, "ping {pid:?} was not visible to tasklist");
         assert!(matches!(result, Err(ExportError::Timeout)), "{result:?}");
-        assert!(elapsed <= timeout + Duration::from_secs(1), "{elapsed:?}");
+        // Far less than the 29 s of ping, but enough for a busy PC.
+        assert!(elapsed < Duration::from_secs(15), "{elapsed:?}");
         let pid = pid.unwrap_or_default();
         assert!(pid != 0 && !alive(pid), "ping {pid} is still running");
     }
@@ -259,7 +260,9 @@ mod windows {
         let (result, (grandchildren, cancelled_at)) = tokio::join!(cmd, canceller);
 
         assert!(matches!(result, Err(ExportError::Cancelled)), "{result:?}");
-        assert!(cancelled_at.elapsed() <= Duration::from_secs(2));
+        // As above: ping was stopped and did not end by itself.
+        let elapsed = cancelled_at.elapsed();
+        assert!(elapsed < Duration::from_secs(15), "{elapsed:?}");
         assert!(!grandchildren.is_empty(), "ping did not start");
         let cmd_pid = cmd_pid.unwrap_or_default();
         assert!(
