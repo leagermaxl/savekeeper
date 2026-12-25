@@ -195,6 +195,109 @@ fn without_a_tag_nothing_is_removed() {
     assert!(before.is_subset(&scans.names()));
 }
 
+/// Ten scans while the clock was a year ahead, then it was corrected: the scans made
+/// after that stay, and those from the future go, the earliest first.
+#[test]
+fn reports_from_the_future_go_first() {
+    let scans = Scans::new();
+    let now = OffsetDateTime::now_utc();
+    let at = |n: u128, finished_at| ScanReport {
+        finished_at,
+        ..report(n, Some(OWN))
+    };
+    let second = |n: u128| time::Duration::seconds(i64::try_from(n).unwrap());
+    for n in 1..=10 {
+        scans.put(&at(n, now + time::Duration::days(365) + second(n)));
+    }
+    for n in 11..=22 {
+        let normal = at(n, now - time::Duration::hours(1) + second(n));
+        scans.put(&normal);
+        save(scans.dir(), &normal).unwrap();
+        for other in 1..=n {
+            assert_eq!(scans.has(other), other + 10 > n, "{other} after {n}");
+        }
+    }
+}
+
+/// The clock was three hours ahead for one scan (two systems on one computer) and was
+/// corrected: that scan is the last one made, and it stays next to ten older ones.
+#[test]
+fn a_clock_some_hours_ahead_is_not_the_future() {
+    let scans = Scans::new();
+    let now = OffsetDateTime::now_utc();
+    scans.put_own(1..=10);
+    let ahead = ScanReport {
+        finished_at: now + time::Duration::hours(3),
+        ..report(11, Some(OWN))
+    };
+    scans.put(&ahead);
+    let next = ScanReport {
+        finished_at: now,
+        ..report(12, Some(OWN))
+    };
+    save(scans.dir(), &next).unwrap();
+    assert!(scans.has(11) && scans.path(12, REPORT).exists());
+    assert!(!scans.has(1) && !scans.has(2) && scans.has(3));
+}
+
+/// Another SaveKeeper finished after this scan and saved first: not the future.
+#[test]
+fn a_report_saved_meanwhile_stays() {
+    let scans = Scans::new();
+    scans.put_own(1..=10);
+    scans.put_own([12]);
+    save(scans.dir(), &report(11, Some(OWN))).unwrap();
+    assert!(scans.has(12) && !scans.has(1) && !scans.has(2) && scans.has(3));
+}
+
+#[test]
+fn a_failed_write_leaves_no_temporary_file() {
+    let scans = Scans::new();
+    // The final name is taken by a folder: the rename fails.
+    let taken = scans.path(1, REPORT);
+    std::fs::create_dir(&taken).unwrap();
+    std::fs::write(taken.join("mine.txt"), "x").unwrap();
+    let foreign = scans.path(2, ".json.tmp");
+    std::fs::write(&foreign, "x").unwrap();
+    assert!(save(scans.dir(), &report(1, Some(OWN))).is_err());
+    assert!(taken.join("mine.txt").exists() && foreign.exists());
+    assert_eq!(scans.names().len(), 2, "{:?}", scans.names());
+
+    // What a crash left is replaced.
+    save(scans.dir(), &report(2, Some(OWN))).unwrap();
+    assert!(!foreign.exists() && scans.path(2, REPORT).exists());
+}
+
+#[test]
+fn a_folder_named_as_the_temporary_file_stays() {
+    let scans = Scans::new();
+    let path = scans.path(1, REPORT);
+    std::fs::write(&path, "before").unwrap();
+    let folder = scans.path(1, ".json.tmp");
+    std::fs::create_dir(&folder).unwrap();
+    assert!(save(scans.dir(), &report(1, Some(OWN))).is_err());
+    assert!(folder.is_dir());
+    assert_eq!(std::fs::read(&path).unwrap(), b"before");
+}
+
+/// Somebody holds the final file: it keeps its content, and the original error comes back.
+#[cfg(windows)]
+#[test]
+fn a_locked_file_keeps_its_content() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let scans = Scans::new();
+    let path = scans.path(1, REPORT);
+    std::fs::write(&path, "before").unwrap();
+    let mut options = std::fs::OpenOptions::new();
+    let lock = options.read(true).share_mode(1).open(&path).unwrap();
+    let error = save(scans.dir(), &report(1, Some(OWN))).unwrap_err();
+    assert!(error.raw_os_error().is_some(), "{error:?}");
+    drop(lock);
+    assert_eq!(std::fs::read(&path).unwrap(), b"before");
+    assert_eq!(scans.names().len(), 1);
+}
+
 /// The clock was wrong: all others are newer.
 #[test]
 fn the_new_report_is_never_removed() {
@@ -315,6 +418,15 @@ fn links_are_not_followed() {
     junction(&link, outside.dir());
     save(&link, &report(13, Some(OWN))).unwrap();
     assert!(before.is_subset(&outside.names()));
+
+    // A junction in place of the temporary file.
+    let scans = Scans::new();
+    let tmp = scans.path(1, ".json.tmp");
+    junction(&tmp, outside.dir());
+    let before = outside.names();
+    save(scans.dir(), &report(1, Some(OWN))).unwrap_err();
+    assert!(std::fs::symlink_metadata(&tmp).is_ok());
+    assert_eq!(outside.names(), before);
 
     // A junction in place of a report and of a selection.
     let scans = Scans::new();

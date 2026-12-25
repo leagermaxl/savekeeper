@@ -199,6 +199,41 @@ async fn bad_exclude_globs_fall_back_to_builtin() {
     assert_eq!(app.stats.as_ref().unwrap().total_bytes, 42);
 }
 
+/// The error quotes the pattern, which can be a path in the profile.
+#[tokio::test]
+async fn bad_exclude_globs_do_not_name_the_user() {
+    let mut env = env();
+    env.user_name = "maxim".to_owned();
+    let mut config = Config::default();
+    config.scan.exclude_globs = vec![r"C:\Users\Maxim\a[b".to_owned()];
+    let pipeline = ScanPipeline::new(Arc::new(config))
+        .with_environment(env)
+        .with_scanner(scanner())
+        .with_games_registry(Arc::new(MemRegistry::new()))
+        .with_system_registry(Arc::new(MemRegistry::new()))
+        .with_collector(Arc::new(SystemCollector::with_exporters(Vec::new())))
+        .with_collector(Arc::new(Rules));
+    let (tx, mut rx) = unbounded_channel();
+    let report = pipeline
+        .run(ScanOptions::default(), tx, CancellationToken::new())
+        .await
+        .unwrap();
+    let bad = report
+        .issues
+        .iter()
+        .find(|i| i.message_key == "issue.scan.bad_exclude_globs")
+        .unwrap();
+    let error = &bad.message_args["error"];
+    assert!(error.contains("Users/<redacted>/a[b"), "{error}");
+    // The event has the same text.
+    rx.close();
+    let mut sent = Vec::new();
+    while let Ok(event) = rx.try_recv() {
+        sent.push(event);
+    }
+    assert!(sent.contains(&Event::Issue { issue: bad.clone() }));
+}
+
 async fn run_with_depth(config_depth: u32, scan_depth: Option<u32>) -> (u64, Option<u32>) {
     let mut config = Config::default();
     config.scan.max_depth = config_depth;

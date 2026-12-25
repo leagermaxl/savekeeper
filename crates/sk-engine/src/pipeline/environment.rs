@@ -11,6 +11,7 @@ use sk_core::env::Environment;
 use sk_core::error::EngineError;
 use sk_core::fs::FsScanner;
 use sk_core::model::{CollectorToggles, ScanIssue};
+use sk_core::privacy::redact;
 use sk_core::registry::{RegistryReader, SystemRegistry};
 use sk_core::CancellationToken;
 use sk_games::GamesCollector;
@@ -86,7 +87,11 @@ async fn enrich(
         Ok(out) => out,
         Err(error) => {
             let issues = if error.is_panic() {
-                vec![issue(GAMES_ID, "collector.panicked", &error.to_string())]
+                vec![issue(
+                    GAMES_ID,
+                    "collector.panicked",
+                    &redact(&error.to_string(), &backup),
+                )]
             } else {
                 Vec::new()
             };

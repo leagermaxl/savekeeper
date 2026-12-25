@@ -26,6 +26,7 @@ use sk_core::model::{
     ScanIssue, ScanOptionsSnapshot, ScanReport, Totals,
 };
 use sk_core::path::PathSet;
+use sk_core::privacy::redact;
 use sk_core::registry::RegistryReader;
 use sk_core::template::PathTemplate;
 use sk_core::CancellationToken;
@@ -307,7 +308,11 @@ impl ScanPipeline {
         let excludes = match ExcludeSet::with_user(&ctx.env, &self.config.scan.exclude_globs) {
             Ok(set) => set,
             Err(error) => {
-                let mut issue = issue("engine", "issue.scan.bad_exclude_globs", &error.to_string());
+                let mut issue = issue(
+                    "engine",
+                    "issue.scan.bad_exclude_globs",
+                    &redact(&error.to_string(), &ctx.env),
+                );
                 issue.severity = IssueSeverity::Warning;
                 acc.push_issue(issue, run);
                 ExcludeSet::builtin(&ctx.env)
@@ -337,7 +342,8 @@ impl ScanPipeline {
                     .into_iter()
                     .map(|f| Finding { stats: None, ..f })
                     .collect();
-                acc.push_issue(issue("engine", "measure.panicked", &error.to_string()), run);
+                let error = redact(&error.to_string(), &ctx.env);
+                acc.push_issue(issue("engine", "measure.panicked", &error), run);
             }
         }
     }
@@ -355,7 +361,7 @@ impl ScanPipeline {
         // (SPEC-09 §4.8): category order, then score descending.
         let Accumulated {
             findings,
-            mut issues,
+            issues,
             unknown_summaries,
             totals,
             ..
@@ -379,20 +385,24 @@ impl ScanPipeline {
             },
             findings,
             unknown_summaries,
-            issues: Vec::new(),
+            issues,
             totals,
             owner: env.owner_tag(),
         };
         if let Some(dir) = &self.scans_dir {
             if let Err(error) = reports::save(dir, &report) {
-                let issue = issue("engine", "report.save_failed", &error.to_string());
+                let issue = issue(
+                    "engine",
+                    "report.save_failed",
+                    &redact(&error.to_string(), env),
+                );
                 run.send(Event::Issue {
                     issue: issue.clone(),
                 });
-                issues.push(issue);
+                // Only in the returned report: this one is not saved.
+                report.issues.push(issue);
             }
         }
-        report.issues = issues;
         Ok(report)
     }
 }

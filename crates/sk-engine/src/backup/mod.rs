@@ -17,6 +17,7 @@ use sk_core::env::Environment;
 use sk_core::events::{Event, EventSink, ThrottledSink};
 use sk_core::fs::FsScanner;
 use sk_core::model::{FindingId, IssueSeverity, ScanReport};
+use sk_core::privacy::redact;
 use sk_core::registry::{RegistryReader, SystemRegistry};
 use sk_core::win::elevation::{AlreadyElevatedBroker, ElevationBroker, ShellRunasBroker};
 use sk_core::CancellationToken;
@@ -216,7 +217,8 @@ impl BackupJob {
     /// that do not parse.
     fn excludes(&self, env: &Environment, events: &EventSink) -> ExcludeSet {
         ExcludeSet::with_user(env, &self.config.scan.exclude_globs).unwrap_or_else(|error| {
-            let mut issue = issue("engine", "issue.scan.bad_exclude_globs", &error.to_string());
+            let error = redact(&error.to_string(), env);
+            let mut issue = issue("engine", "issue.scan.bad_exclude_globs", &error);
             issue.severity = IssueSeverity::Warning;
             // Nobody listening is not an error.
             let _ = events.send(Event::Issue { issue });

@@ -24,6 +24,7 @@ use std::sync::Arc;
 use sk_core::collector::CollectContext;
 use sk_core::events::EventSink;
 use sk_core::model::{Category, Finding, FolderSummary, IssueSeverity, LlmMode, ScanIssue, Target};
+use sk_core::privacy::redact;
 use sk_core::template::PathTemplate;
 use sk_core::CancellationToken;
 use sk_llm::{
@@ -126,7 +127,10 @@ impl ScanPipeline {
         let output = match classify_task(runner, items, &ctx.events, &ctx.cancel).await {
             Ok(output) => output,
             Err(error) => {
-                acc.push_issue(issue("engine", "classify.panicked", &error), run);
+                acc.push_issue(
+                    issue("engine", "classify.panicked", &redact(&error, &ctx.env)),
+                    run,
+                );
                 return;
             }
         };

@@ -475,12 +475,14 @@ async fn exclusions_of_the_config_are_used() {
     assert!(!events.iter().any(|e| matches!(e, Event::Issue { .. })));
 
     // As in the scan, bad globs are reported and only the built-in exclusions are used.
-    pc.config.scan.exclude_globs = vec!["[".to_owned(), "*.tmp".to_owned()];
+    pc.env.user_name = "maxim".to_owned();
+    pc.config.scan.exclude_globs = vec!["maxim [".to_owned(), "*.tmp".to_owned()];
     let (result, events) = run(&pc, &pc.job(), &findings, CancellationToken::new()).await;
     let saved = contents(&result.unwrap().output_path);
     assert_saved(&saved, &[&findings[0]], &[]);
     assert!(events
         .iter()
         .any(|event| matches!(event, Event::Issue { issue }
-        if issue.message_key == "issue.scan.bad_exclude_globs")));
+        if issue.message_key == "issue.scan.bad_exclude_globs"
+            && issue.message_args["error"].contains("<redacted> ["))));
 }

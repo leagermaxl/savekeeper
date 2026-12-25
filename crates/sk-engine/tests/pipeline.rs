@@ -381,6 +381,48 @@ async fn reports_are_saved_and_pruned() {
     }
 }
 
+#[tokio::test]
+async fn saved_report_has_the_issues_of_the_scan() {
+    let dir = tempfile::tempdir().unwrap();
+    let scan = |scans: PathBuf| async move {
+        let pipeline = pipeline()
+            .with_collector(Fake::new("system", Behavior::Fail))
+            .with_scans_dir(scans);
+        let (tx, mut rx) = unbounded_channel();
+        let report = pipeline
+            .run(ScanOptions::default(), tx, CancellationToken::new())
+            .await
+            .unwrap();
+        let keys: Vec<String> = report
+            .issues
+            .iter()
+            .map(|i| i.message_key.clone())
+            .collect();
+        let sent = drain(&mut rx).into_iter().filter_map(|e| match e {
+            Event::Issue { issue } => Some(issue.message_key),
+            _ => None,
+        });
+        assert_eq!(sent.collect::<Vec<_>>(), keys);
+        (report, keys)
+    };
+
+    let scans = dir.path().join("scans");
+    let (report, keys) = scan(scans.clone()).await;
+    assert_eq!(keys, ["collector.failed"]);
+    let saved = std::fs::read_to_string(scans.join(format!("{}.json", report.scan_id))).unwrap();
+    assert_eq!(
+        sk_core::model::ScanReport::from_json(&saved).unwrap(),
+        report
+    );
+
+    // A file in place of the folder: the scan is not lost.
+    let file = dir.path().join("file");
+    std::fs::write(&file, "x").unwrap();
+    let (_, keys) = scan(file.clone()).await;
+    assert_eq!(keys, ["collector.failed", "report.save_failed"]);
+    assert_eq!(std::fs::read(&file).unwrap(), b"x");
+}
+
 /// Lists `dir` through the context's scanner and records what it saw.
 struct ListDir {
     dir: PathBuf,

@@ -6,7 +6,7 @@ mod tests;
 
 use std::cmp::Reverse;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -80,12 +80,30 @@ pub(crate) fn save(dir: &Path, report: &ScanReport) -> io::Result<PathBuf> {
     Ok(path)
 }
 
+/// Writes `<path>.tmp` and renames it to `path`. If that fails, `path` is as it was and
+/// the temporary file is removed.
 fn write_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
     let json = serde_json::to_vec_pretty(value).map_err(io::Error::other)?;
-    std::fs::write(&tmp, json)?;
-    std::fs::rename(&tmp, path)
+    // A link would be written through.
+    if std::fs::symlink_metadata(&tmp).is_ok_and(|m| !m.is_file()) {
+        return Err(io::Error::other(
+            "the name of the temporary file is taken by a folder or a link",
+        ));
+    }
+    // A file that cannot be created or opened is not ours to remove.
+    let mut file = File::create(&tmp)?;
+    let written = file.write_all(&json);
+    drop(file);
+    let result = written.and_then(|()| std::fs::rename(&tmp, path));
+    if result.is_err() && is_regular_file(&tmp) {
+        if let Err(error) = std::fs::remove_file(&tmp) {
+            tracing::warn!(%error, "a temporary file of a scan is not removed");
+        }
+    }
+    result
 }
 
 /// `<dir>/<id><suffix>`.

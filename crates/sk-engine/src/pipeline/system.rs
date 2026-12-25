@@ -9,6 +9,7 @@ use std::sync::Arc;
 use sk_core::collector::Collector;
 use sk_core::env::Environment;
 use sk_core::model::ScanIssue;
+use sk_core::privacy::redact;
 use sk_core::registry::{RegistryReader, SystemRegistry};
 use sk_system::SystemCollector;
 
@@ -78,9 +79,13 @@ async fn enrich(
     match task.await {
         Ok(env) => (env, None),
         Err(error) => {
-            let issue = error
-                .is_panic()
-                .then(|| issue(SYSTEM_ID, "collector.panicked", &error.to_string()));
+            let issue = error.is_panic().then(|| {
+                issue(
+                    SYSTEM_ID,
+                    "collector.panicked",
+                    &redact(&error.to_string(), &backup),
+                )
+            });
             (backup, issue)
         }
     }

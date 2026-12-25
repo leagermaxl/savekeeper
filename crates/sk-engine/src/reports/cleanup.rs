@@ -16,13 +16,17 @@ use std::path::Path;
 
 use serde::Deserialize;
 use sk_core::model::ScanReport;
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{file, is_regular_file, scan_ids, REPORT, SELECTION, SUMMARY};
 
 /// Number of reports of one owner kept in `scans/`.
 pub(super) const KEEP_REPORTS: usize = 10;
+
+/// A report is from the future if it is later than now by more than this. A clock some
+/// hours ahead (two systems on one computer) must not cost the scan just made.
+const AHEAD: Duration = Duration::days(1);
 
 /// The fields of a report the cleanup decides by. The rest is skipped while reading, so
 /// a large report does not get into memory.
@@ -38,6 +42,9 @@ struct Header {
 
 /// Keeps `current` and the newest other reports of its owner, [`KEEP_REPORTS`] in all.
 /// Failures are only logged: the next cleanup tries again.
+///
+/// Reports from the future ([`AHEAD`]) rank as the oldest: the clock ran ahead and was
+/// corrected, and otherwise each new scan would remove the one before it.
 pub(super) fn remove_old(dir: &Path, current: &ScanReport) {
     let Some(owner) = current.owner.as_deref() else {
         return;
@@ -56,7 +63,12 @@ pub(super) fn remove_old(dir: &Path, current: &ScanReport) {
         .filter_map(|id| read_header(dir, id))
         .filter(|report| report.owner.as_deref() == Some(owner))
         .collect();
-    old.sort_by_key(|report| (Reverse(report.finished_at), report.scan_id));
+    // Not from the end of this scan: another SaveKeeper may have saved a report since.
+    let future = OffsetDateTime::now_utc().max(current.finished_at) + AHEAD;
+    old.sort_by_key(|report| {
+        let ahead = report.finished_at > future;
+        (ahead, Reverse(report.finished_at), report.scan_id)
+    });
     for report in old.iter().skip(KEEP_REPORTS - 1) {
         if let Err(error) = remove(dir, report.scan_id) {
             tracing::warn!(%error, scan_id = %report.scan_id, "an old scan report is not removed");
