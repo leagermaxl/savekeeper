@@ -9,6 +9,7 @@
 //! below the excluded folder, so a walk started inside one visits nothing
 //! (`measure` uses [`ExcludeSet::names_only`] for such explicit roots).
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -151,29 +152,7 @@ impl ExcludeSet {
     /// `**\build\out`) and also excludes everything below the matched path.
     pub fn with_user(env: &Environment, globs: &[String]) -> Result<Self, globset::Error> {
         let mut set = Self::builtin(env);
-        let mut names = GlobSetBuilder::new();
-        let mut paths = GlobSetBuilder::new();
-        let (mut has_names, mut has_paths) = (false, false);
-        for g in globs {
-            let g = g.trim().replace('\\', "/");
-            if g.is_empty() {
-                continue;
-            }
-            if g.contains('/') {
-                // `D:\Games\` names the folder `D:\Games`.
-                let base = match g.trim_end_matches('/') {
-                    "" => g.as_str(),
-                    base => base,
-                };
-                paths.add(glob(base)?).add(glob(&format!("{base}/**"))?);
-                has_paths = true;
-            } else {
-                names.add(glob(&g)?);
-                has_names = true;
-            }
-        }
-        set.user_names = has_names.then(|| names.build()).transpose()?;
-        set.user_paths = has_paths.then(|| paths.build()).transpose()?;
+        (set.user_names, set.user_paths) = user_glob_sets(globs)?;
         Ok(set)
     }
 
@@ -251,9 +230,49 @@ impl PathFilter for ExcludeSet {
     }
 }
 
-/// A case-insensitive glob where `*` does not cross `/`.
+/// Compiles user globs by the rules of [`ExcludeSet::with_user`] into a set for
+/// entry names and a set for [`glob_path`]s; an empty set is `None`.
+pub(crate) fn user_glob_sets(
+    globs: &[String],
+) -> Result<(Option<GlobSet>, Option<GlobSet>), globset::Error> {
+    let mut names = GlobSetBuilder::new();
+    let mut paths = GlobSetBuilder::new();
+    let (mut has_names, mut has_paths) = (false, false);
+    for g in globs {
+        let g = g.trim().replace('\\', "/");
+        if g.is_empty() {
+            continue;
+        }
+        if g.contains('/') {
+            // `D:\Games\` names the folder `D:\Games`.
+            let base = match g.trim_end_matches('/') {
+                "" => g.as_str(),
+                base => base,
+            };
+            paths.add(glob(base)?).add(glob(&format!("{base}/**"))?);
+            has_paths = true;
+        } else {
+            names.add(glob(&g)?);
+            has_names = true;
+        }
+    }
+    Ok((
+        has_names.then(|| names.build()).transpose()?,
+        has_paths.then(|| paths.build()).transpose()?,
+    ))
+}
+
+/// A case-insensitive glob where `*` does not cross `/`; matched against
+/// lowercase text.
 fn glob(pattern: &str) -> Result<globset::Glob, globset::Error> {
-    GlobBuilder::new(pattern)
+    // `globset` folds the case of ASCII letters only. ASCII patterns are left
+    // alone, so that ranges like `[A-_]` keep their meaning.
+    let pattern = if pattern.is_ascii() {
+        Cow::Borrowed(pattern)
+    } else {
+        Cow::Owned(pattern.to_lowercase())
+    };
+    GlobBuilder::new(&pattern)
         .case_insensitive(true)
         .literal_separator(true)
         .build()
@@ -270,8 +289,14 @@ fn in_drive_root(abs: &Path) -> bool {
 
 /// `abs` as a lowercase `/`-separated string for glob matching, without the
 /// `\\?\` prefix: `\\?\C:\Users\Max` → `c:/users/max`, `/home/max` → `/home/max`.
-fn glob_path(abs: &Path) -> String {
-    let lower = |s: &OsStr| s.to_string_lossy().to_lowercase();
+pub(crate) fn glob_path(abs: &Path) -> String {
+    plain_path(abs).to_lowercase()
+}
+
+/// `abs` as a `/`-separated string in its own case, without the `\\?\` prefix
+/// and trailing separators.
+pub(crate) fn plain_path(abs: &Path) -> String {
+    let text = |s: &OsStr| s.to_string_lossy().into_owned();
     let mut parts = Vec::new();
     let mut prefix = None;
     let mut rooted = false;
@@ -280,18 +305,18 @@ fn glob_path(abs: &Path) -> String {
             Component::Prefix(p) => {
                 prefix = Some(match p.kind() {
                     Prefix::Disk(d) | Prefix::VerbatimDisk(d) => {
-                        format!("{}:", char::from(d).to_ascii_lowercase())
+                        format!("{}:", char::from(d))
                     }
                     Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) => {
-                        format!("//{}/{}", lower(server), lower(share))
+                        format!("//{}/{}", text(server), text(share))
                     }
-                    Prefix::Verbatim(name) | Prefix::DeviceNS(name) => lower(name),
+                    Prefix::Verbatim(name) | Prefix::DeviceNS(name) => text(name),
                 });
             }
             Component::RootDir => rooted = true,
             Component::CurDir => {}
             Component::ParentDir => parts.push("..".to_owned()),
-            Component::Normal(name) => parts.push(lower(name)),
+            Component::Normal(name) => parts.push(text(name)),
         }
     }
     let joined = parts.join("/");

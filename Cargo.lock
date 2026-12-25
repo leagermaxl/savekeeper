@@ -4270,6 +4270,7 @@ dependencies = [
  "sk-core",
  "sk-testkit",
  "tempfile",
+ "thiserror 2.0.21",
  "time",
  "tokio",
  "windows",
