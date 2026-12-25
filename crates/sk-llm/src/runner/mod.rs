@@ -11,7 +11,7 @@ mod issues;
 mod plan;
 pub(crate) mod setup;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -58,6 +58,8 @@ pub struct ClassifyRunner {
     cache: Mutex<CacheSlot>,
     cfg: LlmConfig,
     env: Environment,
+    /// Cache keys that may be sent ([`Self::with_preview`]); `None`: any.
+    previewed: Option<HashSet<String>>,
 }
 
 /// The cache, or why it could not be opened (then nothing is cached).
@@ -133,6 +135,7 @@ impl ClassifyRunner {
             cache: Mutex::new(cache),
             cfg,
             env,
+            previewed: None,
         }
     }
 
@@ -160,10 +163,7 @@ impl ClassifyRunner {
     /// without cache hits, selected and sorted as in a run, with the cost
     /// estimate of that many items. No privacy check, no request.
     pub fn preview(&self, items: &[ClassifyItem]) -> RequestPreview {
-        let plan = self.plan(items.to_vec(), false);
-        let send: Vec<ClassifyItem> = plan.send.into_iter().map(|g| g.item).collect();
-        let cost = self.estimate_cost(send.len()).map(|e| e.usd);
-        RequestPreview::new(&self.info(), &send, cost)
+        self.preview_of(self.plan(items.to_vec(), false))
     }
 
     /// Cost estimate of classifying `n_items` items; `None` for local
@@ -204,7 +204,7 @@ impl ClassifyRunner {
                 "llm.privacy_blocked",
                 Some(g.item.summary.path.as_str().to_owned()),
                 vec![
-                    ("reason", violation.to_string()),
+                    ("reason", violation.code().to_owned()),
                     ("count", g.ids.len().to_string()),
                 ],
             ));
@@ -440,7 +440,9 @@ impl ClassifyRunner {
             }
         }
         let limit = usize::try_from(self.cfg.max_items_per_scan).unwrap_or(usize::MAX);
-        let (mut send, dropped) = plan::select(rest, limit, time::OffsetDateTime::now_utc());
+        let unseen = self.take_unseen(&mut rest);
+        let (mut send, mut dropped) = plan::select(rest, limit, time::OffsetDateTime::now_utc());
+        dropped.extend(unseen);
         plan::sort(&mut send);
         Plan {
             cached,

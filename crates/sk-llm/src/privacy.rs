@@ -31,6 +31,29 @@ pub enum PrivacyViolation {
     Token,
 }
 
+impl PrivacyViolation {
+    /// Every value.
+    pub const ALL: [Self; 5] = [
+        Self::UserName,
+        Self::MachineName,
+        Self::AbsolutePath,
+        Self::Email,
+        Self::Token,
+    ];
+
+    /// Argument `reason` of the issue `llm.privacy_blocked`; the UI text is
+    /// `llm.privacy_reason.<code>`.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::UserName => "user_name",
+            Self::MachineName => "machine_name",
+            Self::AbsolutePath => "absolute_path",
+            Self::Email => "email",
+            Self::Token => "token",
+        }
+    }
+}
+
 /// Checks the serialized JSON of one element before sending (§4.8).
 ///
 /// Looks for, in this order: the user name and the machine name (whole

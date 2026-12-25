@@ -6,8 +6,9 @@ use std::collections::HashMap;
 use sk_core::model::FolderSummary;
 use time::OffsetDateTime;
 
+use super::{ClassifyRunner, Plan};
 use crate::request::item_for_prompt;
-use crate::{cache_key, ClassifierInfo, ClassifyItem};
+use crate::{cache_key, ClassifierInfo, ClassifyItem, RequestPreview};
 
 /// Upper bound of the input of one batch: the summed length, in characters,
 /// of the items as they are sent ([`item_for_prompt`](crate::item_for_prompt)).
@@ -32,6 +33,40 @@ pub(crate) struct Group {
     pub ids: Vec<String>,
     /// Characters of the sent JSON of `item`.
     pub chars: usize,
+}
+
+impl ClassifyRunner {
+    /// [`preview`](Self::preview) of `items`, and the runner limited to it:
+    /// [`run`](Self::run) sends no element the preview did not count. The user
+    /// consents to that preview (§4.8), so an element blocked by the privacy
+    /// check is not replaced by one over the limit, and a cache entry that
+    /// expires during the wait is not asked again. Such items count as skipped
+    /// in `llm.limit_reached`.
+    #[must_use]
+    pub fn with_preview(mut self, items: &[ClassifyItem]) -> (Self, RequestPreview) {
+        let plan = self.plan(items.to_vec(), false);
+        self.previewed = Some(plan.send.iter().map(|g| g.key.clone()).collect());
+        let preview = self.preview_of(plan);
+        (self, preview)
+    }
+
+    pub(super) fn preview_of(&self, plan: Plan) -> RequestPreview {
+        let send: Vec<ClassifyItem> = plan.send.into_iter().map(|g| g.item).collect();
+        let cost = self.estimate_cost(send.len()).map(|e| e.usd);
+        RequestPreview::new(&self.info(), &send, cost)
+    }
+
+    /// Moves the groups that were not in the preview out of `groups`.
+    pub(super) fn take_unseen(&self, groups: &mut Vec<Group>) -> Vec<Group> {
+        let Some(previewed) = &self.previewed else {
+            return Vec::new();
+        };
+        let (seen, unseen) = std::mem::take(groups)
+            .into_iter()
+            .partition(|g| previewed.contains(&g.key));
+        *groups = seen;
+        unseen
+    }
 }
 
 /// Groups `items` by cache key, in the order of their first occurrence.

@@ -102,6 +102,9 @@ pub struct RequestPreview {
     pub is_local: bool,
     /// Number of items to classify.
     pub item_count: usize,
+    /// Number of items sent with the beginning of file contents (§4.9),
+    /// counted over all items, not only [`sample`](Self::sample).
+    pub peek_count: usize,
     /// The first [`PREVIEW_SAMPLE_ITEMS`] items exactly as they are sent
     /// ([`item_for_prompt`]).
     pub sample: Vec<Value>,
@@ -122,6 +125,7 @@ impl RequestPreview {
             model: info.model.clone(),
             is_local: info.is_local,
             item_count: items.len(),
+            peek_count: items.iter().filter(|i| !i.peek.is_empty()).count(),
             sample: items
                 .iter()
                 .take(PREVIEW_SAMPLE_ITEMS)

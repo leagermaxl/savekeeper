@@ -248,10 +248,40 @@ async fn privacy_check_blocks_items_with_the_user_name() {
         blocked.and_then(|i| i.path.clone()).as_deref(),
         Some(r"{APPDATA}\Leaky")
     );
-    assert_eq!(
-        arg(blocked, "reason").as_deref(),
-        Some("contains the user name")
-    );
+    assert_eq!(arg(blocked, "reason").as_deref(), Some("user_name"));
+}
+
+/// The user consented to the preview: a blocked item is not replaced by one
+/// over the limit that the preview did not show (SPEC-08 §4.8).
+#[tokio::test]
+async fn after_a_preview_nothing_else_is_sent() {
+    let env = Environment::fake(Path::new("fake"));
+    let mut leaky = item_sized("leak", "Leaky", 3000, 1);
+    leaky.summary.sample_names = vec![format!("{}/notes.txt", env.user_name)];
+    let items = vec![
+        leaky,
+        item_sized("second", "Second", 2000, 1),
+        item_sized("third", "Third", 1000, 1),
+    ];
+    let cfg = LlmConfig {
+        max_items_per_scan: 2,
+        ..local_cfg()
+    };
+    let mock = Arc::new(mock_for(&items));
+
+    let dir = temp_dir();
+    let limited = runner(&mock, &dir, cfg.clone()).with_env(env.clone());
+    let (limited, preview) = limited.with_preview(&items);
+    assert_eq!(preview.item_count, 2);
+    let (out, _) = run(&limited, items.clone()).await;
+    assert_eq!(mock.calls(), [vec!["second"]]);
+    let limit = find(&out, "llm.limit_reached");
+    assert_eq!(arg(limit, "skipped").as_deref(), Some("1"));
+
+    // Without a preview the next folder takes the place.
+    let dir = temp_dir();
+    run(&runner(&mock, &dir, cfg).with_env(env), items).await;
+    assert_eq!(mock.calls()[1], ["second", "third"]);
 }
 
 #[tokio::test]

@@ -2,6 +2,7 @@
 
 mod builtin;
 mod classify;
+mod confirm;
 mod environment;
 mod games;
 mod heuristics;
@@ -36,6 +37,7 @@ use uuid::Uuid;
 use crate::reports;
 use crate::rules::BuiltinRules;
 use classify::BuiltinLlm;
+pub use confirm::CloudConfirmation;
 use games::BuiltinGames;
 use run::Run;
 use system::BuiltinSystem;

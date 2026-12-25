@@ -35,8 +35,14 @@ use tempfile::TempDir;
 use time::OffsetDateTime;
 use tokio::sync::mpsc::unbounded_channel;
 
+#[path = "classify/confirm.rs"]
+mod confirm;
+
 fn env() -> Environment {
-    Environment::fake(Path::new(if cfg!(windows) { r"C:\fake" } else { "/fake" }))
+    let mut env = Environment::fake(Path::new(if cfg!(windows) { r"C:\fake" } else { "/fake" }));
+    // No scan of the drives of this machine.
+    env.drives.clear();
+    env
 }
 
 fn app_data(name: &str) -> PathBuf {
