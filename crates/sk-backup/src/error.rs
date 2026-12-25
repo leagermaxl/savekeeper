@@ -101,6 +101,13 @@ pub enum BackupError {
         #[source]
         source: io::Error,
     },
+    /// The path given to [`remove_stale_partial`](crate::remove_stale_partial()) is not what
+    /// an interrupted backup leaves, or nothing is there; nothing was deleted.
+    #[error("{path} is not an unfinished backup of SaveKeeper, nothing was deleted")]
+    NotStalePartial {
+        /// The refused path.
+        path: PathBuf,
+    },
     /// Files of an unfinished backup could not be removed. The temporary folder among
     /// them may hold Wi-Fi keys, so the user must know.
     #[error("files of the unfinished backup could not be removed ({paths:?}): {source}")]
@@ -110,7 +117,8 @@ pub enum BackupError {
         /// The first OS error.
         #[source]
         source: io::Error,
-        /// Why the backup ended; `None` after [`abort`](crate::abort).
+        /// Why the backup ended; `None` after [`abort`](crate::abort) and
+        /// [`remove_stale_partial`](crate::remove_stale_partial()).
         cause: Option<Box<BackupError>>,
     },
 }

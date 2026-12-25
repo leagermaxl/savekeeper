@@ -121,14 +121,19 @@ impl BackupSession {
             // Open files cannot be removed.
             self.sink = None;
             self.log = None;
-            let mut files = vec![&mut self.partial];
-            if self.request.options.format == BackupFormat::Zip {
-                // That of a `dir` backup is in its folder.
-                files.push(&mut self.journal);
-            }
-            for file in files {
-                if let Err(e) = file.remove() {
-                    left.push((file.path().to_path_buf(), e));
+            // That of a `dir` backup is in its folder.
+            let journal = match self.request.options.format {
+                BackupFormat::Zip => self.journal.remove(),
+                BackupFormat::Dir => Ok(()),
+            };
+            let partial = self.partial.path().to_path_buf();
+            match journal {
+                Ok(()) => left.extend(self.partial.remove().err().map(|e| (partial, e))),
+                // Only the archive leads to the journal (`stale_partials`), so it stays too.
+                Err(e) => {
+                    self.partial.keep();
+                    left.push((partial, copy_of(&e)));
+                    left.push((self.journal.path().to_path_buf(), e));
                 }
             }
             None

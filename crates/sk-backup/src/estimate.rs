@@ -5,19 +5,19 @@
 
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use sk_core::config::BackupFormat;
 use sk_core::fs::{volume_info, VolumeInfo};
-use sk_core::model::{Category, Finding, FindingId, Sensitivity, Target};
+use sk_core::model::{Category, Finding, FindingId, ScanReport, Sensitivity, Target};
 use sk_core::path::{starts_with_ci, to_extended};
 
 use crate::error::BackupError;
-use crate::session::is_temp_name;
+use crate::stale::{stale_partials, StalePartial};
 use crate::types::{
     BackupEstimate, BackupOptions, BackupRequest, BackupTarget, EstimateBlocker, EstimateWarning,
-    FsKind, FsLimitSubject,
+    FsKind, FsLimitSubject, SizeEstimate,
 };
 
 const MIB: u64 = 1 << 20;
@@ -44,6 +44,37 @@ pub fn estimate(req: &BackupRequest) -> Result<BackupEstimate, BackupError> {
     Ok(evaluate(req, &probe))
 }
 
+/// Size of a backup of `selection` before a target is chosen (§4.6). [`estimate`] has the same
+/// numbers, because it calls this.
+///
+/// `required_bytes` is the free space the backup needs. A `dir` backup cannot be encrypted, so
+/// `encrypt` does not change its numbers.
+pub fn estimate_size(
+    report: &ScanReport,
+    selection: &BTreeSet<FindingId>,
+    format: BackupFormat,
+    compression_level: u8,
+    encrypt: bool,
+) -> SizeEstimate {
+    let (mut total_bytes, mut file_count, mut archive_bytes) = (0u64, 0u64, 0u64);
+    for finding in without_nested(&selected_findings(report, selection)) {
+        let Some(size) = size_of(finding) else {
+            continue;
+        };
+        total_bytes = total_bytes.saturating_add(size.bytes);
+        file_count = file_count.saturating_add(size.files);
+        let ratio = compression_permille(finding.category, compression_level);
+        archive_bytes = archive_bytes.saturating_add(scale(size.bytes, ratio, 1000));
+    }
+    let zip = format == BackupFormat::Zip;
+    SizeEstimate {
+        total_bytes,
+        file_count,
+        estimated_archive_bytes: archive_bytes,
+        required_bytes: required_bytes(archive_bytes, total_bytes, zip, encrypt),
+    }
+}
+
 /// What [`estimate`] learns about the target folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TargetProbe {
@@ -52,7 +83,7 @@ pub(crate) struct TargetProbe {
     /// A file can be created in the folder.
     pub writable: bool,
     /// `.partial` backups left in the folder (§5).
-    pub stale_partials: Vec<PathBuf>,
+    pub stale_partials: Vec<StalePartial>,
 }
 
 impl TargetProbe {
@@ -105,49 +136,20 @@ fn can_create_file(dir: &Path) -> bool {
     }
 }
 
-/// What interrupted backups left in `dir`: files `*.zip.partial` and `*.zip.age.partial`, and
-/// folders `*.partial` that contain `manifest.json`, `entries.jsonl` or `files/`, and
-/// temporary folders of a crashed backup that are not empty: they may hold Wi-Fi keys.
-///
-/// [`estimate`](estimate()) looks only into the target folder; such a temporary folder may
-/// also be in the data folder (SPEC-10 §4.3).
-pub fn stale_partials(dir: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(to_extended(dir)) else {
-        return Vec::new();
-    };
-    let mut found: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().to_lowercase();
-            if !name.ends_with(".partial") {
-                return None;
-            }
-            let kind = entry.file_type().ok()?;
-            let is_backup = if kind.is_file() {
-                name.ends_with(".zip.partial") || name.ends_with(".zip.age.partial")
-            } else if kind.is_dir() {
-                ["manifest.json", "entries.jsonl", "files"]
-                    .iter()
-                    .any(|marker| entry.path().join(marker).exists())
-                    || (is_temp_name(&name)
-                        && std::fs::read_dir(entry.path()).is_ok_and(|mut d| d.next().is_some()))
-            } else {
-                false
-            };
-            is_backup.then(|| dir.join(entry.file_name()))
-        })
-        .collect();
-    found.sort();
-    found
-}
-
 /// Applies the rules of §4.6 to the request and the inspected target.
 pub(crate) fn evaluate(req: &BackupRequest, probe: &TargetProbe) -> BackupEstimate {
-    let selected = selected_findings(req);
+    let selected = selected_findings(&req.report, &req.selection);
     let counted = without_nested(&selected);
-    let sizes = Sizes::of(&counted, req.options.compression_level);
     let encrypted = req.options.encryption.is_some();
     let zip = req.options.format == BackupFormat::Zip;
+    let size = estimate_size(
+        &req.report,
+        &req.selection,
+        req.options.format,
+        req.options.compression_level,
+        encrypted,
+    );
+    let details = Details::of(&counted);
 
     let mut blockers = Vec::new();
     if !zip && encrypted {
@@ -171,24 +173,23 @@ pub(crate) fn evaluate(req: &BackupRequest, probe: &TargetProbe) -> BackupEstima
     let fs_kind = probe.volume.as_ref().map_or_else(unknown_fs, fs_kind);
     let free_bytes = probe.volume.as_ref().map_or(0, |v| v.free_bytes);
     if probe.volume.is_some() {
-        let required = required_bytes(sizes.archive_bytes, sizes.total_bytes, zip, encrypted);
-        if free_bytes < required {
+        if free_bytes < size.required_bytes {
             blockers.push(EstimateBlocker::InsufficientSpace {
-                required_bytes: required,
+                required_bytes: size.required_bytes,
             });
         }
         if fs_kind == FsKind::Fat32 {
-            if let Some(largest) = sizes.largest_file.filter(|&b| b > FAT32_MAX_FILE) {
+            if let Some(largest) = details.largest_file.filter(|&b| b > FAT32_MAX_FILE) {
                 blockers.push(EstimateBlocker::FsLimit {
                     subject: FsLimitSubject::File,
                     bytes: largest,
                     max_bytes: FAT32_MAX_FILE,
                 });
             }
-            if zip && sizes.archive_bytes > FAT32_MAX_FILE {
+            if zip && size.estimated_archive_bytes > FAT32_MAX_FILE {
                 blockers.push(EstimateBlocker::FsLimit {
                     subject: FsLimitSubject::Archive,
-                    bytes: sizes.archive_bytes,
+                    bytes: size.estimated_archive_bytes,
                     max_bytes: FAT32_MAX_FILE,
                 });
             }
@@ -199,12 +200,14 @@ pub(crate) fn evaluate(req: &BackupRequest, probe: &TargetProbe) -> BackupEstima
     if probe.volume.as_ref().is_some_and(|v| v.system) {
         warnings.push(EstimateWarning::TargetOnSystemDrive);
     }
-    warnings.extend(
-        probe
-            .stale_partials
-            .iter()
-            .map(|path| EstimateWarning::StalePartial { path: path.clone() }),
-    );
+    if probe
+        .volume
+        .as_ref()
+        .is_some_and(|v| v.system_disk && !v.system)
+    {
+        warnings.push(EstimateWarning::TargetOnSystemDisk);
+    }
+    warnings.extend(probe.stale_partials.iter().cloned().map(Into::into));
     let sensitive = selected
         .iter()
         .filter(|f| f.sensitivity == Sensitivity::High || f.category == Category::Credentials)
@@ -224,42 +227,42 @@ pub(crate) fn evaluate(req: &BackupRequest, probe: &TargetProbe) -> BackupEstima
             warnings.push(EstimateWarning::RequiresElevation { ids });
         }
     }
-    if !sizes.unknown.is_empty() {
+    if !details.unknown.is_empty() {
         warnings.push(EstimateWarning::UnknownSize {
-            ids: sizes.unknown.clone(),
+            ids: details.unknown,
         });
     }
     warnings.extend(
-        sizes
+        details
             .huge
-            .iter()
-            .map(|(finding, bytes)| EstimateWarning::HugeFile {
-                finding: finding.clone(),
-                bytes: *bytes,
-            }),
+            .into_iter()
+            .map(|(finding, bytes)| EstimateWarning::HugeFile { finding, bytes }),
     );
-    if sizes.total_bytes >= LARGE_SELECTION_BYTES {
+    if size.total_bytes >= LARGE_SELECTION_BYTES {
         warnings.push(EstimateWarning::LargeSelection);
     }
 
     BackupEstimate {
-        total_bytes: sizes.total_bytes,
-        file_count: sizes.file_count,
-        estimated_archive_bytes: sizes.archive_bytes,
+        total_bytes: size.total_bytes,
+        file_count: size.file_count,
+        estimated_archive_bytes: size.estimated_archive_bytes,
         free_bytes,
         fs_kind,
-        largest_file_bytes: sizes.largest_file,
+        largest_file_bytes: details.largest_file,
         blockers,
         warnings,
     }
 }
 
 /// Selected findings in report order.
-fn selected_findings(req: &BackupRequest) -> Vec<&Finding> {
-    req.report
+fn selected_findings<'a>(
+    report: &'a ScanReport,
+    selection: &BTreeSet<FindingId>,
+) -> Vec<&'a Finding> {
+    report
         .findings
         .iter()
-        .filter(|f| req.selection.contains(&f.id))
+        .filter(|f| selection.contains(&f.id))
         .collect()
 }
 
@@ -279,50 +282,54 @@ pub(crate) fn without_nested<'a>(selected: &[&'a Finding]) -> Vec<&'a Finding> {
         .collect()
 }
 
-/// Sizes of the counted selection.
+/// Size of one finding.
+struct FindingSize {
+    bytes: u64,
+    files: u64,
+    largest_file: Option<u64>,
+}
+
+/// Size of `finding` as far as the scan knows it; `None` is [`EstimateWarning::UnknownSize`].
+fn size_of(finding: &Finding) -> Option<FindingSize> {
+    match (&finding.stats, &finding.target) {
+        (Some(stats), target) => Some(FindingSize {
+            bytes: stats.total_bytes,
+            files: stats.file_count,
+            largest_file: stats
+                .largest_file_bytes
+                .or_else(|| matches!(target, Target::File { .. }).then_some(stats.total_bytes)),
+        }),
+        (None, Target::Registry { .. } | Target::SystemExport { .. }) => Some(FindingSize {
+            bytes: EXPORT_ESTIMATE_BYTES,
+            files: 1,
+            largest_file: None,
+        }),
+        (None, Target::FileSet { .. } | Target::File { .. }) => None,
+    }
+}
+
+/// What the checks need to know about the counted findings besides their [`SizeEstimate`].
 #[derive(Debug, Default)]
-struct Sizes {
-    total_bytes: u64,
-    file_count: u64,
-    archive_bytes: u64,
+struct Details {
     largest_file: Option<u64>,
     unknown: Vec<FindingId>,
     huge: Vec<(FindingId, u64)>,
 }
 
-impl Sizes {
-    fn of(findings: &[&Finding], compression_level: u8) -> Self {
-        let mut sizes = Self::default();
+impl Details {
+    fn of(findings: &[&Finding]) -> Self {
+        let mut details = Self::default();
         for finding in findings {
-            let (bytes, files, largest) = match (&finding.stats, &finding.target) {
-                (Some(stats), target) => {
-                    let largest = stats.largest_file_bytes.or_else(|| {
-                        matches!(target, Target::File { .. }).then_some(stats.total_bytes)
-                    });
-                    (stats.total_bytes, stats.file_count, largest)
-                }
-                (None, Target::Registry { .. } | Target::SystemExport { .. }) => {
-                    (EXPORT_ESTIMATE_BYTES, 1, None)
-                }
-                (None, Target::FileSet { .. } | Target::File { .. }) => {
-                    sizes.unknown.push(finding.id.clone());
-                    continue;
-                }
+            let Some(size) = size_of(finding) else {
+                details.unknown.push(finding.id.clone());
+                continue;
             };
-            sizes.total_bytes = sizes.total_bytes.saturating_add(bytes);
-            sizes.file_count = sizes.file_count.saturating_add(files);
-            let ratio = compression_permille(finding.category, compression_level);
-            sizes.archive_bytes = sizes
-                .archive_bytes
-                .saturating_add(scale(bytes, ratio, 1000));
-            if let Some(largest) = largest {
-                sizes.largest_file = Some(sizes.largest_file.map_or(largest, |l| l.max(largest)));
-                if largest > HUGE_FILE_BYTES {
-                    sizes.huge.push((finding.id.clone(), largest));
-                }
+            details.largest_file = details.largest_file.max(size.largest_file);
+            if let Some(largest) = size.largest_file.filter(|&b| b > HUGE_FILE_BYTES) {
+                details.huge.push((finding.id.clone(), largest));
             }
         }
-        sizes
+        details
     }
 }
 

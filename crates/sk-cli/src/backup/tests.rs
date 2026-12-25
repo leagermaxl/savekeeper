@@ -319,13 +319,28 @@ fn second_interrupt_does_not_wait() {
 }
 
 #[test]
+fn other_partition_of_the_system_disk_is_described() {
+    let warning = |warning| messages::warning(&warning, &report());
+    let disk = warning(sk_backup::EstimateWarning::TargetOnSystemDisk);
+    assert!(disk.contains("same disk as Windows") && disk.contains("partitions"));
+    assert_ne!(
+        disk,
+        warning(sk_backup::EstimateWarning::TargetOnSystemDrive)
+    );
+}
+
+#[test]
 fn unfinished_backups_are_described() {
     let text = messages::may_remain(Path::new("the-target"), Path::new("the-data"));
     assert!(text.contains("may remain in the-target") && text.contains("may remain in the-data"));
 
     let warning = |path: &str| {
         let path = PathBuf::from(path);
-        let stale = sk_backup::EstimateWarning::StalePartial { path: path.clone() };
+        let stale = sk_backup::EstimateWarning::StalePartial {
+            path: path.clone(),
+            modified: None,
+            bytes: None,
+        };
         (
             messages::warning(&stale, &report()),
             messages::unfinished(&path),

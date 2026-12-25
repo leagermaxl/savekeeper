@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use sk_core::config::BackupFormat;
 use sk_core::model::{FindingId, ScanReport};
 use specta::Type;
+use time::OffsetDateTime;
 
 use crate::manifest::BackupManifest;
 
@@ -100,6 +101,20 @@ pub struct BackupEstimate {
     pub warnings: Vec<EstimateWarning>,
 }
 
+/// Size of a backup, before a target is chosen (SPEC-10 §4.6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub struct SizeEstimate {
+    /// As [`BackupEstimate::total_bytes`].
+    pub total_bytes: u64,
+    /// As [`BackupEstimate::file_count`].
+    pub file_count: u64,
+    /// As [`BackupEstimate::estimated_archive_bytes`].
+    pub estimated_archive_bytes: u64,
+    /// Free space the backup needs, as in [`EstimateBlocker::InsufficientSpace`].
+    pub required_bytes: u64,
+}
+
 /// File system of the backup target (`GetVolumeInformationW`, SPEC-10 §4.6).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(tag = "kind", content = "name", rename_all = "snake_case")]
@@ -175,12 +190,21 @@ pub enum EstimateWarning {
     LargeSelection,
     /// The target is on the system drive and will be lost if it is formatted (§4.6).
     TargetOnSystemDrive,
+    /// The target is another partition of the disk with Windows: it is lost if the partitions
+    /// of the disk are deleted during the installation (§4.6).
+    TargetOnSystemDisk,
     /// A `.partial` left by an interrupted backup was found at the target (§5).
     StalePartial {
         /// Its path.
         #[serde(with = "crate::serde_util::lossy_path")]
         #[specta(type = String)]
         path: PathBuf,
+        /// Its modification time.
+        #[serde(default, with = "time::serde::rfc3339::option")]
+        #[specta(type = Option<String>)]
+        modified: Option<OffsetDateTime>,
+        /// Size of a file; `None` for a folder, which could take long to walk.
+        bytes: Option<u64>,
     },
     /// A file over 50 GiB needs explicit confirmation (§5).
     HugeFile {

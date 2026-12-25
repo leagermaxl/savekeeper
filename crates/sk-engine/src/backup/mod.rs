@@ -155,11 +155,13 @@ impl BackupJob {
     /// data folder (`StalePartial`, SPEC-10 §4.6).
     pub fn estimate(&self, request: &BackupRequest) -> Result<BackupEstimate, BackupError> {
         let mut estimate = sk_backup::estimate(request)?;
-        for path in stale_partials(&self.data_dir) {
-            let warning = EstimateWarning::StalePartial { path };
+        for stale in stale_partials(&self.data_dir) {
             // The data folder may be the target.
-            if !estimate.warnings.contains(&warning) {
-                estimate.warnings.push(warning);
+            let is_known = estimate.warnings.iter().any(
+                |w| matches!(w, EstimateWarning::StalePartial { path, .. } if *path == stale.path),
+            );
+            if !is_known {
+                estimate.warnings.push(stale.into());
             }
         }
         Ok(estimate)
@@ -236,8 +238,8 @@ impl BackupJob {
         events: EventSink,
         cancel: CancellationToken,
     ) -> Result<BackupResult, BackupError> {
-        for path in stale_partials(&self.data_dir) {
-            tracing::warn!(path = %path.display(), "an interrupted backup left temporary files");
+        for stale in stale_partials(&self.data_dir) {
+            tracing::warn!(path = %stale.path.display(), "an interrupted backup left temporary files");
         }
         let request = self.request(report, selection, target);
         let cancel = cancel.child_token();

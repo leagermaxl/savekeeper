@@ -15,12 +15,13 @@ mod serde_util;
 mod session;
 mod sink;
 mod source;
+mod stale;
 mod types;
 mod verify;
 
 pub use encrypt::MIN_PASSPHRASE_CHARS;
 pub use error::BackupError;
-pub use estimate::{estimate, stale_partials};
+pub use estimate::{estimate, estimate_size};
 pub use exports::ExportRunner;
 pub use files::RetryOutcome;
 pub use lockers::{find_lockers, LockingProcess, RmError};
@@ -39,7 +40,9 @@ pub use session::{
 pub use sk_core::config::BackupFormat;
 /// Kind of a locking application, as Restart Manager reports it (SPEC-02 §3.8).
 pub use sk_core::win::restart_manager::RmAppType;
+pub use stale::{remove_stale_partial, stale_partials, StalePartial};
 pub use types::{
     BackupEstimate, BackupOptions, BackupRequest, BackupResult, BackupStatus, BackupTarget,
     EstimateBlocker, EstimateWarning, FsKind, FsLimitSubject, Passphrase, RetryPolicy,
+    SizeEstimate,
 };

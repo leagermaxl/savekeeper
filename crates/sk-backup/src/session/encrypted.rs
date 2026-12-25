@@ -57,6 +57,9 @@ impl BackupSession {
         passphrase: Passphrase,
         ctx: &BackupContext,
     ) -> Result<BackupResult, BackupError> {
+        // It is closed now, but must not be taken for a leftover (`remove_stale_partial`): until
+        // the encrypted file is checked, it is the only good copy.
+        self.partial = self.partial.hold();
         let (mut encrypted, out) = match self.create_encrypted(ctx) {
             Ok(created) => created,
             Err(e) => return Err(self.stop_encryption(e.into(), None)),

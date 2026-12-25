@@ -223,8 +223,8 @@ struct OnPanic<'a> {
 impl Drop for OnPanic<'_> {
     fn drop(&mut self) {
         if std::thread::panicking() {
-            for path in sk_backup::stale_partials(self.target) {
-                eprintln!("warning: {}", messages::unfinished(&path));
+            for stale in sk_backup::stale_partials(self.target) {
+                eprintln!("warning: {}", messages::unfinished(&stale.path));
             }
             let text = messages::may_remain(self.target, self.data_dir);
             eprintln!("warning: {text}");

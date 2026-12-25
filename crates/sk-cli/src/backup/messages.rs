@@ -71,12 +71,17 @@ pub(super) fn warning(warning: &EstimateWarning, report: &ScanReport) -> String 
              is reinstalled, or it will be lost"
                 .to_owned()
         }
-        EstimateWarning::StalePartial { path } if is_encrypted(path) => format!(
+        EstimateWarning::TargetOnSystemDisk => {
+            "the target is on the same disk as Windows: the backup survives only if you do not \
+             delete all partitions of the disk when Windows is installed"
+                .to_owned()
+        }
+        EstimateWarning::StalePartial { path, .. } if is_encrypted(path) => format!(
             "an interrupted backup left {}. It is encrypted but not finished; delete it if you \
              do not need it",
             path.display()
         ),
-        EstimateWarning::StalePartial { path } => format!(
+        EstimateWarning::StalePartial { path, .. } => format!(
             "an interrupted backup left {}. It is not encrypted and may hold private data; \
              delete it if you do not need it",
             path.display()

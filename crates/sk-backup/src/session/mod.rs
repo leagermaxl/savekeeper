@@ -44,7 +44,14 @@ use end::copy_of;
 pub use names::default_backup_name;
 pub(crate) use names::is_temp_name;
 use names::Names;
+#[cfg(all(test, windows))]
+pub(crate) use owned::remove_readonly;
+#[cfg(windows)]
+pub(crate) use owned::with_pauses;
 use owned::Owned;
+pub(crate) use owned::{
+    remove as remove_own, remove_contents, remove_empty, Kind as OwnKind, MARKERS,
+};
 
 // For the tests below, which take everything from here.
 #[cfg(test)]
@@ -351,6 +358,8 @@ fn closed() -> FilesError {
 mod encrypt_tests;
 #[cfg(test)]
 mod failure_tests;
+#[cfg(all(test, windows))]
+mod live_tests;
 #[cfg(test)]
 mod test_util;
 #[cfg(test)]

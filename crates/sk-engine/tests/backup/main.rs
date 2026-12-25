@@ -409,9 +409,10 @@ async fn leftovers_in_the_data_folder_are_reported() {
     pc.write(r"{APPDATA}\App\a.txt", b"content");
     let findings = [pc.set(r"{APPDATA}\App")];
     let left = pc.data().join("backup.tmp-2.partial");
-    fs::create_dir_all(&left).unwrap();
+    let key = left.join("exports").join("wifi").join("Wi-Fi.xml");
+    fs::create_dir_all(key.parent().unwrap()).unwrap();
     fs::create_dir(pc.data().join("backup.tmp.partial")).unwrap();
-    fs::write(left.join("Wi-Fi.xml"), "key").unwrap();
+    fs::write(&key, "key").unwrap();
     let job = pc.job();
     let request = job.request(pc.report(&findings), ids(&findings), pc.backup_target());
     let estimate = job.estimate(&request).unwrap();
@@ -422,14 +423,19 @@ async fn leftovers_in_the_data_folder_are_reported() {
         .filter(|w| matches!(w, EstimateWarning::StalePartial { .. }))
         .collect();
     // An empty folder has nothing to warn about.
-    assert_eq!(
-        stale,
-        [EstimateWarning::StalePartial { path: left.clone() }]
-    );
+    let [EstimateWarning::StalePartial {
+        path,
+        modified: Some(_),
+        bytes: None,
+    }] = stale.as_slice()
+    else {
+        panic!("{stale:?}");
+    };
+    assert_eq!(*path, left);
 
     let (result, _) = run(&pc, &job, &findings, CancellationToken::new()).await;
     result.unwrap();
-    assert!(left.join("Wi-Fi.xml").exists());
+    assert!(key.exists());
 }
 
 #[tokio::test]

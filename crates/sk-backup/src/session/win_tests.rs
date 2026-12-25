@@ -226,7 +226,7 @@ async fn cleanup_failure_of_a_cancelled_backup_is_an_error() {
 
         // The next estimate shows it as a leftover.
         let estimate = estimate(&world.request()).unwrap();
-        let stale = |w: &crate::EstimateWarning| matches!(w, crate::EstimateWarning::StalePartial { path } if path.ends_with("backup.tmp.partial"));
+        let stale = |w: &crate::EstimateWarning| matches!(w, crate::EstimateWarning::StalePartial { path, .. } if path.ends_with("backup.tmp.partial"));
         assert!(estimate.warnings.iter().any(stale));
     }
 }

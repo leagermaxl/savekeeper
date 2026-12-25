@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sk_backup::{
-    estimate, BackupFormat, BackupOptions, BackupRequest, BackupTarget, EstimateBlocker,
-    EstimateWarning, RetryPolicy,
+    estimate, estimate_size, BackupFormat, BackupOptions, BackupRequest, BackupTarget,
+    EstimateBlocker, EstimateWarning, Passphrase, RetryPolicy,
 };
 use sk_core::env::Environment;
 use sk_core::model::{
@@ -34,7 +34,12 @@ fn temp_dir() -> TempDir {
 
 fn file_set(resolved: &Path, total_bytes: u64) -> Finding {
     let target = Target::FileSet {
-        root: PathTemplate::parse(r"{APPDATA}\Game").unwrap(),
+        // The id is made of it.
+        root: PathTemplate::parse(&format!(
+            r"{{APPDATA}}\{}",
+            resolved.file_name().unwrap().to_string_lossy()
+        ))
+        .unwrap(),
         resolved: resolved.to_path_buf(),
         include: vec![],
         exclude: vec![],
@@ -163,6 +168,70 @@ fn windows_free_space_and_file_system_of_the_target() {
     );
 }
 
+/// SPEC-10 §4.6, T-10-16: the numbers do not change when a target is chosen.
+#[test]
+fn estimate_size_has_the_numbers_of_estimate() {
+    let dir = temp_dir();
+    // Far more than any drive has, so that `estimate` tells what it requires.
+    let mut findings = Vec::new();
+    for (i, category) in [
+        Category::GameSave,
+        Category::AppConfig,
+        Category::AppData,
+        Category::UserFiles,
+        Category::DevEnvironment,
+        Category::Unknown,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut finding = file_set(&dir.path().join(format!("s{i}")), (1 << 58) + 7);
+        finding.category = category;
+        findings.push(finding);
+    }
+    let mut nested = file_set(&dir.path().join("s0").join("nested"), 1000);
+    nested.tags.push("nested".to_owned());
+    findings[0].children.push(nested.id.clone());
+    findings.push(nested);
+    let mut unknown = file_set(&dir.path().join("unknown"), 0);
+    unknown.stats = None;
+    findings.push(unknown);
+
+    let mut req = request(findings, dir.path());
+    let not_selected = req.report.findings[1].id.clone();
+    assert!(req.selection.remove(&not_selected));
+    let mut required = BTreeSet::new();
+    for format in [BackupFormat::Zip, BackupFormat::Dir] {
+        for level in [0, 1, 6, 9] {
+            for encrypt in [false, true] {
+                req.options.format = format;
+                req.options.compression_level = level;
+                req.options.encryption = encrypt.then(|| Passphrase::from("long enough"));
+                let size = estimate_size(&req.report, &req.selection, format, level, encrypt);
+                let est = estimate(&req).unwrap();
+                assert_eq!(size.total_bytes, est.total_bytes);
+                assert_eq!(size.file_count, est.file_count);
+                assert_eq!(size.estimated_archive_bytes, est.estimated_archive_bytes);
+                assert_eq!(
+                    (size.total_bytes, size.file_count),
+                    (5 * ((1 << 58) + 7), 5)
+                );
+                let needed = est.blockers.iter().find_map(|b| match b {
+                    EstimateBlocker::InsufficientSpace { required_bytes } => Some(*required_bytes),
+                    _ => None,
+                });
+                // Free space is not known elsewhere.
+                if cfg!(windows) {
+                    assert_eq!(needed, Some(size.required_bytes));
+                }
+                required.insert(size.required_bytes);
+            }
+        }
+    }
+    // Zip stored or compressed, each plain or encrypted, and a folder.
+    assert_eq!(required.len(), 5);
+}
+
 #[test]
 fn missing_folder_is_not_writable() {
     let dir = temp_dir();
@@ -196,8 +265,9 @@ fn stale_partial_backups_are_reported() {
     fs::create_dir(target.join("folder.partial")).unwrap();
     fs::write(target.join("folder.partial").join("entries.jsonl"), b"").unwrap();
     // The temporary folder of a crashed backup may hold Wi-Fi keys.
-    fs::create_dir(target.join("b.tmp-2.partial")).unwrap();
-    fs::write(target.join("b.tmp-2.partial").join("key.xml"), b"x").unwrap();
+    let exports = target.join("b.tmp-2.partial").join("exports");
+    fs::create_dir_all(&exports).unwrap();
+    fs::write(exports.join("key.xml"), b"x").unwrap();
     fs::create_dir(target.join("empty.tmp.partial")).unwrap();
     // Not backups: an empty `.partial` folder and an unrelated `.partial` file.
     fs::create_dir(target.join("empty.partial")).unwrap();
@@ -208,7 +278,7 @@ fn stale_partial_backups_are_reported() {
         .warnings
         .iter()
         .filter_map(|w| match w {
-            EstimateWarning::StalePartial { path } => Some(path.clone()),
+            EstimateWarning::StalePartial { path, .. } => Some(path.clone()),
             _ => None,
         })
         .collect();

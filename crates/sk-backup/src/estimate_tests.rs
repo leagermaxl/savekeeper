@@ -406,7 +406,11 @@ fn warnings_sensitive_elevation_system_drive_stale_huge_large() {
     let mut target = probe("NTFS", PLENTY);
     target.volume.as_mut().unwrap().system = true;
     let stale = target_dir().join("old.zip.partial");
-    target.stale_partials = vec![stale.clone()];
+    target.stale_partials = vec![StalePartial {
+        path: stale.clone(),
+        modified: Some(OffsetDateTime::UNIX_EPOCH),
+        bytes: Some(7),
+    }];
 
     let est = evaluate(&req, &target);
     assert_eq!(est.largest_file_bytes, Some(120 * gib));
@@ -414,7 +418,11 @@ fn warnings_sensitive_elevation_system_drive_stale_huge_large() {
         est.warnings,
         [
             EstimateWarning::TargetOnSystemDrive,
-            EstimateWarning::StalePartial { path: stale },
+            EstimateWarning::StalePartial {
+                path: stale,
+                modified: Some(OffsetDateTime::UNIX_EPOCH),
+                bytes: Some(7),
+            },
             EstimateWarning::Sensitive { count: 2 },
             EstimateWarning::RequiresElevation {
                 ids: vec![keys.id.clone()]
@@ -438,6 +446,28 @@ fn warnings_sensitive_elevation_system_drive_stale_huge_large() {
         w,
         EstimateWarning::Sensitive { .. } | EstimateWarning::RequiresElevation { .. }
     )));
+}
+
+#[test]
+fn another_partition_of_the_system_disk() {
+    let req = request(vec![], BackupFormat::Zip, &target_dir());
+    let mut target = probe("NTFS", PLENTY);
+    target.stale_partials = vec![StalePartial {
+        path: target_dir().join("old.partial"),
+        modified: None,
+        bytes: None,
+    }];
+    let stale = EstimateWarning::from(target.stale_partials[0].clone());
+    for (system, system_disk, expected) in [
+        (false, false, None),
+        (false, true, Some(EstimateWarning::TargetOnSystemDisk)),
+        (true, true, Some(EstimateWarning::TargetOnSystemDrive)),
+    ] {
+        let volume = target.volume.as_mut().unwrap();
+        (volume.system, volume.system_disk) = (system, system_disk);
+        let expected: Vec<_> = expected.into_iter().chain([stale.clone()]).collect();
+        assert_eq!(evaluate(&req, &target).warnings, expected);
+    }
 }
 
 #[test]

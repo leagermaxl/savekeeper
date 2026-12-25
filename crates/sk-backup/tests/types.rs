@@ -11,6 +11,7 @@ use sk_backup::{
 };
 use sk_core::model::{RegHive, Target};
 use sk_core::template::PathTemplate;
+use time::macros::datetime;
 
 #[test]
 fn retry_policy_default_is_200_500_1000() {
@@ -59,8 +60,11 @@ fn estimate_json_uses_kind_tags() {
             EstimateWarning::Sensitive { count: 1 },
             EstimateWarning::LargeSelection,
             EstimateWarning::TargetOnSystemDrive,
+            EstimateWarning::TargetOnSystemDisk,
             EstimateWarning::StalePartial {
                 path: PathBuf::from("E:/b/x.zip.partial"),
+                modified: Some(datetime!(2026-09-28 14:30 UTC)),
+                bytes: Some(7),
             },
         ],
     };
@@ -80,7 +84,19 @@ fn estimate_json_uses_kind_tags() {
         value["warnings"][0],
         json!({ "kind": "sensitive", "count": 1 })
     );
-    assert_eq!(value["warnings"][3]["path"], json!("E:/b/x.zip.partial"));
+    assert_eq!(
+        value["warnings"][3],
+        json!({ "kind": "target_on_system_disk" })
+    );
+    assert_eq!(
+        value["warnings"][4],
+        json!({
+            "kind": "stale_partial",
+            "path": "E:/b/x.zip.partial",
+            "modified": "2026-09-28T14:30:00Z",
+            "bytes": 7,
+        })
+    );
     let back: BackupEstimate = serde_json::from_value(value).unwrap();
     assert_eq!(back, estimate);
 }
