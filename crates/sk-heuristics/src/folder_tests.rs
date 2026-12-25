@@ -79,6 +79,59 @@ fn folders_outside_the_zones_are_judged_by_their_markers() {
     assert_eq!(f.category, Category::Cache);
 }
 
+/// Settings next to a larger cache (T-07-16): judged by the rest, saved whole.
+#[test]
+fn settings_next_to_a_cache_are_a_config() {
+    const CACHE: u64 = 60 << 30;
+    let fs = || {
+        let mut fs = files(&["App/prefs.json"]);
+        fs.add_file(at("App/Cache/a").to_str().unwrap(), CACHE, "-1d", None);
+        fs
+    };
+    let f = evaluate(fs(), "App");
+    assert_eq!(f.category, Category::AppConfig);
+    let evidence = &f.evidence[0];
+    assert_eq!(evidence.message_key, "heuristic.config_like");
+    assert_eq!(evidence.message_args["files"], "1");
+    assert_eq!(evidence.message_args["bytes"], "100");
+    // Not `huge`: the tags are those of the rest.
+    assert!(f.tags.is_empty(), "{:?}", f.tags);
+
+    let out = evaluate_folder(&at("App"), &ctx(fs(), Config::default())).unwrap();
+    assert_eq!(out.summary.file_count, 2);
+    assert_eq!(out.summary.total_bytes, CACHE + 100);
+}
+
+#[test]
+fn folders_of_junk_alone_stay_cache() {
+    for paths in [
+        ["App/Cache/a", "App/Cache/b"],
+        ["App/logs/a.log", "App/logs/b.log"],
+    ] {
+        let f = evaluate(files(&paths), "App");
+        assert_eq!(f.category, Category::Cache, "{paths:?}");
+        assert_eq!(f.evidence[0].message_key, "heuristic.junk.cache_like");
+        assert_eq!(f.evidence[0].message_args["files"], "2");
+    }
+}
+
+/// `AppConfig` 0.6 less 0.1 for the name is below the threshold 0.6: the LLM
+/// gets the summary of the rest, as in a scan.
+#[test]
+fn an_uncertain_rest_is_unknown_with_its_own_summary() {
+    let name = "3F2504E0-4F89-11D3-9A0C-0305E82C3301";
+    let fs = files(&[
+        &format!("{name}/prefs.json"),
+        &format!("{name}/Cache/a"),
+        &format!("{name}/Cache/b"),
+    ]);
+    let out = evaluate_folder(&at(name), &ctx(fs, Config::default())).unwrap();
+    assert_eq!(out.finding.category, Category::Unknown);
+    assert_eq!(out.finding.evidence[0].message_key, "heuristic.config_like");
+    assert_eq!(out.summary.file_count, 1);
+    assert_eq!(out.summary.total_bytes, 100);
+}
+
 #[test]
 fn a_store_package_with_saves_is_a_game_save() {
     let package = "Users/user/AppData/Local/Packages/Some.Game_1";

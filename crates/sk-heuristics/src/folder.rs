@@ -20,6 +20,7 @@ use crate::finding::{file_name, is_opaque_name, make_finding};
 use crate::git_finding::TAG_BUNDLE_AVAILABLE;
 use crate::heuristic::HeuristicContext;
 use crate::unk::{package_verdict, HEURISTIC_ID, OPAQUE_PENALTY, PACKAGES};
+use crate::unk_rest::rest_verdict;
 use crate::walk::RootsWalkCache;
 use crate::{git, web};
 
@@ -33,7 +34,8 @@ pub struct FolderEvaluation {
     /// The folder as a `FileSet` without globs, so everything in it is
     /// saved; category, title, application, tags and evidence as in a scan.
     pub finding: Finding,
-    /// Its summary, for the LLM if the finding is `Unknown` (FR-07-08).
+    /// Its summary, for the LLM if the finding is `Unknown` (FR-07-08); that
+    /// of the rest (§4.5) if the rest was judged and is below the threshold.
     pub summary: FolderSummary,
 }
 
@@ -84,7 +86,10 @@ pub fn evaluate_folder(path: &Path, ctx: &CollectContext) -> Result<FolderEvalua
     if finding.is_none() && cfg.enabled.web {
         finding = web::evaluate(&hctx, path);
     }
-    let finding = finding.unwrap_or_else(|| by_markers(&hctx, path, &summary));
+    let (finding, summary) = match finding {
+        Some(finding) => (finding, summary),
+        None => by_markers(&hctx, path, summary, &opts)?,
+    };
     if ctx.cancel.is_cancelled() {
         return Err(FsError::Cancelled);
     }
@@ -94,26 +99,46 @@ pub fn evaluate_folder(path: &Path, ctx: &CollectContext) -> Result<FolderEvalua
     })
 }
 
-/// The verdict of H-UNK (§4.2.3, §4.7) for a folder that is not in a zone.
-fn by_markers(hctx: &HeuristicContext<'_>, path: &Path, summary: &FolderSummary) -> Finding {
+/// The verdict of H-UNK (§4.2.3, §4.5, §4.7) for a folder that is not in a
+/// zone, and the summary for [`FolderEvaluation`]. The only error is
+/// [`FsError::Cancelled`].
+fn by_markers(
+    hctx: &HeuristicContext<'_>,
+    path: &Path,
+    summary: FolderSummary,
+    opts: &SummaryOptions,
+) -> Result<(Finding, FolderSummary), FsError> {
     let env = hctx.env;
     let is_package = env
         .known_folder(KnownFolder::LocalAppData)
         .zip(path.parent())
         .is_some_and(|(local, parent)| eq_ci(parent, &local.join(PACKAGES)));
     let package = is_package.then(|| package_verdict(hctx, path)).flatten();
-    let mut verdict = package.unwrap_or_else(|| {
+    let mut rest_summary = None;
+    let mut verdict = if let Some(verdict) = package {
+        verdict
+    } else {
         let now = OffsetDateTime::now_utc();
-        classify_by_markers_with(summary, env, &hctx.cfg.thresholds, now)
-    });
+        let verdict = classify_by_markers_with(&summary, env, &hctx.cfg.thresholds, now);
+        // Settings next to a cache (§4.5, T-07-16); nothing is claimed here.
+        match rest_verdict(hctx, path, &verdict, hctx.claimed, opts, now)? {
+            Some((of_rest, rest)) => {
+                rest_summary = Some(rest);
+                of_rest
+            }
+            None => verdict,
+        }
+    };
     if is_opaque_name(&file_name(path)) {
         verdict.confidence = (verdict.confidence - OPAQUE_PENALTY).max(0.0);
     }
-    let mut finding = make_finding(path, &verdict, summary, HEURISTIC_ID, env);
+    let judged = rest_summary.as_ref().unwrap_or(&summary);
+    let mut finding = make_finding(path, &verdict, judged, HEURISTIC_ID, env);
     if verdict.confidence < hctx.cfg.unknown_threshold {
         finding.category = Category::Unknown;
+        return Ok((finding, rest_summary.unwrap_or(summary)));
     }
-    finding
+    Ok((finding, summary))
 }
 
 /// `finding` for everything in `path`. The `git-bundle` alternative of a

@@ -85,6 +85,18 @@ async fn an_unexplained_folder_is_judged_by_the_heuristics() {
     assert!(f.tags.is_empty() || f.tags == ["huge"], "{:?}", f.tags);
 }
 
+/// The category is that of the settings, the size that of the whole folder.
+#[tokio::test]
+async fn settings_next_to_a_cache_are_saved_with_it() {
+    let fs = files(&["App/prefs.json", "App/Cache/a", "App/Cache/b"]);
+    let p = pipeline(Config::default(), fs, vec![]);
+    let f = evaluate(&p, "App").await.unwrap();
+    assert_whole_and_selected(&f, "App");
+    assert_eq!(f.category, Category::AppConfig);
+    let stats = f.stats.unwrap();
+    assert_eq!((stats.file_count, stats.total_bytes), (3, 300));
+}
+
 #[tokio::test]
 async fn a_rule_gives_category_application_and_title() {
     let fs = || files(&["App/a.bin", "App/Data/b.bin"]);
