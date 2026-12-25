@@ -4,6 +4,7 @@
 // Helpers outside `#[test]` functions are not covered by `allow-unwrap-in-tests`.
 #![allow(clippy::unwrap_used)]
 
+mod exclusions;
 mod exports;
 mod pc;
 mod phases;

@@ -218,6 +218,9 @@ pub enum EstimateWarning {
         /// Their ids.
         ids: Vec<FindingId>,
     },
+    /// The exclusions of the config are not those of the scan: some selected files may be
+    /// left out (§4.6). Only `BackupJob::estimate` of `sk-engine` adds it, the last one.
+    ExclusionsChanged,
 }
 
 /// Result of a backup.

@@ -152,8 +152,9 @@ impl BackupJob {
         }
     }
 
-    /// [`sk_backup::estimate`] and the temporary folders that a crashed backup left in the
-    /// data folder (`StalePartial`, SPEC-10 §4.6).
+    /// [`sk_backup::estimate`] with two more kinds of warnings (SPEC-10 §4.6): the temporary
+    /// folders that a crashed backup left in the data folder (`StalePartial`), and, at the
+    /// end, exclusions that are not those of the scan (`ExclusionsChanged`).
     pub fn estimate(&self, request: &BackupRequest) -> Result<BackupEstimate, BackupError> {
         let mut estimate = sk_backup::estimate(request)?;
         for stale in stale_partials(&self.data_dir) {
@@ -164,6 +165,11 @@ impl BackupJob {
             if !is_known {
                 estimate.warnings.push(stale.into());
             }
+        }
+        // Reports of older versions do not say which exclusions the scan used.
+        let scanned = request.report.options.exclude_digest.as_ref();
+        if scanned.is_some_and(|digest| *digest != self.config.scan.exclude_digest()) {
+            estimate.warnings.push(EstimateWarning::ExclusionsChanged);
         }
         Ok(estimate)
     }

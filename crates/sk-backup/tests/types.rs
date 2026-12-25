@@ -66,6 +66,7 @@ fn estimate_json_uses_kind_tags() {
                 modified: Some(datetime!(2026-09-28 14:30 UTC)),
                 bytes: Some(7),
             },
+            EstimateWarning::ExclusionsChanged,
         ],
     };
     let value = serde_json::to_value(&estimate).unwrap();
@@ -96,6 +97,10 @@ fn estimate_json_uses_kind_tags() {
             "modified": "2026-09-28T14:30:00Z",
             "bytes": 7,
         })
+    );
+    assert_eq!(
+        value["warnings"][5],
+        json!({ "kind": "exclusions_changed" })
     );
     let back: BackupEstimate = serde_json::from_value(value).unwrap();
     assert_eq!(back, estimate);

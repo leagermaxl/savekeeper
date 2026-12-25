@@ -435,7 +435,7 @@ pub struct LockingProcess { pub pid: u32, pub name: String, pub app_name: String
   - Дубли вложенности: выбранная находка с тегом `nested`, входящая в `children` другой выбранной, не считается; альтернативы (`alternative`) считаются. Неизвестные `id` выбора игнорируются.
   - `Sensitive{count}` — выбранные с `Sensitivity::High` или категорией `Credentials`, только без шифрования. `RequiresElevation` — только если `environment.is_elevated == false`. `LargeSelection` — `total_bytes ≥ 100 ГиБ`; `HugeFile` — `largest_file_bytes` (для `Target::File` — `total_bytes`) > 50 ГиБ.
   - `StalePartial`: в `parent_dir` файлы `*.zip.partial`, `*.zip.age.partial`, папки `*.partial` и временные папки `*.tmp[-N].partial` (после аварии в них могут остаться ключи Wi-Fi), по имени. Признаки папок — в уточнениях T-10-16. Остатки в data-dir `estimate` не видит, их проверяет sk-engine (T-10-14).
-  - Порядок блокеров: `EncryptWithDir`, `NotWritable`, `TargetInsideSource`, `InsufficientSpace`, `FsLimit` (файл, затем архив). Порядок предупреждений: `TargetOnSystemDrive`, `StalePartial`, `Sensitive`, `RequiresElevation`, `UnknownSize`, `HugeFile`, `LargeSelection`.
+  - Порядок блокеров: `EncryptWithDir`, `NotWritable`, `TargetInsideSource`, `InsufficientSpace`, `FsLimit` (файл, затем архив). Порядок предупреждений: `TargetOnSystemDrive`, `StalePartial`, `Sensitive`, `RequiresElevation`, `UnknownSize`, `HugeFile`, `LargeSelection`, `ExclusionsChanged` (T-10-17).
 - `EstimateWarning::ExclusionsChanged` (T-10-17): `exclude_digest` отчёта (SPEC-02 §6) есть и не равен отпечатку текущего конфига. Бэкап применяет текущие исключения, поэтому часть выбранных файлов может в него не попасть. Добавляет `BackupJob::estimate`, последним в списке. У старых отчётов отпечатка нет, предупреждения тоже.
 - Уточнения (T-10-16):
   - `estimate_size` — те же формулы, что в `estimate`, но без назначения. `estimate` вызывает её же, чтобы числа совпадали.
@@ -547,7 +547,7 @@ pub struct LockingProcess { pub pid: u32, pub name: String, pub app_name: String
 - [x] **T-10-14** — `sk-engine::BackupJob::run` + прогресс `BackupProgress` с троттлингом + CLI `backup` (SPEC-01 §4.9) + `logs/backup.log` в контейнере (§4.1, §4.2). *Зависит:* T-10-10..13. *Готово, когда:* интеграционный тест полного цикла на фикстуре.
 - [x] **T-10-15** — Этапы `BackupPhaseStarted` и `KeepAwake` в сессии, название этапа в CLI. *Зависит:* T-10-14, T-02-13. *Готово, когда:* тест порядка событий для zip, dir, без проверки, с шифрованием и с «Повторить»; после `Finish` отмена не действует.
 - [x] **T-10-16** — `estimate_size`, `TargetOnSystemDisk`, поля `StalePartial`, `remove_stale_partial`. *Зависит:* T-10-14, T-02-13. *Готово, когда:* `estimate` и `estimate_size` дают одинаковые числа; тест: посторонние `.partial`, ссылки и чужие папки не удаляются.
-- [ ] **T-10-17** — `EstimateWarning::ExclusionsChanged`, показ в CLI `backup`. *Зависит:* T-10-14, T-02-15.
+- [x] **T-10-17** — `EstimateWarning::ExclusionsChanged`, показ в CLI `backup`. *Зависит:* T-10-14, T-02-15.
 
 ## 8. Критерии приёмки
 

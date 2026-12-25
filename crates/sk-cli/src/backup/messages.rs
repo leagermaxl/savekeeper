@@ -104,6 +104,11 @@ pub(super) fn warning(warning: &EstimateWarning, report: &ScanReport) -> String 
             "the size of {} is not known, the backup may need more space",
             names(ids, report)
         ),
+        EstimateWarning::ExclusionsChanged => {
+            "the exclusions have changed since the scan: some of the selected files may be left \
+             out of the backup; scan again to see what will be saved"
+                .to_owned()
+        }
     }
 }
 

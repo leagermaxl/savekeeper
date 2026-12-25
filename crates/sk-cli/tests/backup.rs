@@ -12,6 +12,7 @@ use assert_cmd::assert::Assert;
 use assert_cmd::Command;
 use predicates::prelude::*;
 use predicates::str::contains;
+use sk_core::config::ScanConfig;
 use sk_core::env::Environment;
 use sk_core::model::{
     Category, CollectorToggles, EnvironmentSnapshot, Finding, FindingId, LlmMode,
@@ -268,6 +269,28 @@ fn a_missing_source_is_a_warning() {
     let assert = cli.cmd(&["--select", "all"]).assert().code(3);
     let assert = assert.stderr(contains("not_found"));
     assert!(output(&assert).is_file());
+}
+
+/// The backup is made, and the exclusions, which may name the user, are not printed.
+#[test]
+fn changed_exclusions_are_a_warning() {
+    let cli = Cli::new();
+    let path = cli.dir.path().join("r.json");
+    let mut report = ScanReport::from_json(&fs::read_to_string(&path).unwrap()).unwrap();
+    report.options.exclude_digest = Some(ScanConfig::default().exclude_digest());
+    fs::write(&path, serde_json::to_string(&report).unwrap()).unwrap();
+    let message = "exclusions have changed since the scan";
+    let assert = cli.cmd(&[]).assert().code(0);
+    assert.stderr(contains(message).not());
+
+    cli.config(r#"{ "schema_version": 1, "scan": { "exclude_globs": ["*maxim-secret*"] } }"#);
+    let assert = cli.cmd(&["--format", "dir"]).assert().code(0);
+    let assert = assert.stderr(
+        contains(message)
+            .and(contains("may be left out of the backup; scan again"))
+            .and(contains("maxim-secret").not()),
+    );
+    assert!(cli.saved(&output(&assert), 0).is_file());
 }
 
 #[test]

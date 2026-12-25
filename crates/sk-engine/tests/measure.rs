@@ -174,6 +174,7 @@ async fn measure_phase_fills_stats_and_reports_issues() {
 async fn bad_exclude_globs_fall_back_to_builtin() {
     let mut config = Config::default();
     config.scan.exclude_globs = vec!["a[b".to_owned()];
+    let digest = config.scan.exclude_digest();
     let pipeline = ScanPipeline::new(Arc::new(config))
         .with_environment(env())
         .with_scanner(scanner())
@@ -197,6 +198,8 @@ async fn bad_exclude_globs_fall_back_to_builtin() {
     );
     let app = report.findings.iter().find(|f| f.title == "App").unwrap();
     assert_eq!(app.stats.as_ref().unwrap().total_bytes, 42);
+    // Of the configured list, not of the exclusions that were used instead.
+    assert_eq!(report.options.exclude_digest, Some(digest));
 }
 
 /// The fingerprint of the exclusions the scan used, never the exclusions themselves.
