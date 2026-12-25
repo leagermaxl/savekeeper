@@ -1,0 +1,42 @@
+# Huge profile (SPEC-12 §4.3): exactly 1,000,000 generated files for manual
+# benchmarks. `manual`: tests, target/fixtures-cache and `cargo xtask fixtures`
+# without `--profile` skip it. Generate it once, on a drive other than C:, with
+#   cargo xtask fixtures --profile huge --out <dir>
+# and reuse the tree. Files are at most 512 bytes, so NTFS keeps them inside
+# their MFT records: about 1 GiB on disk, in about 8,000 folders.
+manual: true
+tree:
+  # 250,000 documents
+  - path: "{DOCUMENTS}/Archive/Folder 0001/Document 001.docx"
+    size: 512
+    mtime: "-400d"
+    repeat_dirs: 2500
+    repeat: 100
+  # 150,000 photos
+  - path: "{PICTURES}/Albums/Album 001/IMG_0001.jpg"
+    size: 512
+    mtime: "-900d"
+    repeat_dirs: 300
+    repeat: 500
+  # 100,000 files outside the known folders
+  - path: "{HOME}/Work/Case 001/Notes/Note 001.txt"
+    size: 256
+    mtime: "-30d"
+    repeat_dirs: 500
+    repeat: 200
+  # 200,000 files of unknown applications
+  - path: "{APPDATA}/Application 0001/data/record_0001.dat"
+    size: 128
+    mtime: "-10d"
+    repeat_dirs: 1000
+    repeat: 200
+  # 200,000 cache files
+  - path: "{LOCALAPPDATA}/Browser Shell/Cache/Bucket 001/f_000001"
+    size: 64
+    repeat_dirs: 200
+    repeat: 1000
+  # 100,000 files the scanner excludes by name
+  - path: "{HOME}/Projects/web-app/node_modules/package-0001/lib/module-01.js"
+    size: 256
+    repeat_dirs: 1000
+    repeat: 100

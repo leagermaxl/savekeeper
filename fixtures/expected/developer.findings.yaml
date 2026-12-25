@@ -1,0 +1,18 @@
+# What the user of the `developer` profile must get back after a reinstall
+# (SPEC-12 §4.3): `path` is the template of the finding's target, `app` its app.id.
+# Written from the profile and the specs, not from the program's output.
+findings:
+  # Keys, tokens and tool configs (SPEC-04 §4.7.2).
+  - { path: "{HOME}/.ssh", category: credentials, app: ssh }
+  - { path: "{HOME}/.gitconfig", category: dev_environment, app: git }
+  - { path: "{HOME}/.npmrc", category: dev_environment, app: npm }
+  - { path: "{HOME}/.cargo/config.toml", category: dev_environment, app: cargo }
+  # Editors.
+  - { path: "{APPDATA}/Code/User", category: dev_environment, app: vscode }
+  - { path: "{HOME}/.vscode/extensions/extensions.json", category: dev_environment, app: vscode }
+  - { path: "{APPDATA}/JetBrains/IntelliJIdea2024.2", category: dev_environment, app: jetbrains }
+  # Repositories with work that exists only here, and the clean one, which is
+  # shown as restorable by `git clone` (SPEC-07 FR-07-05, §4.4.3).
+  - { path: "{HOME}/Projects/dirty-app", category: dev_environment }
+  - { path: "{HOME}/Projects/unpushed-tool", category: dev_environment }
+  - { path: "{HOME}/Projects/clean-lib", category: reinstallable }

@@ -150,6 +150,46 @@ fn developer_repos_have_the_described_state() {
     }
 }
 
+#[test]
+fn office_folders_are_redirected_to_onedrive() {
+    let p = FakeProfile::load("office");
+    let onedrive = p.root.path().join("Users/user/OneDrive");
+    for folder in [
+        KnownFolder::Documents,
+        KnownFolder::Desktop,
+        KnownFolder::Pictures,
+    ] {
+        assert!(p.env.known_folder(folder).unwrap().starts_with(&onedrive));
+    }
+    for template in [
+        "{DOCUMENTS}/Outlook Files/Archive.pst",
+        "{HOME}/Work/Reports/Report 2024-09.docx",
+        "{PUBLIC}/Scans/Scan 0012.pdf",
+    ] {
+        assert!(p.path(template).is_file(), "{template}");
+    }
+}
+
+/// 200 unknown folders, a path longer than MAX_PATH, names that are not valid
+/// UTF-8 on Linux; deterministic like the other profiles.
+#[test]
+fn messy_has_unknown_folders_and_awkward_names() {
+    let a = FakeProfile::load("messy");
+    let hashes = tree_hash(a.root.path());
+    assert_eq!(hashes, tree_hash(FakeProfile::load("messy").root.path()));
+
+    let folders = |template: &str| fs::read_dir(a.path(template)).unwrap().count();
+    // `ShaderCache` is a known cache name, not one of the 200.
+    let unknown = folders("{APPDATA}") + folders("{LOCALAPPDATA}") - 1 + folders("{LOCALLOW}");
+    assert_eq!(unknown, 200);
+
+    let longest = hashes.keys().map(|k| k.chars().count()).max().unwrap();
+    assert!(longest > 260, "{longest}");
+    assert!(hashes.keys().any(|k| k.contains("Редактор схем 20/")));
+    let invalid = hashes.keys().filter(|k| k.contains('\u{FFFD}')).count();
+    assert_eq!(invalid, if cfg!(target_os = "linux") { 3 } else { 0 });
+}
+
 /// FR-12-03: samples stay small.
 #[test]
 fn samples_are_small() {

@@ -1,0 +1,28 @@
+# What the user of the `office` profile must get back after a reinstall
+# (SPEC-12 §4.3): `path` is the template of the finding's target, `app` its app.id.
+# Written from the profile and the specs, not from the program's output.
+findings:
+  # User folders, redirected to OneDrive or not (SPEC-07 §4.3.1).
+  - { path: "{DOCUMENTS}", category: user_files }
+  - { path: "{DESKTOP}", category: user_files }
+  - { path: "{PICTURES}", category: user_files }
+  - { path: "{DOWNLOADS}", category: user_files }
+  - { path: "{DOCUMENTS}/Contracts", category: user_files }
+  # Documents outside the known folders (SPEC-07 §4.2.1, §4.3.3).
+  - { path: "{HOME}/Work", category: user_files }
+  - { path: "{PUBLIC}/Scans", category: user_files }
+  - { path: "{PUBLIC}/Exchange/Passwords.kdbx", category: credentials }
+  # Mail archives in both places (SPEC-04 §4.7.5).
+  - { path: "{DOCUMENTS}/Outlook Files", category: app_data, app: outlook }
+  - { path: "{LOCALAPPDATA}/Microsoft/Outlook/Old mail.pst", category: app_data, app: outlook }
+  # Templates, the custom dictionary and program settings (SPEC-04 §4.7.5).
+  - { path: "{APPDATA}/Microsoft/Templates", category: app_config, app: office }
+  - { path: "{APPDATA}/Microsoft/UProof", category: app_config, app: office }
+  - { path: "{APPDATA}/KeePass", category: app_config, app: keepass }
+  - { path: "{APPDATA}/Notepad++", category: app_config, app: notepadpp }
+  # Bookmarks (SPEC-04 §4.7.1).
+  - { path: "{LOCALAPPDATA}/Google/Chrome/User Data", category: app_data, app: chrome }
+  # E-mail signatures of Outlook.
+  - path: "{APPDATA}/Microsoft/Signatures"
+    category: app_config
+    known_gap: "no rule in SPEC-04 §4.7.5: H-UNK reports the folder as unknown"

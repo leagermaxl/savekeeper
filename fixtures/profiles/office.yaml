@@ -1,0 +1,123 @@
+# Office profile (SPEC-12 §4.3): known folders redirected to OneDrive, documents
+# outside Documents, Outlook .pst archives, templates and signatures, KeePass.
+# All names and contents are invented.
+known_folders:
+  DOCUMENTS: "Users/user/OneDrive/Documents"
+  DESKTOP: "Users/user/OneDrive/Desktop"
+  PICTURES: "Users/user/OneDrive/Pictures"
+tree:
+  # --- Documents, Desktop and Pictures inside OneDrive ---
+  - path: "{DOCUMENTS}/Budget 2024.xlsx"
+    size: 180 KiB
+    mtime: "-3d"
+  - path: "{DOCUMENTS}/Resume.docx"
+    size: 45 KiB
+    mtime: "-120d"
+  - path: "{DOCUMENTS}/Contracts/Contract 001.docx"
+    size: 60 KiB
+    mtime: "-20d"
+    repeat: 12
+  - path: "{DOCUMENTS}/Contracts/Signed/Contract 001.pdf"
+    size: 200 KiB
+    mtime: "-18d"
+    repeat: 6
+  - path: "{DESKTOP}/Meeting notes.txt"
+    size: 6 KiB
+    mtime: "-1d"
+  - path: "{DESKTOP}/Presentation draft.pptx"
+    size: 1 MiB
+    mtime: "-2d"
+  - path: "{DESKTOP}/desktop.ini"
+    size: 282
+    attrs: [hidden, system]
+  - path: "{PICTURES}/Office party/IMG_0001.jpg"
+    size: 300 KiB
+    mtime: "-200d"
+    repeat: 5
+  - path: "{DOWNLOADS}/Invoice 0001.pdf"
+    size: 90 KiB
+    mtime: "-10d"
+    repeat: 8
+
+  # --- Documents outside the known folders ---
+  - path: "{HOME}/Work/Clients/Example Ltd/Offer 01.docx"
+    size: 80 KiB
+    mtime: "-5d"
+    repeat: 10
+  - path: "{HOME}/Work/Clients/Example Ltd/Price list.xlsx"
+    size: 400 KiB
+    mtime: "-6d"
+  - path: "{HOME}/Work/Reports/Report 2024-01.docx"
+    size: 150 KiB
+    mtime: "-30d"
+    repeat: 9
+  # Outside the profile, large enough for a cluster of its own (SPEC-07 §4.3.3).
+  - path: "{PUBLIC}/Scans/Scan 0001.pdf"
+    size: 2 MiB
+    mtime: "-60d"
+    repeat: 12
+  # A password database on its own, in a folder with nothing else of value.
+  - path: "{PUBLIC}/Exchange/Passwords.kdbx"
+    size: 8 KiB
+    mtime: "-15d"
+
+  # --- Outlook: archives in both places; the .ost is an Exchange cache ---
+  - path: "{DOCUMENTS}/Outlook Files/Archive.pst"
+    size: 3 MiB
+    mtime: "-1d"
+  - path: "{LOCALAPPDATA}/Microsoft/Outlook/Old mail.pst"
+    size: 2 MiB
+    mtime: "-400d"
+  - path: "{LOCALAPPDATA}/Microsoft/Outlook/mailbox.ost"
+    size: 4 MiB
+    mtime: "-1h"
+
+  # --- Microsoft Office ---
+  - path: "{APPDATA}/Microsoft/Templates/Normal.dotm"
+    size: 20 KiB
+    mtime: "-9d"
+  - path: "{APPDATA}/Microsoft/Templates/Letterhead.dotx"
+    size: 60 KiB
+    mtime: "-300d"
+  - path: "{APPDATA}/Microsoft/UProof/CUSTOM.DIC"
+    size: 2 KiB
+    mtime: "-4d"
+  - path: "{APPDATA}/Microsoft/Signatures/Work.htm"
+    size: 12 KiB
+    mtime: "-100d"
+  - path: "{APPDATA}/Microsoft/Signatures/Work.rtf"
+    size: 20 KiB
+    mtime: "-100d"
+  - path: "{APPDATA}/Microsoft/Signatures/Work.txt"
+    size: 300
+    mtime: "-100d"
+  - path: "{LOCALAPPDATA}/Microsoft/Office/16.0/OfficeFileCache/0/cache.bin"
+    size: 256 KiB
+
+  # --- KeePass, Notepad++, OneDrive client ---
+  - path: "{APPDATA}/KeePass/KeePass.config.xml"
+    size: 9 KiB
+    mtime: "-15d"
+  - path: "{APPDATA}/Notepad++/config.xml"
+    size: 7 KiB
+    mtime: "-2d"
+  - path: "{APPDATA}/Notepad++/backup/new 1@2024-05-01_101112"
+    size: 2 KiB
+    mtime: "-1d"
+  - path: "{LOCALAPPDATA}/Microsoft/OneDrive/logs/Business1/SyncEngine-001.odl"
+    size: 32 KiB
+    repeat: 10
+
+  # --- Chrome ---
+  - path: "{LOCALAPPDATA}/Google/Chrome/User Data/Local State"
+    size: 8 KiB
+    mtime: "-1d"
+  - path: "{LOCALAPPDATA}/Google/Chrome/User Data/Default/Bookmarks"
+    size: 12 KiB
+    mtime: "-2d"
+  - path: "{LOCALAPPDATA}/Google/Chrome/User Data/Default/Preferences"
+    size: 20 KiB
+    mtime: "-1d"
+  - path: "{LOCALAPPDATA}/Google/Chrome/User Data/Default/Cache/Cache_Data/f_000001"
+    size: 16 KiB
+    repeat: 40

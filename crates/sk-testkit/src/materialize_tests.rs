@@ -212,3 +212,114 @@ fn materialize_profile_creates_the_destination() {
     assert!(dest.join("Users/user/AppData/Roaming").is_dir());
     assert!(tree_hash(&dest).is_empty());
 }
+
+/// Every profile and its expected findings are valid, without writing
+/// anything: `huge` is only expanded.
+#[test]
+fn all_profiles_are_valid() {
+    let root = Path::new(if cfg!(windows) { r"D:\fake" } else { "/fake" });
+    let mut manual = Vec::new();
+    for entry in fs::read_dir(fixtures_dir().join("profiles")).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
+        let spec = ProfileSpec::parse(&read(&path)).unwrap();
+        let env = environment(&spec, root).unwrap();
+        let items = spec
+            .items(OffsetDateTime::now_utc(), Format::Profile)
+            .unwrap();
+        let mut paths: Vec<&str> = items
+            .iter()
+            .map(|item| match item {
+                Item::File(f) => f.path.as_str(),
+                Item::Dir(d) => d.path.as_str(),
+                Item::Repo(r) => r.path.as_str(),
+            })
+            .collect();
+        // Resolving a million paths is slow; one in a hundred is enough.
+        for path in paths.iter().step_by(if spec.manual { 100 } else { 1 }) {
+            resolve(&env, root, path).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+        let count = paths.len();
+        paths.sort_unstable();
+        paths.dedup();
+        assert_eq!(paths.len(), count, "{name}: duplicate paths");
+        if spec.manual {
+            manual.push((name, count));
+        }
+    }
+    assert_eq!(manual, [("huge".to_owned(), 1_000_000)]);
+}
+
+/// Every expected finding points at something the profile creates.
+#[test]
+fn expected_findings_match_their_profiles() {
+    let root = Path::new(if cfg!(windows) { r"D:\fake" } else { "/fake" });
+    for name in ["gamer", "developer", "office", "messy"] {
+        let spec = ProfileSpec::parse(&read_profile(name).unwrap().1).unwrap();
+        let env = environment(&spec, root).unwrap();
+        let paths: Vec<PathBuf> = spec
+            .items(OffsetDateTime::now_utc(), Format::Profile)
+            .unwrap()
+            .iter()
+            .map(|item| match item {
+                Item::File(f) => resolve(&env, root, &f.path).unwrap(),
+                Item::Dir(d) => resolve(&env, root, &d.path).unwrap(),
+                Item::Repo(r) => resolve(&env, root, &r.path).unwrap(),
+            })
+            .collect();
+        let expected = crate::expected_findings(name);
+        assert!(!expected.is_empty(), "{name}");
+        for finding in expected {
+            let path = resolve(&env, root, finding.path.as_str()).unwrap();
+            assert!(
+                paths.iter().any(|p| p.starts_with(&path)),
+                "{name}: {}",
+                finding.path
+            );
+        }
+    }
+}
+
+#[test]
+fn manual_profiles_are_not_loaded_by_tests() {
+    assert_eq!(is_manual_profile("huge"), Ok(true));
+    assert_eq!(is_manual_profile("messy"), Ok(false));
+    assert!(is_manual_profile("no-such-profile").is_err());
+    let loaded = std::panic::catch_unwind(|| FakeProfile::load("huge"));
+    assert!(loaded.is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn manual_profiles_are_refused_on_drive_c() {
+    // The guard itself first: if it breaks, the test stops before a million files are written.
+    let dest = Path::new(r"C:\savekeeper-huge-refused");
+    assert!(refuse_drive_c(dest).is_err());
+    for dest in [r"c:\x", r"\\?\C:\x"] {
+        assert!(refuse_drive_c(Path::new(dest)).is_err(), "{dest}");
+    }
+    assert_eq!(refuse_drive_c(Path::new(r"D:\x")), Ok(()));
+    let err = materialize_profile("huge", dest).unwrap_err();
+    assert!(err.contains("on drive C:"), "{err}");
+    assert!(!dest.exists());
+}
+
+#[test]
+fn non_utf8_names_exist_on_linux_only() {
+    let profile = FakeProfile::from_yaml(
+        "tree:\n  - path: \"{HOME}/a/note.txt\"\n    size: 3\n    mtime: \"-1d\"\n    non_utf8: true\n  - path: \"{HOME}/a/plain.txt\"\n",
+    )
+    .unwrap();
+    let names: Vec<_> = fs::read_dir(profile.path("{HOME}/a"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    let invalid = names.iter().filter(|n| n.to_str().is_none()).count();
+    let expected = usize::from(cfg!(target_os = "linux"));
+    assert_eq!((names.len(), invalid), (1 + expected, expected));
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        assert!(names.iter().any(|n| n.as_bytes() == b"note\xFF.txt"));
+    }
+}
