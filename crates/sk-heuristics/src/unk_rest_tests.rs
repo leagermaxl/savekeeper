@@ -1,4 +1,4 @@
-//! Tests of settings next to a cache (T-07-15, SPEC-07 §4.5): the rest of a
+//! Tests of settings next to a cache (T-07-16, SPEC-07 §4.5): the rest of a
 //! `CacheLike` folder decides its category, folders of junk alone stay `Cache`.
 
 use std::path::{Path, PathBuf};

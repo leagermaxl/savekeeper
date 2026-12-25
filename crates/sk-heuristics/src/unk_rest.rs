@@ -1,4 +1,4 @@
-//! Settings next to a cache (SPEC-07 §4.5, "Уточнение (T-07-15)"): a cache that
+//! Settings next to a cache (SPEC-07 §4.5, "Уточнение (T-07-16)"): a cache that
 //! outweighs a small `prefs.json` makes the whole folder `Cache` by the
 //! `CacheLike` marker (row 2). Before that verdict is accepted, the *rest* of
 //! the folder, without its direct subfolders that are junk by name, is

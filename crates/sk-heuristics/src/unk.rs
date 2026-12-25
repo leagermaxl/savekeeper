@@ -190,7 +190,7 @@ impl Run<'_, '_> {
             self.claim(path);
             return ControlFlow::Continue(());
         };
-        // Settings next to a cache (§4.5, T-07-15): the finding is about the rest.
+        // Settings next to a cache (§4.5, T-07-16): the finding is about the rest.
         let rest = match rest_verdict(self.hctx, path, &verdict, &self.seen, &self.opts, self.now) {
             Ok(rest) => rest,
             Err(_) => return ControlFlow::Break(()),
