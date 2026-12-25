@@ -120,6 +120,15 @@ fn info_comes_from_the_config() {
 
     let default = classifier(&LocalLlmConfig::default()).info();
     assert_eq!((default.max_batch, default.max_concurrency), (8, 1));
+
+    let remote = LocalLlmConfig {
+        endpoint: "http://192.168.1.5:11434".to_owned(),
+        ..LocalLlmConfig::default()
+    };
+    assert!(
+        !classifier(&remote).info().is_local,
+        "data leaves this machine"
+    );
 }
 
 #[test]

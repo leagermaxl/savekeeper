@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use sk_core::env::Environment;
 use sk_core::model::FolderSummary;
 use time::OffsetDateTime;
 
@@ -33,6 +34,33 @@ pub(crate) struct Group {
     pub ids: Vec<String>,
     /// Characters of the sent JSON of `item`.
     pub chars: usize,
+}
+
+/// The items a run would send first, in its order (§4.12), at most `count`:
+/// without duplicates and items that [`final_check`](crate::final_check)
+/// blocks, the `max_items` with the highest [`selection_priority`], sorted by
+/// path. The cache is not consulted. For the example in the settings (§4.8).
+///
+/// `items` need no content peek yet: a peek passes the check on its own.
+pub fn first_items(
+    mut items: Vec<ClassifyItem>,
+    env: &Environment,
+    max_items: usize,
+    count: usize,
+) -> Vec<ClassifyItem> {
+    items.retain(|i| crate::final_check(&item_for_prompt(i).to_string(), env).is_ok());
+    // The provider and the model change the keys, not which of them are equal.
+    let any = ClassifierInfo {
+        provider: "",
+        model: String::new(),
+        is_local: true,
+        max_batch: 1,
+        max_concurrency: 1,
+    };
+    let groups = group(items, &any);
+    let (mut send, _) = select(groups, max_items, OffsetDateTime::now_utc());
+    sort(&mut send);
+    send.into_iter().take(count).map(|g| g.item).collect()
 }
 
 impl ClassifyRunner {

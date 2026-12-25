@@ -45,6 +45,8 @@ sk-llm = { workspace = true, features = ["mock"] }
 sk-testkit.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+# A local Ollama emulation: the preview against a request body (SPEC-08 T-08-17).
+wiremock.workspace = true
 zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]

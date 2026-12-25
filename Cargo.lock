@@ -4159,6 +4159,7 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+ "wiremock",
  "zip",
 ]
 

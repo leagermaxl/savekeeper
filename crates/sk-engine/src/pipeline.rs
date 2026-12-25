@@ -7,6 +7,7 @@ mod environment;
 mod evaluate;
 mod games;
 mod heuristics;
+mod preview;
 mod run;
 mod score;
 mod system;
@@ -40,6 +41,7 @@ use crate::rules::BuiltinRules;
 use classify::{BuiltinLlm, CloudQuestion};
 pub use confirm::CloudConfirmation;
 use games::BuiltinGames;
+pub use preview::preview_items;
 use run::Run;
 use system::BuiltinSystem;
 

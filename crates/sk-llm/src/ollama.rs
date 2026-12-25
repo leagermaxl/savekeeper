@@ -209,7 +209,7 @@ impl Classifier for OllamaClassifier {
         ClassifierInfo {
             provider: OLLAMA_PROVIDER,
             model: self.model.clone(),
-            is_local: true,
+            is_local: http::is_loopback(&self.endpoint),
             max_batch: self.max_batch,
             max_concurrency: self.max_concurrency,
         }

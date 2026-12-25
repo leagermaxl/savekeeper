@@ -1,0 +1,162 @@
+[
+  {
+    "id": "24bb8ffa139931a2",
+    "summary": {
+      "path": "{APPDATA}\\Lumen Notes",
+      "total_bytes": 6815744,
+      "file_count": 143,
+      "dir_count": 6,
+      "max_depth": 3,
+      "newest_mtime": "2026-11-28T00:00:00Z",
+      "oldest_mtime": "2024-02-11T00:00:00Z",
+      "ext_histogram": [
+        {
+          "ext": "md",
+          "count": 96,
+          "bytes": 1310720
+        },
+        {
+          "ext": "json",
+          "count": 31,
+          "bytes": 262144
+        },
+        {
+          "ext": "db",
+          "count": 2,
+          "bytes": 4980736
+        },
+        {
+          "ext": "log",
+          "count": 14,
+          "bytes": 262144
+        }
+      ],
+      "sample_names": [
+        "settings.json",
+        "library.db",
+        "Notebooks",
+        "Notebooks/Recipes.md",
+        "Notebooks/Trip plan.md",
+        "Logs/app.log"
+      ],
+      "top_children": [
+        {
+          "name": "Notebooks",
+          "bytes": 1441792,
+          "files": 104
+        },
+        {
+          "name": "Logs",
+          "bytes": 262144,
+          "files": 14
+        }
+      ],
+      "markers": [
+        "sqlite_files"
+      ],
+      "truncated": false
+    }
+  },
+  {
+    "id": "867cf7838ee6f226",
+    "summary": {
+      "path": "{DOCUMENTS}\\Starfall Tactics",
+      "total_bytes": 18874368,
+      "file_count": 27,
+      "dir_count": 2,
+      "max_depth": 2,
+      "newest_mtime": "2026-12-06T00:00:00Z",
+      "oldest_mtime": "2025-07-19T00:00:00Z",
+      "ext_histogram": [
+        {
+          "ext": "sav",
+          "count": 18,
+          "bytes": 18546688
+        },
+        {
+          "ext": "ini",
+          "count": 3,
+          "bytes": 12288
+        },
+        {
+          "ext": "png",
+          "count": 6,
+          "bytes": 315392
+        }
+      ],
+      "sample_names": [
+        "Saves",
+        "Saves/campaign_01.sav",
+        "Saves/autosave.sav",
+        "keybindings.ini",
+        "Screenshots/victory.png"
+      ],
+      "top_children": [
+        {
+          "name": "Saves",
+          "bytes": 18546688,
+          "files": 18
+        },
+        {
+          "name": "Screenshots",
+          "bytes": 315392,
+          "files": 6
+        }
+      ],
+      "markers": [],
+      "truncated": false
+    }
+  },
+  {
+    "id": "3c2cc764e613760a",
+    "summary": {
+      "path": "{LOCALAPPDATA}\\PixelForge",
+      "total_bytes": 1288490188,
+      "file_count": 4210,
+      "dir_count": 58,
+      "max_depth": 5,
+      "newest_mtime": "2026-12-14T00:00:00Z",
+      "oldest_mtime": "2025-01-30T00:00:00Z",
+      "ext_histogram": [
+        {
+          "ext": "tmp",
+          "count": 3902,
+          "bytes": 1241513984
+        },
+        {
+          "ext": "bin",
+          "count": 251,
+          "bytes": 46137344
+        },
+        {
+          "ext": "json",
+          "count": 57,
+          "bytes": 838860
+        }
+      ],
+      "sample_names": [
+        "Cache",
+        "Cache/tile_0001.tmp",
+        "Cache/tile_0002.tmp",
+        "presets.json",
+        "GPUCache/data_0.bin"
+      ],
+      "top_children": [
+        {
+          "name": "Cache",
+          "bytes": 1241513984,
+          "files": 3902
+        },
+        {
+          "name": "GPUCache",
+          "bytes": 46137344,
+          "files": 251
+        }
+      ],
+      "markers": [
+        "cache_like"
+      ],
+      "truncated": false
+    }
+  }
+]
