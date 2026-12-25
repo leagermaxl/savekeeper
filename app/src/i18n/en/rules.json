@@ -250,6 +250,7 @@
   },
   "outlook": {
     "pst": "Outlook mail archives (PST)",
+    "signatures": "Outlook email signatures",
     "label_documents": "Documents",
     "label_local": "AppData"
   },

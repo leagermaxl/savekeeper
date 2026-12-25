@@ -22,7 +22,5 @@ findings:
   - { path: "{APPDATA}/Notepad++", category: app_config, app: notepadpp }
   # Bookmarks (SPEC-04 §4.7.1).
   - { path: "{LOCALAPPDATA}/Google/Chrome/User Data", category: app_data, app: chrome }
-  # E-mail signatures of Outlook.
-  - path: "{APPDATA}/Microsoft/Signatures"
-    category: app_config
-    known_gap: "no rule in SPEC-04 §4.7.5: H-UNK reports the folder as unknown"
+  # E-mail signatures of Outlook (SPEC-04 §4.7.5).
+  - { path: "{APPDATA}/Microsoft/Signatures", category: app_config, app: outlook }

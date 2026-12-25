@@ -91,6 +91,18 @@ rules:
     claims:
       - "{LOCALAPPDATA}\\Microsoft\\Outlook\\*.ost"
 
+  # Some versions of Office name the folder in their own language.
+  - id: outlook.signatures
+    app: { id: outlook, name: Microsoft Outlook, kind: application }
+    category: app_config
+    title_key: rules.outlook.signatures
+    conditions:
+      - process_running: outlook.exe
+    targets:
+      - path: "{APPDATA}\\Microsoft\\Signatures"
+      - path: "{APPDATA}\\Microsoft\\Подписи"
+      - path: "{APPDATA}\\Microsoft\\Handtekeningen"
+
   - id: autohotkey.scripts
     app: { id: autohotkey, name: AutoHotkey, kind: application, winget: AutoHotkey.AutoHotkey }
     category: user_files

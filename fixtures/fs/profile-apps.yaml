@@ -118,6 +118,13 @@ tree:
   - path: "{LOCALAPPDATA}/Microsoft/Outlook/user@example.com.ost"
     size: 200 MiB
     mtime: "-1d"
+  # Signatures in the folders of two Office languages.
+  - path: "{APPDATA}/Microsoft/Signatures/Work.htm"
+    size: 12 KiB
+    mtime: "-100d"
+  - path: "{APPDATA}/Microsoft/Подписи/Личная.htm"
+    size: 8 KiB
+    mtime: "-300d"
   # --- Everything ---
   - path: "{APPDATA}/Everything/Everything.ini"
     size: 6 KiB

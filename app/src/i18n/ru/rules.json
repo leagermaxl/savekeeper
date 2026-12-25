@@ -250,6 +250,7 @@
   },
   "outlook": {
     "pst": "Почтовые архивы Outlook (PST)",
+    "signatures": "Подписи писем Outlook",
     "label_documents": "Документы",
     "label_local": "AppData"
   },

@@ -16,6 +16,8 @@ expression: snapshot
     "[root]/Users/user/Documents/Notes",
     "[root]/Users/user/AppData/Local/Microsoft/Outlook/archive.pst",
     "[root]/Users/user/AppData/Local/Microsoft/Outlook/user@example.com.ost",
+    "[root]/Users/user/AppData/Roaming/Microsoft/Signatures",
+    "[root]/Users/user/AppData/Roaming/Microsoft/Подписи",
     "[root]/Users/user/AppData/Roaming/qBittorrent",
     "[root]/Users/user/AppData/Local/qBittorrent/BT_backup",
     "[root]/Users/user/AppData/Roaming/Sublime Text/Packages/User",
@@ -405,6 +407,90 @@ expression: snapshot
         "resolved": "[root]/Users/user/AppData/Local/Microsoft/Outlook/archive.pst"
       },
       "title": "rules.outlook.pst — rules.outlook.label_local"
+    },
+    {
+      "app": {
+        "id": "outlook",
+        "installed": null,
+        "kind": "application",
+        "name": "Microsoft Outlook",
+        "process_names": [
+          "outlook.exe"
+        ],
+        "source_ids": {}
+      },
+      "category": "app_config",
+      "children": [],
+      "default_selected": false,
+      "evidence": [
+        {
+          "confidence": 0.8999999761581421,
+          "importance": null,
+          "message_args": {},
+          "message_key": "evidence.rule_match",
+          "source": {
+            "kind": "rule",
+            "rule_id": "outlook.signatures"
+          }
+        }
+      ],
+      "id": "9a446e4f2c941827",
+      "notes_key": null,
+      "requires_elevation": false,
+      "score": null,
+      "sensitivity": "none",
+      "stats": null,
+      "tags": [],
+      "target": {
+        "exclude": [],
+        "include": [],
+        "kind": "file_set",
+        "resolved": "[root]/Users/user/AppData/Roaming/Microsoft/Signatures",
+        "root": "{APPDATA}\\Microsoft\\Signatures"
+      },
+      "title": "rules.outlook.signatures"
+    },
+    {
+      "app": {
+        "id": "outlook",
+        "installed": null,
+        "kind": "application",
+        "name": "Microsoft Outlook",
+        "process_names": [
+          "outlook.exe"
+        ],
+        "source_ids": {}
+      },
+      "category": "app_config",
+      "children": [],
+      "default_selected": false,
+      "evidence": [
+        {
+          "confidence": 0.8999999761581421,
+          "importance": null,
+          "message_args": {},
+          "message_key": "evidence.rule_match",
+          "source": {
+            "kind": "rule",
+            "rule_id": "outlook.signatures"
+          }
+        }
+      ],
+      "id": "61aaa5946c64c706",
+      "notes_key": null,
+      "requires_elevation": false,
+      "score": null,
+      "sensitivity": "none",
+      "stats": null,
+      "tags": [],
+      "target": {
+        "exclude": [],
+        "include": [],
+        "kind": "file_set",
+        "resolved": "[root]/Users/user/AppData/Roaming/Microsoft/Подписи",
+        "root": "{APPDATA}\\Microsoft\\Подписи"
+      },
+      "title": "rules.outlook.signatures"
     },
     {
       "app": {
