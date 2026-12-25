@@ -3,11 +3,18 @@
 //! link from the repository and the order of the findings.
 
 use std::path::Path;
+use std::sync::Arc;
 
+use sk_core::collector::CollectContext;
+use sk_core::config::Config;
+use sk_core::env::Environment;
 use sk_core::model::{AppKind, Category, EvidenceSource, Finding, FindingId, Sensitivity, Target};
+use sk_core::CancellationToken;
+use sk_scan::RealFs;
 
 use super::repo_tests::{finding, repo, run, run_case, temp_dir};
 use super::test_repo::write;
+use crate::evaluate_folder;
 use crate::git_finding::*;
 
 /// The `git-bundle` children among the findings.
@@ -191,4 +198,27 @@ fn merged_submodule_has_no_child_of_its_own() {
     assert_eq!(repo_param(child), root_template(parent));
     assert!(!repo_param(child).ends_with("sub"));
     assert!(Path::new(repo_param(child)).ends_with("outer"));
+}
+
+/// `evaluate_folder` (SPEC-09 T-09-11) reads the state of a repository chosen
+/// by the user; its `git-bundle` child belongs to the scan only.
+#[test]
+fn a_repository_chosen_by_the_user_has_no_bundle() {
+    let dir = temp_dir();
+    let path = dir.path().join("app");
+    repo(&path, 2, Some(1));
+
+    let mut env = Environment::fake(dir.path());
+    env.drives.clear();
+    let ctx = CollectContext {
+        scanner: Arc::new(RealFs::new(&env)),
+        env: Arc::new(env),
+        config: Arc::new(Config::default()),
+        events: tokio::sync::mpsc::unbounded_channel().0,
+        cancel: CancellationToken::new(),
+    };
+    let f = evaluate_folder(&path, &ctx).unwrap().finding;
+    assert_eq!(f.category, Category::DevEnvironment);
+    assert_eq!(f.tags, ["git", "git-unsaved"]);
+    assert!(f.children.is_empty());
 }

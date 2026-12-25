@@ -24,7 +24,7 @@ pub(crate) const ISSUE_ACCESS_DENIED: &str = "heuristic.access_denied";
 /// Issue: a folder could not be read for another reason.
 pub(crate) const ISSUE_READ_FAILED: &str = "heuristic.read_failed";
 /// The Store packages folder of `{LOCALAPPDATA}` (§4.2.3).
-const PACKAGES: &str = "Packages";
+pub(crate) const PACKAGES: &str = "Packages";
 /// Prefixes of Windows' own Store packages, skipped (§4.2.3).
 const SYSTEM_PACKAGE_PREFIXES: [&str; 2] = ["microsoft.windows.", "microsoftwindows."];
 

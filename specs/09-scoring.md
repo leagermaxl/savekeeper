@@ -8,7 +8,7 @@
 | Крейт(ы) | `sk-score` |
 | Зависит от | SPEC-01, SPEC-02, SPEC-04, SPEC-05, SPEC-06, SPEC-07, SPEC-08 |
 | Используется в | SPEC-10, SPEC-11 |
-| Последнее изменение | 2026-12-25 (T-09-11: оценка и внесение папки пользователя — SPEC-01 §4.4, SPEC-11 §4.13); 2026-12-25 (§4.9: ручной выбор в UI считает `SelectionTotals`, SPEC-11 §4.1); 2026-10-31 (T-09-05: §4.5 — C для категорий от LLM и нейтральная C=0.5 для `Unknown` без LLM, определение «категория получена от LLM», importance из `Evidence.importance`; §6.1 — строки 13–14; §9 п.4 закрыт); 2026-10-31 (T-09-04: §4.4 — покрытие include для каталога по выборке сканера, а не по имени каталога; в ветке FR-09-03 exclude добавляется всем FileSet-предкам B); 2026-10-17 (§4.7 правило 1a и FR-09-08: тег `alternative`; §4.9: находки `alternative` не входят в `Totals` — SPEC-07 T-07-10); 2026-10-01 (`ScoringConfig` — в `sk-core::config`) |
+| Последнее изменение | 2026-12-25 (T-09-11: `coverage`, `merge_nested_with_user`, `is_user_finding`, `sort_findings` — §4.1; §9 п. 7, 8); 2026-12-25 (T-09-11: оценка и внесение папки пользователя — SPEC-01 §4.4, SPEC-11 §4.13); 2026-12-25 (§4.9: ручной выбор в UI считает `SelectionTotals`, SPEC-11 §4.1); 2026-10-31 (T-09-05: §4.5 — C для категорий от LLM и нейтральная C=0.5 для `Unknown` без LLM, определение «категория получена от LLM», importance из `Evidence.importance`; §6.1 — строки 13–14; §9 п.4 закрыт); 2026-10-31 (T-09-04: §4.4 — покрытие include для каталога по выборке сканера, а не по имени каталога; в ветке FR-09-03 exclude добавляется всем FileSet-предкам B); 2026-10-17 (§4.7 правило 1a и FR-09-08: тег `alternative`; §4.9: находки `alternative` не входят в `Totals` — SPEC-07 T-07-10); 2026-10-01 (`ScoringConfig` — в `sk-core::config`) |
 
 ## 1. Цель
 
@@ -93,6 +93,13 @@ pub fn merge_nested(findings: &mut Vec<Finding>, env: &Environment);
 pub fn score(f: &Finding, env: &Environment, now: OffsetDateTime, cfg: &ScoringConfig) -> Score;
 pub fn default_selection(f: &Finding, env: &Environment, cfg: &ScoringConfig) -> SelectionDecision;
 pub fn totals(findings: &[Finding], selected: impl Fn(&Finding) -> bool) -> Totals; // UI пересчитывает при ручном выборе
+pub fn sort_findings(findings: &mut [Finding]);                  // порядок §4.8
+
+// Для `insert_user_finding` (SPEC-01 §4.4, T-09-11):
+pub enum Coverage { None, Partial, Full }
+pub fn coverage(target: &Target, folder: &Path) -> Coverage;     // сколько папки берёт находка; только по glob'ам, в сомнении — Partial
+pub fn merge_nested_with_user(findings: &mut [Finding]);        // `merge_nested` для отчёта с папками пользователя; без них результат тот же
+pub fn is_user_finding(f: &Finding) -> bool;                     // добавлена пользователем; evidence с `via` не считается
 
 pub struct SelectionDecision { pub selected: bool, pub reason_tag: Option<&'static str> }
 ```
@@ -324,7 +331,7 @@ pub struct CategoryTotals { pub count: u32, pub bytes: u64, pub selected_count: 
 - [x] **T-09-08** — `run()` + встраивание в `sk-engine` (фаза `Score`), `now` берётся из engine. *Зависит:* T-09-07, T-01-06.
 - [x] **T-09-09** — proptest-свойства §6.3 и бенчмарк §6.4. *Зависит:* T-09-08.
 - [x] **T-09-10** — Ключи i18n для компонентов score и reason-тегов (UI «почему такая оценка»). *Зависит:* T-09-06.
-- [ ] **T-09-11** — `ScanPipeline::evaluate_single` и `insert_user_finding` (SPEC-01 §4.4). *Зависит:* T-09-08, T-08-16. *Готово, когда:* тест на каждую строку таблицы «Добавить папку…» SPEC-11 §4.13, кроме отказов.
+- [x] **T-09-11** — `ScanPipeline::evaluate_single` и `insert_user_finding` (SPEC-01 §4.4). *Зависит:* T-09-08, T-08-16. *Готово, когда:* тест на каждую строку таблицы «Добавить папку…» SPEC-11 §4.13, кроме отказов.
 
 ## 8. Критерии приёмки
 
@@ -341,3 +348,6 @@ pub struct CategoryTotals { pub count: u32, pub bytes: u64, pub selected_count: 
 4. ~~**Предложение к SPEC-08/SPEC-02:** `importance` от LLM передаётся через `Evidence.message_args["importance"]` (строка).~~ Решено: типизированное `Evidence.importance` (SPEC-02 §2.5); строка — только запасной вариант (§4.5).
 5. **Бюджет выбора:** нужен ли общий лимит «выбрано по умолчанию ≤ N ГБ» или «≤ свободного места на цели»? Решается в SPEC-10/SPEC-11 (цель бэкапа известна только там). SPEC-09 даёт `totals()` для проверки.
 6. **Обучение на выборе пользователя (future):** персональные поправки весов категорий и эмбеддинги похожих путей. Отдельное расширение после MVP.
+7. ~~**`insert_user_finding` не знает `scan.exclude_globs`.**~~ Решено в T-09-11: функция стала методом `ScanPipeline` и учитывает `scan.exclude_globs`.
+8. **`stats` папки после FR-09-03:** у `Unknown`/`Cache`/`Reinstallable` с исключёнными важными находками внутри `stats` остаются на всю папку, поэтому `totals` завышены. Так же ведёт себя обычный скан.
+9. **Оценка размера бэкапа для папки за ссылкой:** если добавленная папка вложена в выбранного родителя, который ведёт к ней через ссылку, `without_nested` (`sk-backup`, `estimate.rs`) не считает её размер, хотя файлы копируются. Найдено при чтении кода, тестом не проверено. Проверить в SPEC-10 T-10-16.

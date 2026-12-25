@@ -8,6 +8,7 @@ use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use sk_core::env::Environment;
 use sk_core::model::{Category, Finding, FindingId, Target};
 
+use crate::coverage::InUserFolder;
 use crate::merge::{merge_evidence, source_key, SourceKey};
 
 /// Tag of a finding absorbed by an enclosing `FileSet` (FR-09-02).
@@ -65,6 +66,14 @@ pub fn merge_nested(findings: &mut Vec<Finding>, env: &Environment) {
     // Paths are already resolved by the collectors; `env` is part of the
     // public signature for future template-based checks.
     let _ = env;
+    merge_nested_with(findings, &HashMap::new());
+}
+
+/// [`merge_nested`] with exceptions by finding id.
+pub(crate) fn merge_nested_with(
+    findings: &mut [Finding],
+    special: &HashMap<FindingId, InUserFolder>,
+) {
     let entries: Vec<Entry> = findings
         .iter()
         .enumerate()
@@ -100,12 +109,16 @@ pub fn merge_nested(findings: &mut Vec<Finding>, env: &Environment) {
     // (parent entry, child entry), in processing order.
     let mut links: Vec<(usize, usize)> = Vec::new();
     for &b in &order {
+        let special = special.get(&findings[entries[b].index].id);
+        if special == Some(&InUserFolder::Leave) {
+            continue;
+        }
         let Some(a) = closest_parent(b, &entries, &roots, findings, &mut matchers) else {
             continue;
         };
         let parent_cat = findings[entries[a].index].category;
         let child_cat = findings[entries[b].index].category;
-        if unimportant(parent_cat) && !unimportant(child_cat) {
+        if special.is_none() && unimportant(parent_cat) && !unimportant(child_cat) {
             exclude_from_ancestors(a, b, &entries, &roots, findings, &mut matchers);
             continue;
         }
@@ -199,7 +212,7 @@ fn exclude_from_ancestors(
 }
 
 /// Makes `findings[child]` a child of `findings[parent]` (§4.4, absorption).
-fn absorb(findings: &mut [Finding], parent: usize, child: usize) {
+pub(crate) fn absorb(findings: &mut [Finding], parent: usize, child: usize) {
     let child_id: FindingId = findings[child].id.clone();
     let child_title = findings[child].title.clone();
     let child_sensitivity = findings[child].sensitivity;
@@ -320,7 +333,7 @@ impl Entry {
 
 /// Comparison keys and names of the components of `path`, compared like
 /// `sk_core::path::eq_ci` (SPEC-02 §5).
-fn split(path: &Path) -> (Vec<String>, Vec<String>) {
+pub(crate) fn split(path: &Path) -> (Vec<String>, Vec<String>) {
     let lower = |s: &std::ffi::OsStr| s.to_string_lossy().to_lowercase();
     let mut keys = Vec::new();
     let mut names = Vec::new();
@@ -379,7 +392,7 @@ pub(crate) struct Matcher {
 }
 
 impl Matcher {
-    #[cfg(test)]
+    /// The matcher of a single target.
     pub(crate) fn new(target: &Target) -> Self {
         Self::compile(target, &mut HashMap::new())
     }
@@ -408,9 +421,9 @@ impl Matcher {
         }
     }
 
-    /// Whether the non-empty relative path `rel` (`/`-separated) lies in the
-    /// set: included and not excluded.
-    fn encloses(&self, rel: &str, is_dir: bool) -> bool {
+    /// Whether the relative path `rel` (`/`-separated) lies in the set:
+    /// included and not excluded.
+    pub(crate) fn encloses(&self, rel: &str, is_dir: bool) -> bool {
         self.includes(rel, is_dir) && !self.excludes(rel, is_dir)
     }
 
@@ -449,13 +462,13 @@ impl Matcher {
     /// matches `rel` for a file, or for a folder selects the whole folder:
     /// every path of [`INCLUDE_PROBES`] under `rel` matches. Matching only the
     /// folder name (`Saves`, or `*` for `Saves/Slot1`) is not coverage: the
-    /// scanner applies `include` to file paths only.
-    fn includes(&self, rel: &str, is_dir: bool) -> bool {
+    /// scanner applies `include` to file paths only. An empty `rel` is the root.
+    pub(crate) fn includes(&self, rel: &str, is_dir: bool) -> bool {
         match &self.include {
             None => true,
             Some(set) if is_dir => INCLUDE_PROBES
                 .iter()
-                .all(|probe| set.is_match(format!("{rel}/{probe}"))),
+                .all(|probe| set.is_match(format!("{rel}/{probe}").trim_start_matches('/'))),
             Some(set) => set.is_match(rel),
         }
     }

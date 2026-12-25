@@ -23,6 +23,7 @@ use crate::finding::{file_name, is_opaque_name, make_finding, new_finding};
 use crate::heuristic::{Heuristic, HeuristicContext, HeuristicOutput};
 use crate::junk::is_specific;
 use crate::junk_exclude;
+pub(crate) use crate::unk_zones::PACKAGES;
 use crate::unk_zones::{candidates, is_dir, read_issue, read_reason, Candidate, Kind};
 use crate::verdict::MarkerVerdict;
 
@@ -79,7 +80,7 @@ const DOTFILE_MAX_BYTES: u64 = 10 * 1024 * 1024;
 /// Confidence of a dot file (as a config-like dot folder, rule 6 of §4.7).
 const DOTFILE_CONFIDENCE: f32 = 0.65;
 /// Confidence lost by a folder named by a GUID or a hash (§5).
-const OPAQUE_PENALTY: f32 = 0.1;
+pub(crate) const OPAQUE_PENALTY: f32 = 0.1;
 
 /// H-UNK: one finding per unclaimed top-level folder of the search zones.
 #[derive(Debug, Default)]
@@ -312,7 +313,10 @@ impl Run<'_, '_> {
 
 /// §4.2.3: a Store package saves its state folders; with `SystemAppData\wgs`
 /// it holds game saves. `None` when it has none of them.
-fn package_verdict(hctx: &HeuristicContext<'_>, package: &Path) -> Option<MarkerVerdict> {
+pub(crate) fn package_verdict(
+    hctx: &HeuristicContext<'_>,
+    package: &Path,
+) -> Option<MarkerVerdict> {
     let has_dir = |rel: &[&str]| {
         let path = rel.iter().fold(package.to_path_buf(), |p, c| p.join(c));
         hctx.scanner.metadata(&path).is_ok_and(|m| is_dir(&m))

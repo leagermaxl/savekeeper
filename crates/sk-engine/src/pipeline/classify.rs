@@ -15,6 +15,7 @@
 //!   unless nothing would be sent. Without a hook or a consent the phase is
 //!   skipped with `llm.cloud_declined`; with it only what the preview counted
 //!   is sent. The wait is outside of the time budget of the runner.
+//!   `evaluate_single` never asks and never sends in that case.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -50,6 +51,15 @@ pub(crate) struct BuiltinLlm {
     pub(crate) confirmation: Option<Arc<dyn CloudConfirmation>>,
 }
 
+/// What to do before data leaves the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CloudQuestion {
+    /// Ask the hook of [`ScanPipeline::with_cloud_confirmation`].
+    Ask,
+    /// Do not ask and do not classify, without an issue (`evaluate_single`).
+    Never,
+}
+
 /// An `Unknown` folder to classify.
 struct UnknownFolder {
     id: String,
@@ -71,6 +81,7 @@ impl ScanPipeline {
         &self,
         ctx: &CollectContext,
         mode: LlmMode,
+        question: CloudQuestion,
         acc: &mut Accumulated,
         run: &Run<'_>,
     ) {
@@ -90,6 +101,9 @@ impl ScanPipeline {
                 return;
             }
         };
+        if question == CloudQuestion::Never && runner.needs_cloud_confirmation() {
+            return;
+        }
         let targets = targets(&acc.findings, &acc.unknown_summaries);
         if targets.is_empty() {
             return;

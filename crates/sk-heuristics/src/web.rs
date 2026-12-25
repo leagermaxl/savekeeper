@@ -149,6 +149,23 @@ impl Heuristic for HWeb {
     }
 }
 
+/// The finding of the profile in the folder `path` or in its `User Data`
+/// folder, wherever `path` lies; `None` if there is none.
+pub(crate) fn evaluate(hctx: &HeuristicContext<'_>, path: &Path) -> Option<Finding> {
+    let mut run = Run {
+        hctx,
+        report: false,
+        opts: SummaryOptions {
+            max_depth: PROBE_DEPTH,
+            ..SummaryOptions::new(Arc::clone(hctx.excludes))
+        },
+        out: HeuristicOutput::default(),
+    };
+    let (root, summary, kind) = run.probe(path).ok().flatten()?;
+    run.profile(&root, path, &summary, kind);
+    run.out.findings.pop()
+}
+
 /// What kind of profile a folder is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WebKind {
