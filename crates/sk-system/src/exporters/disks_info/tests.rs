@@ -169,6 +169,8 @@ async fn elevated_run_writes_drives_with_bitlocker_status() {
     assert_eq!(c["volume_serial"], 0x1234_5678);
     assert_eq!(c["total_bytes"], 512u64 * 1024 * 1024 * 1024);
     assert_eq!(c["free_bytes"], 128u64 * 1024 * 1024 * 1024);
+    assert_eq!(c["bus"], "internal");
+    assert_eq!(c["disk_numbers"], serde_json::json!([0]));
     assert_eq!(doc["drives"][3]["kind"], "network");
     assert!(result.warnings.is_empty(), "{:?}", result.warnings);
     assert_eq!(result.restore_hint, RestoreHint::None);

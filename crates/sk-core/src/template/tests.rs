@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::env::{
-    CloudProvider, CloudRoot, DriveInfo, DriveKind, DriveMedia, KnownFolder, LauncherInfo,
+    CloudProvider, CloudRoot, DriveBus, DriveInfo, DriveKind, DriveMedia, KnownFolder, LauncherInfo,
 };
 
 fn tpl(s: &str) -> PathTemplate {
@@ -37,6 +37,8 @@ fn drive(letter: char, kind: DriveKind) -> DriveInfo {
         volume_serial: None,
         total_bytes: 0,
         free_bytes: 0,
+        bus: DriveBus::Unknown,
+        disk_numbers: vec![],
     }
 }
 

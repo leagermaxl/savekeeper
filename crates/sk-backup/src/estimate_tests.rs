@@ -124,6 +124,7 @@ fn probe(fs: &str, free_bytes: u64) -> TargetProbe {
             remote: false,
             free_bytes,
             system: false,
+            system_disk: false,
         }),
         writable: true,
         stale_partials: vec![],
@@ -448,6 +449,7 @@ fn file_system_names_map_to_kinds() {
             remote,
             free_bytes: 0,
             system: false,
+            system_disk: false,
         })
     };
     assert_eq!(kind(Some("NTFS"), false), FsKind::Ntfs);

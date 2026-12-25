@@ -177,6 +177,9 @@ pub struct VolumeInfo {
     pub free_bytes: u64,
     /// The volume holds the Windows folder.
     pub system: bool,
+    /// The volume shares a physical disk with Windows (always so if `system`); `false` if
+    /// unknown.
+    pub system_disk: bool,
 }
 
 /// The volume of the existing folder `path`: `GetDiskFreeSpaceExW` on the
@@ -186,8 +189,8 @@ pub struct VolumeInfo {
 /// A missing path is [`std::io::ErrorKind::NotFound`], a file is
 /// [`std::io::ErrorKind::NotADirectory`]; a failed file system name query
 /// gives `fs_name: None`. Outside Windows the root is `/`, the file system
-/// unknown, `remote` and `system` are `false`, and `free_bytes` is
-/// `u64::MAX` (unknown, not limiting).
+/// unknown, `remote`, `system` and `system_disk` are `false`, and `free_bytes`
+/// is `u64::MAX` (unknown, not limiting).
 pub fn volume_info(path: &Path) -> std::io::Result<VolumeInfo> {
     crate::win::volume::volume_info(path)
 }

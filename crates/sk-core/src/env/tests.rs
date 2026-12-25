@@ -49,6 +49,21 @@ fn fake_does_not_touch_the_disk() {
 }
 
 #[test]
+fn drive_json_without_the_new_fields_still_loads() {
+    let drive = Environment::fake(&fake_root()).drives.remove(0);
+    let mut json = serde_json::to_value(&drive).unwrap();
+    assert_eq!(json["bus"], "internal");
+    assert_eq!(json["disk_numbers"], serde_json::json!([0]));
+    let map = json.as_object_mut().unwrap();
+    map.remove("bus");
+    map.remove("disk_numbers");
+    let old: DriveInfo = serde_json::from_value(json).unwrap();
+    assert_eq!(old.bus, DriveBus::Unknown);
+    assert!(old.disk_numbers.is_empty());
+    assert_eq!(old.letter, drive.letter);
+}
+
+#[test]
 fn known_folder_tokens() {
     let tokens: BTreeSet<_> = KnownFolder::ALL.iter().map(|f| f.token()).collect();
     assert_eq!(
@@ -224,6 +239,29 @@ mod windows {
         assert_eq!(drive.kind, DriveKind::Fixed);
         assert!(drive.fs.is_some() && drive.volume_serial.is_some());
         assert!(drive.total_bytes > 0 && drive.free_bytes <= drive.total_bytes);
+    }
+
+    /// T-02-13: needs no administrator rights.
+    #[test]
+    fn list_drives_knows_the_disk_of_the_system_volume() {
+        let system = var("SystemDrive").to_string_lossy().chars().next().unwrap();
+        let drives = list_drives();
+        let drive = drives.iter().find(|d| d.letter == system).unwrap();
+        assert!(!drive.disk_numbers.is_empty(), "{drive:?}");
+        for drive in &drives {
+            assert!(drive.disk_numbers.is_sorted(), "{drive:?}");
+            if !matches!(drive.kind, DriveKind::Fixed | DriveKind::Removable) {
+                assert_eq!(drive.bus, DriveBus::Unknown);
+                assert!(drive.disk_numbers.is_empty() && drive.fs.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn public_process_list_has_this_process() {
+        let exe = std::env::current_exe().unwrap();
+        let name = exe.file_name().unwrap().to_string_lossy().to_lowercase();
+        assert!(running_processes().contains(&name));
     }
 
     #[test]

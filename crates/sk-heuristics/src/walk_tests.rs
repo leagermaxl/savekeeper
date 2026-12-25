@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use sk_core::config::HeuristicsConfig;
 use sk_core::env::{
-    DriveInfo, DriveKind, DriveMedia, Environment, InstalledGame, InstalledProgram, KnownFolder,
-    LauncherInfo, ProgramSource,
+    DriveBus, DriveInfo, DriveKind, DriveMedia, Environment, InstalledGame, InstalledProgram,
+    KnownFolder, LauncherInfo, ProgramSource,
 };
 use sk_core::fs::{FsScanner, ReparseKind};
 use sk_core::model::{IssueSeverity, ScanIssue};
@@ -119,6 +119,8 @@ fn drive(letter: char, kind: DriveKind) -> DriveInfo {
         volume_serial: None,
         total_bytes: 0,
         free_bytes: 0,
+        bus: DriveBus::Unknown,
+        disk_numbers: vec![],
     }
 }
 

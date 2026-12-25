@@ -6,6 +6,8 @@
 #![allow(unsafe_code)]
 #![warn(clippy::undocumented_unsafe_blocks)]
 
+#[cfg(windows)]
+mod device;
 pub mod elevation;
 #[cfg(windows)]
 pub(crate) mod env;
@@ -13,6 +15,7 @@ pub(crate) mod fs;
 pub mod hidden_input;
 #[cfg(windows)]
 pub(crate) mod known_folders;
+pub mod power;
 pub mod process;
 #[cfg(windows)]
 pub(crate) mod registry;
@@ -22,7 +25,7 @@ pub mod single_instance;
 pub(crate) mod system;
 pub(crate) mod volume;
 #[cfg(windows)]
-mod volumes;
+pub(crate) mod volumes;
 
 #[cfg(windows)]
 use std::ffi::{OsStr, OsString};

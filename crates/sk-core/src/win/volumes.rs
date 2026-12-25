@@ -1,24 +1,13 @@
 //! Logical drives and their volumes.
 
-use std::ffi::c_void;
-
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
-    FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW,
 };
-use windows::Win32::System::Diagnostics::Debug::{
-    SetThreadErrorMode, SEM_FAILCRITICALERRORS, THREAD_ERROR_MODE,
-};
-use windows::Win32::System::Ioctl::{
-    PropertyStandardQuery, StorageDeviceSeekPenaltyProperty, DEVICE_SEEK_PENALTY_DESCRIPTOR,
-    IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_PROPERTY_QUERY,
-};
-use windows::Win32::System::IO::DeviceIoControl;
 
+use super::device::{Device, QuietErrors};
 use super::{from_wide, wide};
-use crate::env::{DriveInfo, DriveKind, DriveMedia};
+use crate::env::{DriveBus, DriveInfo, DriveKind, DriveMedia};
 
 // GetDriveTypeW results.
 const DRIVE_REMOVABLE: u32 = 2;
@@ -29,24 +18,13 @@ const DRIVE_CDROM: u32 = 5;
 /// All logical drives. Volumes are queried only for fixed and removable drives,
 /// so a disconnected network drive cannot block the scan (SPEC-02 §3.3).
 pub(crate) fn drives() -> Vec<DriveInfo> {
-    // No "insert a disk" dialogs for empty card readers.
-    let mut previous = THREAD_ERROR_MODE::default();
-    // SAFETY: `previous` receives the old mode, restored below.
-    let restore =
-        unsafe { SetThreadErrorMode(SEM_FAILCRITICALERRORS, Some(&mut previous)) }.is_ok();
-
+    let _quiet = QuietErrors::new();
     // SAFETY: no arguments.
     let mask = unsafe { GetLogicalDrives() };
-    let drives = (0..26u8)
+    (0..26u8)
         .filter(|i| mask & (1 << i) != 0)
         .map(|i| drive(char::from(b'A' + i)))
-        .collect();
-
-    if restore {
-        // SAFETY: restores the mode saved above.
-        let _ = unsafe { SetThreadErrorMode(previous, None) };
-    }
-    drives
+        .collect()
 }
 
 fn drive(letter: char) -> DriveInfo {
@@ -68,6 +46,8 @@ fn drive(letter: char) -> DriveInfo {
         volume_serial: None,
         total_bytes: 0,
         free_bytes: 0,
+        bus: DriveBus::Unknown,
+        disk_numbers: Vec::new(),
     };
     if !matches!(kind, DriveKind::Fixed | DriveKind::Removable) {
         return info;
@@ -109,54 +89,10 @@ fn drive(letter: char) -> DriveInfo {
         info.free_bytes = free;
         info.total_bytes = total;
     }
-    info.media = media(letter);
+    if let Some(device) = Device::open(&format!(r"\\.\{letter}:")) {
+        info.media = device.media();
+        info.bus = device.bus();
+        info.disk_numbers = device.disk_numbers();
+    }
     info
-}
-
-/// SSD or HDD by the seek penalty of the volume's device.
-fn media(letter: char) -> DriveMedia {
-    let device = wide(format!(r"\\.\{letter}:"));
-    // SAFETY: `device` is NUL-terminated. Zero access rights are enough for
-    // IOCTL_STORAGE_QUERY_PROPERTY and need no elevation.
-    let Ok(handle) = (unsafe {
-        CreateFileW(
-            PCWSTR(device.as_ptr()),
-            0,
-            FILE_SHARE_READ | FILE_SHARE_WRITE,
-            None,
-            OPEN_EXISTING,
-            FILE_FLAGS_AND_ATTRIBUTES(0),
-            None,
-        )
-    }) else {
-        return DriveMedia::Unknown;
-    };
-    let query = STORAGE_PROPERTY_QUERY {
-        PropertyId: StorageDeviceSeekPenaltyProperty,
-        QueryType: PropertyStandardQuery,
-        ..Default::default()
-    };
-    let mut result = DEVICE_SEEK_PENALTY_DESCRIPTOR::default();
-    let mut returned = 0u32;
-    // SAFETY: input and output point to structs of the passed sizes; `handle` is open.
-    let ok = unsafe {
-        DeviceIoControl(
-            handle,
-            IOCTL_STORAGE_QUERY_PROPERTY,
-            Some((&raw const query).cast::<c_void>()),
-            size_of::<STORAGE_PROPERTY_QUERY>() as u32,
-            Some((&raw mut result).cast::<c_void>()),
-            size_of::<DEVICE_SEEK_PENALTY_DESCRIPTOR>() as u32,
-            Some(&mut returned),
-            None,
-        )
-    }
-    .is_ok();
-    // SAFETY: `handle` was opened above and is not used afterwards.
-    let _ = unsafe { CloseHandle(handle) };
-    match (ok, result.IncursSeekPenalty) {
-        (true, true) => DriveMedia::Hdd,
-        (true, false) => DriveMedia::Ssd,
-        (false, _) => DriveMedia::Unknown,
-    }
 }

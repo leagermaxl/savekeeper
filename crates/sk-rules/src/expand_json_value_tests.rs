@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use sk_core::env::{DriveInfo, DriveKind, DriveMedia};
+use sk_core::env::{DriveBus, DriveInfo, DriveKind, DriveMedia};
 
 use super::super::tests::{appdata, root, s, templates, Setup};
 use super::normalize_value;
@@ -45,6 +45,8 @@ fn unsafe_values_are_skipped() {
         volume_serial: None,
         total_bytes: 0,
         free_bytes: 0,
+        bus: DriveBus::Unknown,
+        disk_numbers: vec![],
     });
     let vault = home(&setup.env, "Vault");
     let windows = root().join("Windows").join("System32");

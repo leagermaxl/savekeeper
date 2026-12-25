@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use super::*;
-use crate::env::{DriveInfo, DriveKind, DriveMedia};
+use crate::env::{DriveBus, DriveInfo, DriveKind, DriveMedia};
 
 fn tpl(s: &str) -> PathTemplate {
     PathTemplate::parse(s).unwrap()
@@ -25,6 +25,8 @@ fn drive(letter: char, kind: DriveKind) -> DriveInfo {
         volume_serial: None,
         total_bytes: 0,
         free_bytes: 0,
+        bus: DriveBus::Unknown,
+        disk_numbers: vec![],
     }
 }
 

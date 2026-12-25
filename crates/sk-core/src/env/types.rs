@@ -148,6 +148,27 @@ pub struct DriveInfo {
     pub total_bytes: u64,
     /// Free space available to the user.
     pub free_bytes: u64,
+    /// How the disk is connected. External USB disks are often [`DriveKind::Fixed`].
+    #[serde(default)]
+    pub bus: DriveBus,
+    /// Numbers of the physical disks that hold the volume, sorted; empty if unknown.
+    #[serde(default)]
+    pub disk_numbers: Vec<u32>,
+}
+
+/// How the disk of a drive is connected (`BusType` of `StorageDeviceProperty`).
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Type,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum DriveBus {
+    /// USB: an external disk, a stick, a card reader.
+    Usb,
+    /// SATA, NVMe and other buses inside the computer.
+    Internal,
+    /// Not determined, or a virtual disk.
+    #[default]
+    Unknown,
 }
 
 /// Drive type.

@@ -71,6 +71,40 @@ fn long_path_and_system_drive() {
     assert_eq!(info.system, crate::path::eq_ci(&info.root, &system.root));
 }
 
+/// T-02-13: `system_disk` agrees with the disk numbers of the drive list, on every drive
+/// letter of a local disk; needs no administrator rights.
+#[cfg(windows)]
+#[test]
+fn system_disk_is_the_disk_of_windows() {
+    use crate::env::{list_drives, DriveKind};
+
+    let windir = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+    let system = volume_info(&windir).unwrap();
+    assert!(system.system && system.system_disk, "{system:?}");
+
+    let drives = list_drives();
+    let letter = |root: &Path| root.to_string_lossy().chars().next().unwrap();
+    let windows = drives
+        .iter()
+        .find(|d| d.letter == letter(&system.root))
+        .unwrap();
+    assert!(!windows.disk_numbers.is_empty(), "{windows:?}");
+    for drive in &drives {
+        // Without a file system: an empty card reader or a locked volume.
+        if drive.kind != DriveKind::Fixed || drive.fs.is_none() {
+            continue;
+        }
+        let Ok(info) = volume_info(Path::new(&format!(r"{}:\", drive.letter))) else {
+            continue;
+        };
+        let shared = drive
+            .disk_numbers
+            .iter()
+            .any(|disk| windows.disk_numbers.contains(disk));
+        assert_eq!(info.system_disk, info.system || shared, "{drive:?}");
+    }
+}
+
 /// Absolute path as Windows reports it, without the `\\?\` prefix.
 fn dunce_like(path: &Path) -> PathBuf {
     let canonical = fs::canonicalize(path).unwrap();

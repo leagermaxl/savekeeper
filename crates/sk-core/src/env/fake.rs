@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::{DriveInfo, DriveKind, DriveMedia, Environment, KnownFolder, OsInfo};
+use super::{DriveBus, DriveInfo, DriveKind, DriveMedia, Environment, KnownFolder, OsInfo};
 
 /// Folder of each known folder relative to the fake root.
 fn relative(folder: KnownFolder) -> &'static [&'static str] {
@@ -62,6 +62,8 @@ pub(super) fn fake(root: &Path) -> Environment {
             volume_serial: Some(0x1234_5678),
             total_bytes: 512 * 1024 * 1024 * 1024,
             free_bytes: 128 * 1024 * 1024 * 1024,
+            bus: DriveBus::Internal,
+            disk_numbers: vec![0],
         }],
         cloud_roots: Vec::new(),
         launchers: Vec::new(),

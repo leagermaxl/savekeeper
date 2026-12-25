@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 pub use types::{
-    CloudProvider, CloudRoot, DriveInfo, DriveKind, DriveMedia, InstalledGame, InstalledProgram,
-    KnownFolder, LauncherInfo, OsInfo, ProgramSource, StoreUser,
+    CloudProvider, CloudRoot, DriveBus, DriveInfo, DriveKind, DriveMedia, InstalledGame,
+    InstalledProgram, KnownFolder, LauncherInfo, OsInfo, ProgramSource, StoreUser,
 };
 
 /// The machine and user the scan runs on.
@@ -96,6 +96,25 @@ impl Environment {
     pub fn known_folder(&self, folder: KnownFolder) -> Option<&Path> {
         self.known_folders.get(&folder).map(PathBuf::as_path)
     }
+}
+
+/// Logical drives as they are now, by the rules of [`Environment::drives`]: network and
+/// optical drives have only a letter and a kind. Asks the disks, so do not call it on a UI
+/// thread. Empty outside Windows.
+pub fn list_drives() -> Vec<DriveInfo> {
+    #[cfg(windows)]
+    return crate::win::volumes::drives();
+    #[cfg(not(windows))]
+    Vec::new()
+}
+
+/// Executable names of the processes running now: lowercase, sorted, no duplicates (as
+/// [`Environment::running_processes`]). Empty outside Windows.
+pub fn running_processes() -> Vec<String> {
+    #[cfg(windows)]
+    return crate::win::system::running_processes();
+    #[cfg(not(windows))]
+    Vec::new()
 }
 
 #[cfg(test)]

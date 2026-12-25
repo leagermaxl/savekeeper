@@ -19,6 +19,7 @@ pub(crate) fn volume_info(path: &Path) -> io::Result<VolumeInfo> {
 
     const DRIVE_REMOTE: u32 = 4;
 
+    let _quiet = super::device::QuietErrors::new();
     if !std::fs::metadata(crate::path::to_extended(path))?.is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::NotADirectory,
@@ -54,10 +55,17 @@ pub(crate) fn volume_info(path: &Path) -> io::Result<VolumeInfo> {
     let mut windir = [0u16; 261];
     // SAFETY: `windir` is a writable slice; the result is its used length.
     let len = unsafe { GetSystemWindowsDirectoryW(Some(&mut windir)) } as usize;
-    let system = (len > 0 && len < windir.len())
+    let windows_root = (len > 0 && len < windir.len())
         .then(|| volume_root(Path::new(&super::from_wide(&windir[..len]))))
-        .and_then(Result::ok)
-        .is_some_and(|windows_root| crate::path::eq_ci(&windows_root, &root));
+        .and_then(Result::ok);
+    let system = windows_root
+        .as_deref()
+        .is_some_and(|windows_root| crate::path::eq_ci(windows_root, &root));
+    let system_disk = system
+        || !remote
+            && windows_root.as_deref().is_some_and(|windows_root| {
+                share_a_disk(&disk_numbers(&root), &disk_numbers(windows_root))
+            });
 
     Ok(VolumeInfo {
         root,
@@ -65,7 +73,34 @@ pub(crate) fn volume_info(path: &Path) -> io::Result<VolumeInfo> {
         remote,
         free_bytes: free,
         system,
+        system_disk,
     })
+}
+
+/// Physical disks of the volume mounted at `root` (a drive or a folder), sorted; empty if
+/// unknown, e.g. for a `subst` drive.
+#[cfg(windows)]
+fn disk_numbers(root: &Path) -> Vec<u32> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::GetVolumeNameForVolumeMountPointW;
+
+    let root = super::wide(root);
+    let mut name = [0u16; 261];
+    // SAFETY: `root` is NUL-terminated and outlives the call; `name` is a writable slice.
+    if unsafe { GetVolumeNameForVolumeMountPointW(PCWSTR(root.as_ptr()), &mut name) }.is_err() {
+        return Vec::new();
+    }
+    let name = super::from_wide(&name).to_string_lossy().into_owned();
+    // With the trailing backslash it would be the root folder, not the volume.
+    super::device::Device::open(name.trim_end_matches('\\'))
+        .map(|device| device.disk_numbers())
+        .unwrap_or_default()
+}
+
+/// Whether two volumes have a physical disk in common; unknown disks never match.
+#[cfg(windows)]
+fn share_a_disk(a: &[u32], b: &[u32]) -> bool {
+    a.iter().any(|disk| b.contains(disk))
 }
 
 /// Mount point of the volume of `path` (`C:\`, `\\server\share\`), without
@@ -107,5 +142,28 @@ pub(crate) fn volume_info(path: &Path) -> io::Result<VolumeInfo> {
         remote: false,
         free_bytes: u64::MAX,
         system: false,
+        system_disk: false,
     })
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disks_of_the_system_volume_are_known() {
+        let windows = std::env::var_os("SystemRoot").unwrap();
+        let root = volume_root(Path::new(&windows)).unwrap();
+        assert!(!disk_numbers(&root).is_empty());
+        // Not a mount point.
+        assert!(disk_numbers(Path::new(&windows)).is_empty());
+    }
+
+    #[test]
+    fn unknown_disks_are_never_shared() {
+        assert!(share_a_disk(&[0, 2], &[2]));
+        assert!(!share_a_disk(&[1], &[0, 2]));
+        assert!(!share_a_disk(&[], &[]));
+        assert!(!share_a_disk(&[], &[0]));
+    }
 }
