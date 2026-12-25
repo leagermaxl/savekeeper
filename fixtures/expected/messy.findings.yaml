@@ -18,6 +18,4 @@ findings:
   - { path: "{HOME}/Старые документы (копия)", category: user_files }
   - { path: "{DOCUMENTS}/Архив проектов", category: user_files }
   # Settings next to a cache that outweighs them.
-  - path: "{LOCALAPPDATA}/Media Player 01"
-    category: app_config
-    known_gap: "SPEC-07 §4.5 row 2: CacheLike without ConfigLike makes the whole folder Cache, prefs.json included"
+  - { path: "{LOCALAPPDATA}/Media Player 01", category: app_config }

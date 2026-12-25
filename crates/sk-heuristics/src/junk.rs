@@ -224,32 +224,29 @@ fn is_launcher_or_library(names: &[Vec<String>], resolved: &[PathBuf], env: &Env
     if matches_any(names, &[&["steamapps", "common"]]) {
         return true;
     }
-    let roots = env.launchers.iter().filter_map(|l| l.root.as_deref());
-    let mut installs: Vec<&Path> = Vec::new();
-    for game in env.launchers.iter().flat_map(|l| l.games.iter()) {
-        let dir = game.install_dir.as_path();
-        if !installs.iter().any(|known| eq_ci(known, dir)) {
-            installs.push(dir);
+    // Called for every subfolder of a candidate: linear in the number of games.
+    let is_anchor = |path: &Path| {
+        let mut roots = env.launchers.iter().filter_map(|l| l.root.as_deref());
+        let mut installs: Vec<&Path> = Vec::new();
+        for game in env.launchers.iter().flat_map(|l| l.games.iter()) {
+            let dir = game.install_dir.as_path();
+            if eq_ci(dir, path) {
+                return true;
+            }
+            let inside = dir.parent().is_some_and(|parent| eq_ci(parent, path));
+            // Two launchers can know the same game.
+            if inside && !installs.iter().any(|known| eq_ci(known, dir)) {
+                installs.push(dir);
+                if installs.len() >= 2 {
+                    return true;
+                }
+            }
         }
-    }
-    let mut libraries: Vec<&Path> = Vec::new();
-    for parent in installs.iter().filter_map(|d| d.parent()) {
-        let games_inside = installs
-            .iter()
-            .filter(|dir| dir.parent().is_some_and(|p| eq_ci(p, parent)))
-            .count();
-        if games_inside >= 2 && !libraries.iter().any(|known| eq_ci(known, parent)) {
-            libraries.push(parent);
-        }
-    }
-    let anchors: Vec<&Path> = roots
-        .chain(installs.iter().copied())
-        .chain(libraries)
-        .filter(|anchor| is_specific(anchor, env))
-        .collect();
+        roots.any(|root| eq_ci(root, path))
+    };
     resolved
         .iter()
-        .any(|path| anchors.iter().any(|anchor| eq_ci(path, anchor)))
+        .any(|path| is_anchor(path) && is_specific(path, env))
 }
 
 /// §4.5, row 4: the folder is or lies inside the `InstallLocation` of an

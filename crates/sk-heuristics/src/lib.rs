@@ -16,6 +16,7 @@ mod heuristic;
 mod junk;
 mod junk_exclude;
 mod unk;
+mod unk_rest;
 mod unk_zones;
 mod usr;
 mod usr_finding;

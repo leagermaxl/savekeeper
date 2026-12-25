@@ -23,6 +23,7 @@ use crate::finding::{file_name, is_opaque_name, make_finding, new_finding};
 use crate::heuristic::{Heuristic, HeuristicContext, HeuristicOutput};
 use crate::junk::is_specific;
 use crate::junk_exclude;
+use crate::unk_rest::rest_verdict;
 use crate::unk_zones::{candidates, is_dir, read_issue, read_reason, Candidate, Kind};
 use crate::verdict::MarkerVerdict;
 
@@ -45,6 +46,10 @@ mod fixture_tests;
 #[cfg(test)]
 #[path = "unk_junk_tests.rs"]
 mod junk_tests;
+
+#[cfg(test)]
+#[path = "unk_rest_tests.rs"]
+mod rest_tests;
 
 /// `Heuristic::id` of H-UNK.
 pub(crate) const HEURISTIC_ID: &str = "h-unk";
@@ -185,6 +190,16 @@ impl Run<'_, '_> {
             self.claim(path);
             return ControlFlow::Continue(());
         };
+        // Settings next to a cache (§4.5, T-07-15): the finding is about the rest.
+        let rest = match rest_verdict(self.hctx, path, &verdict, &self.seen, &self.opts, self.now) {
+            Ok(rest) => rest,
+            Err(_) => return ControlFlow::Break(()),
+        };
+        let mut rest_summary = None;
+        if let Some((of_rest, summary)) = rest {
+            verdict = of_rest;
+            rest_summary = Some(summary);
+        }
         if is_opaque_name(&file_name(path)) {
             verdict.confidence = (verdict.confidence - OPAQUE_PENALTY).max(0.0);
         }
@@ -196,6 +211,7 @@ impl Run<'_, '_> {
             );
             verdict.exclude.extend(junk);
         }
+        let summary = rest_summary.unwrap_or(summary);
         let mut finding = make_finding(path, &verdict, &summary, HEURISTIC_ID, env);
         if verdict.confidence < self.hctx.cfg.unknown_threshold {
             finding.category = Category::Unknown;
