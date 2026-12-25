@@ -11,7 +11,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use sk_core::collector::{CollectContext, CollectOutput, Collector};
+use sk_core::collector::{CollectContext, CollectOutput, Collector, ScanScope};
 use sk_core::config::Config;
 use sk_core::env::Environment;
 use sk_core::model::{Finding, RegHive, Target};
@@ -74,6 +74,7 @@ async fn collect(fs: MemFs, env: Environment, registry: MemRegistry) -> CollectO
         scanner: Arc::new(fs),
         events,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     };
     collector.collect(&ctx).await.unwrap()
 }
@@ -139,6 +140,7 @@ async fn cancelled_collection_is_empty() {
         scanner: Arc::new(fs),
         events,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     };
     ctx.cancel.cancel();
     assert_eq!(
@@ -171,6 +173,7 @@ fn ctx_for(config: &Config, cancel: CancellationToken) -> CollectContext {
         scanner: Arc::new(fs),
         events,
         cancel,
+        scope: ScanScope::default(),
     }
 }
 

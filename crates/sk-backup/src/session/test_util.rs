@@ -1,5 +1,4 @@
-//! A fake machine with something of every kind to save, and whole backups of it. No
-//! process is started.
+//! A fake machine with something of every kind to save, and its backups; starts no process.
 
 #![allow(clippy::unwrap_used)]
 
@@ -329,6 +328,7 @@ impl World {
                     collectors: CollectorToggles::default(),
                     llm: LlmMode::Off,
                     max_depth: None,
+                    drives: None,
                 },
                 findings,
                 unknown_summaries: vec![],

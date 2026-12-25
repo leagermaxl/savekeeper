@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::{json, Value};
-use sk_core::collector::{CollectContext, CollectOutput, Collector};
+use sk_core::collector::{CollectContext, CollectOutput, Collector, ScanScope};
 use sk_core::config::Config;
 use sk_core::env::{Environment, KnownFolder};
 use sk_core::model::{EvidenceSource, Finding};
@@ -77,6 +77,7 @@ pub async fn collect(
         scanner: Arc::new(fs),
         events,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     };
     let collector = RulesCollector::new(Arc::new(set)).with_registry(Arc::new(registry));
     collector.collect(&ctx).await.unwrap()

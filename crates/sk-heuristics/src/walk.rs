@@ -8,8 +8,7 @@ use std::fmt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use sk_core::config::HeuristicsConfig;
-use sk_core::env::{DriveKind, Environment, KnownFolder};
+use sk_core::env::{Environment, KnownFolder};
 use sk_core::fs::{EntryKind, Exclusion, FsError, PathFilter, ReparseKind, WalkOptions};
 use sk_core::model::{IssueSeverity, ScanIssue};
 use sk_core::path::{eq_ci, starts_with_ci, PathSet};
@@ -21,12 +20,13 @@ use crate::collector::COLLECTOR_ID;
 use crate::data;
 use crate::heuristic::HeuristicContext;
 use crate::junk::is_specific;
+use crate::roots::select_roots;
 use crate::unk_zones::{is_dir, read_issue};
 use crate::walk_tree::{RootsWalk, TreeBuilder};
 
 #[cfg(test)]
 #[path = "walk_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 #[path = "walk_run_tests.rs"]
@@ -50,22 +50,33 @@ const ISSUE_REPARSE_ROOT: &str = "issue.scan.reparse_root";
 /// The walk of the roots of SPEC-07 §4.3.1, shared by H-GIT and H-USR: it
 /// is done by the first of them that asks for it and kept for the scan.
 pub struct RootsWalkCache {
-    /// Roots given by the user: the collector passes `scan.extra_roots`.
+    /// Roots given by the user: the collector passes `scan.extra_roots` and
+    /// the roots of the scan scope.
     extra_roots: Vec<PathBuf>,
     /// Depth limit of the walk (`scan.max_depth`).
     max_depth: u32,
+    /// Drives chosen by the user (FR-07-11); `None`: the default ones.
+    drives: Option<Vec<char>>,
     walked: OnceLock<RootsWalk>,
 }
 
 impl RootsWalkCache {
-    /// A cache that walks the fixed drives (§4.3.1) and `extra_roots`, down
-    /// to `max_depth` levels.
+    /// A cache that walks the default drives (§4.3.1) and `extra_roots`,
+    /// down to `max_depth` levels.
     pub fn new(extra_roots: Vec<PathBuf>, max_depth: u32) -> Self {
         Self {
             extra_roots,
             max_depth,
+            drives: None,
             walked: OnceLock::new(),
         }
+    }
+
+    /// Walks the chosen `drives` instead of the default ones (FR-07-11); the
+    /// system drive is walked in any case. `None`: the default drives.
+    pub fn with_drives(mut self, drives: Option<Vec<char>>) -> Self {
+        self.drives = drives;
+        self
     }
 
     /// The walk, done on the first call. The issues of the walk are returned
@@ -73,9 +84,11 @@ impl RootsWalkCache {
     pub(crate) fn get(&self, hctx: &HeuristicContext<'_>) -> (&RootsWalk, Vec<ScanIssue>) {
         let mut issues = Vec::new();
         let walk = self.walked.get_or_init(|| {
-            let roots = roots(hctx.env, hctx.cfg, &self.extra_roots);
-            let (walk, found) = walk_roots(hctx, &roots, self.max_depth);
-            issues = found;
+            let mut selection = select_roots(hctx, self.drives.as_deref(), &self.extra_roots);
+            let (walk, found) = walk_roots(hctx, &selection.roots, self.max_depth);
+            issues = std::mem::take(&mut selection.issues);
+            issues.extend(selection.gone(hctx, &walk));
+            issues.extend(found);
             walk
         });
         (walk, issues)
@@ -94,28 +107,10 @@ impl fmt::Debug for RootsWalkCache {
         f.debug_struct("RootsWalkCache")
             .field("extra_roots", &self.extra_roots)
             .field("max_depth", &self.max_depth)
+            .field("drives", &self.drives)
             .field("walked", &self.walked.get().is_some())
             .finish()
     }
-}
-
-/// Roots of the walk (§4.3.1): the user's `extra` roots and the roots of the
-/// fixed drives — all of them, or with `usr.scan_all_fixed_drives = false`
-/// only the system drive (the one of `{WINDIR}`). Network, removable and
-/// other drives are not walked. Sorted by path, without duplicates; roots
-/// inside other roots are sorted out by [`walk_roots`].
-pub(crate) fn roots(env: &Environment, cfg: &HeuristicsConfig, extra: &[PathBuf]) -> Vec<PathBuf> {
-    let system = env.known_folder(KnownFolder::WinDir).and_then(drive_letter);
-    let drives = env
-        .drives
-        .iter()
-        .filter(|d| d.kind == DriveKind::Fixed)
-        .filter(|d| cfg.usr.scan_all_fixed_drives || system == Some(d.letter.to_ascii_uppercase()))
-        .map(|d| PathBuf::from(format!("{}:\\", d.letter.to_ascii_uppercase())));
-    let mut all: Vec<PathBuf> = drives.chain(extra.iter().cloned()).collect();
-    all.sort_by_key(|p| p.to_string_lossy().to_lowercase());
-    all.dedup_by(|a, b| eq_ci(a, b));
-    all
 }
 
 /// The roots walked on their own. A root inside another root is dropped when
@@ -167,20 +162,6 @@ fn is_entered(
         }
     }
     true
-}
-
-/// Uppercase drive letter of `X:\…` or `\\?\X:\…`, read from the text so that
-/// it works on every platform.
-fn drive_letter(path: &Path) -> Option<char> {
-    let text = path.to_string_lossy();
-    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
-    let mut chars = text.chars();
-    match (chars.next(), chars.next()) {
-        (Some(letter), Some(':')) if letter.is_ascii_alphabetic() => {
-            Some(letter.to_ascii_uppercase())
-        }
-        _ => None,
-    }
 }
 
 /// Folders skipped by the walk besides the global exclusions (§4.3.1):

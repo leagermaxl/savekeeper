@@ -2,6 +2,7 @@
   "access_denied": "Access to the folder is denied, its contents were not checked",
   "read_failed": "Could not read the folder: {{error}}",
   "data_invalid": "The built-in heuristics data is damaged, the heuristics work without it: {{error}}",
+  "folder_not_searched": "This folder is on drive {{drive}}, where your files were not searched for",
   "bad_ignored_template": "An entry in the list of ignored folders is written incorrectly and has no effect: {{error}}",
   "dotfile": "Settings file in the root of the user profile: usually the config of a developer tool",
   "dotfolder": "Hidden settings folder in the root of the user profile: usually created by a developer tool",

@@ -46,7 +46,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use criterion::{BatchSize, Criterion, SamplingMode};
-use sk_core::collector::{CollectContext, CollectOutput, Collector};
+use sk_core::collector::{CollectContext, CollectOutput, Collector, ScanScope};
 use sk_core::config::Config;
 use sk_core::env::{Environment, InstalledGame, KnownFolder, LauncherInfo, StoreUser};
 use sk_core::fs::FsScanner;
@@ -246,6 +246,7 @@ impl Run {
             scanner: fs,
             events,
             cancel: CancellationToken::new(),
+            scope: ScanScope::default(),
         };
         let mut collector = GamesCollector::new(store(data)).with_network(false);
         if let Some(registry) = registry {

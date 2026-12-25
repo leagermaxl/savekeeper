@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sk_core::collector::{CollectContext, PostCollector, PriorResults};
+use sk_core::collector::{CollectContext, PostCollector, PriorResults, ScanScope};
 use sk_core::config::{Config, HeuristicsConfig};
 use sk_core::env::{Environment, KnownFolder};
 use sk_core::fs::{EntryKind, FsScanner};
@@ -37,6 +37,7 @@ fn context(fs: Arc<MemFs>, env: Environment) -> CollectContext {
         scanner: fs,
         events,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     }
 }
 

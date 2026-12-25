@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use sk_core::collector::CollectContext;
+use sk_core::collector::{CollectContext, ScanScope};
 use sk_core::config::Config;
 use sk_core::events::Event;
 use sk_core::fs::FsScanner;
@@ -27,6 +27,7 @@ pub fn collect_ctx(
         scanner,
         events,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     };
     (ctx, rx)
 }

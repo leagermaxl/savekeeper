@@ -5,7 +5,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use sk_core::collector::CollectContext;
+use sk_core::collector::{CollectContext, ScanScope};
 use sk_core::config::Config;
 use sk_core::env::Environment;
 use sk_core::model::{AppKind, Category, EvidenceSource, Finding, FindingId, Sensitivity, Target};
@@ -217,6 +217,7 @@ fn a_repository_chosen_by_the_user_has_no_bundle() {
         config: Arc::new(Config::default()),
         events: tokio::sync::mpsc::unbounded_channel().0,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     };
     let f = evaluate_folder(&path, &ctx).unwrap().finding;
     assert_eq!(f.category, Category::DevEnvironment);

@@ -18,6 +18,7 @@ mod heuristic;
 mod ignored;
 mod junk;
 mod junk_exclude;
+mod roots;
 mod unk;
 mod unk_rest;
 mod unk_zones;

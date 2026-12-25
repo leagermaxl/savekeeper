@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use sk_core::collector::{CollectContext, PostCollector, PriorResults};
+use sk_core::collector::{CollectContext, PostCollector, PriorResults, ScanScope};
 use sk_core::config::{Config, HeuristicsConfig};
 use sk_core::env::{Environment, KnownFolder};
 use sk_core::events::{Event, ScanPhase};
@@ -151,6 +151,7 @@ fn context() -> (CollectContext, UnboundedReceiver<Event>) {
         scanner: Arc::new(MemFs::new()),
         events,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     };
     (ctx, rx)
 }

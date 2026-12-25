@@ -27,6 +27,19 @@ pub struct CollectContext {
     pub events: EventSink,
     /// Cancellation of the scan.
     pub cancel: CancellationToken,
+    /// Where the heuristics look; the other collectors do not use it.
+    pub scope: ScanScope,
+}
+
+/// Where the heuristics look for user files and repositories (SPEC-07 §4.3.1).
+/// By default: the default drives, no additional roots.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ScanScope {
+    /// Letters of the drives to walk; `None`: the default drives. The system
+    /// drive is walked in any case.
+    pub drives: Option<Vec<char>>,
+    /// Roots to walk besides the drives and `scan.extra_roots`.
+    pub roots: Vec<PathBuf>,
 }
 
 /// A source of findings that runs in the Collect phase: rules, games, system.
@@ -188,6 +201,7 @@ mod tests {
             scanner: Arc::new(EmptyFs),
             events,
             cancel: CancellationToken::new(),
+            scope: ScanScope::default(),
         }
     }
 

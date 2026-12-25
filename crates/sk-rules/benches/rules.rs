@@ -38,7 +38,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use criterion::{BatchSize, Criterion, SamplingMode};
-use sk_core::collector::{CollectContext, CollectOutput, Collector};
+use sk_core::collector::{CollectContext, CollectOutput, Collector, ScanScope};
 use sk_core::config::Config;
 use sk_core::env::Environment;
 use sk_core::fs::FsScanner;
@@ -133,6 +133,7 @@ impl Run {
             scanner: fs,
             events,
             cancel: CancellationToken::new(),
+            scope: ScanScope::default(),
         };
         let collector = RulesCollector::new(Arc::new(set)).with_registry(registry);
         Self { collector, ctx }

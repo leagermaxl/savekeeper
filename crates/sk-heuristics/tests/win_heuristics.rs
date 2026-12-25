@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
-use sk_core::collector::{CollectContext, PostCollector, PriorResults};
+use sk_core::collector::{CollectContext, PostCollector, PriorResults, ScanScope};
 use sk_core::config::{Config, HeuristicsConfig};
 use sk_core::env::{Environment, KnownFolder};
 use sk_core::fs::{EntryKind, EntryMeta, Exclusion, FsScanner, PathFilter, ReparseKind};
@@ -142,6 +142,7 @@ async fn local_app_data_folders_are_found_once_or_claimed() {
         scanner: Arc::clone(&fs) as Arc<dyn FsScanner>,
         events,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     };
     let claimed = PathSet::default();
     let prior = PriorResults {

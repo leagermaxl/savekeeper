@@ -47,7 +47,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use criterion::{Criterion, SamplingMode, Throughput};
-use sk_core::collector::{CollectContext, CollectOutput, PostCollector, PriorResults};
+use sk_core::collector::{CollectContext, CollectOutput, PostCollector, PriorResults, ScanScope};
 use sk_core::config::{Config, HeuristicsConfig};
 use sk_core::env::Environment;
 use sk_core::fs::FsScanner;
@@ -109,6 +109,7 @@ impl Setup {
             scanner,
             events,
             cancel: CancellationToken::new(),
+            scope: ScanScope::default(),
         };
         let runtime = tokio::runtime::Builder::new_current_thread()
             .build()

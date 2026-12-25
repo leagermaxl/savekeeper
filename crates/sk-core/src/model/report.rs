@@ -172,6 +172,10 @@ pub struct ScanOptionsSnapshot {
     pub llm: LlmMode,
     /// Depth limit, if set.
     pub max_depth: Option<u32>,
+    /// Drives chosen for the heuristics; `None`: the default ones, or a
+    /// report of a version without the choice.
+    #[serde(default)]
+    pub drives: Option<Vec<char>>,
 }
 
 impl EnvironmentSnapshot {

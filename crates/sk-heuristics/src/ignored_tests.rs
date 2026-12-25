@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sk_core::collector::{CollectContext, CollectOutput, PostCollector, PriorResults};
+use sk_core::collector::{CollectContext, CollectOutput, PostCollector, PriorResults, ScanScope};
 use sk_core::config::Config;
 use sk_core::env::KnownFolder;
 use sk_core::model::{Category, EvidenceSource, Finding, Sensitivity, Target};
@@ -60,6 +60,7 @@ pub(super) fn ctx(fs: MemFs, ignored: &[&str], extra_roots: &[&str]) -> CollectC
         scanner: Arc::new(fs),
         events: unbounded_channel().0,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     }
 }
 

@@ -42,6 +42,9 @@
       "drive_missing": "the drive is not connected"
     }
   },
+  "scan": {
+    "drive_missing": "Drive {{drive}} was not found, your files on it were not searched for"
+  },
   "system": {
     "activation_query_failed": "Could not read the Windows activation status: {{error}}",
     "bitlocker_needs_admin": "The BitLocker status of the drives can only be read with administrator rights, it is saved as “unknown”",

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use sk_core::collector::{CollectContext, Collector};
+use sk_core::collector::{CollectContext, Collector, ScanScope};
 use sk_core::config::Config;
 use sk_core::env::Environment;
 use sk_core::fs::{
@@ -167,6 +167,7 @@ fn context() -> CollectContext {
         scanner: Arc::new(EmptyFs),
         events,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     }
 }
 

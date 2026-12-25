@@ -100,6 +100,7 @@ fn report() -> ScanReport {
             collectors: CollectorToggles::default(),
             llm: LlmMode::Off,
             max_depth: None,
+            drives: None,
         },
         findings: vec![finding],
         unknown_summaries: vec![],
@@ -126,6 +127,20 @@ fn report_round_trips() {
     let r = report();
     let json = serde_json::to_string(&r).unwrap();
     assert_eq!(ScanReport::from_json(&json).unwrap(), r);
+}
+
+#[test]
+fn chosen_drives_are_kept_and_old_reports_load() {
+    let mut r = report();
+    r.options.drives = Some(vec!['C', 'E']);
+    let mut json = serde_json::to_value(&r).unwrap();
+    assert_eq!(json["options"]["drives"], json!(["C", "E"]));
+    assert_eq!(ScanReport::from_json(&json.to_string()).unwrap(), r);
+
+    // Reports from before the choice of drives have no such field.
+    json["options"].as_object_mut().unwrap().remove("drives");
+    let old = ScanReport::from_json(&json.to_string()).unwrap();
+    assert_eq!(old.options.drives, None);
 }
 
 #[test]

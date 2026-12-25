@@ -1,7 +1,7 @@
 //! `scan`: run the pipeline, show progress, write the report (SPEC-01 §4.9).
 
 use std::future::Future;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Context as _;
@@ -67,7 +67,7 @@ fn options(args: &ScanArgs, config: &Config) -> ScanOptions {
         roots: if args.roots.is_empty() {
             config.scan.extra_roots.clone()
         } else {
-            args.roots.clone()
+            args.roots.iter().map(|r| absolute_root(r)).collect()
         },
         collectors: CollectorToggles {
             games: !args.no_games,
@@ -76,7 +76,21 @@ fn options(args: &ScanArgs, config: &Config) -> ScanOptions {
         },
         llm: args.llm.map_or(config.llm.mode, LlmMode::from),
         max_depth: Some(config.scan.max_depth),
+        // The default drives; more of them are given as roots.
+        drives: None,
     }
+}
+
+/// A root from the command line as an absolute path. `E:` is the drive, not
+/// its current folder; other relative paths start from the current folder.
+fn absolute_root(root: &Path) -> PathBuf {
+    let text = root.to_string_lossy();
+    if let [letter, b':'] = text.as_bytes() {
+        if letter.is_ascii_alphabetic() {
+            return PathBuf::from(format!("{text}\\"));
+        }
+    }
+    std::path::absolute(root).unwrap_or_else(|_| root.to_path_buf())
 }
 
 /// Completes on Ctrl+C; never, if the handler cannot be installed.
@@ -117,7 +131,6 @@ fn write_report(report: &ScanReport, out: Option<&Path>, pretty: bool) -> anyhow
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
     use std::time::{Duration, Instant};
 
     use async_trait::async_trait;
@@ -200,6 +213,44 @@ mod tests {
         assert_eq!(opts.collectors, CollectorToggles::default());
         assert_eq!(opts.llm, LlmMode::Local);
         assert_eq!(opts.max_depth, Some(7));
+        assert_eq!(opts.drives, None);
+    }
+
+    #[test]
+    fn roots_from_the_command_line_are_absolute() {
+        let args = ScanArgs {
+            roots: vec![PathBuf::from("E:"), PathBuf::from("Projects")],
+            ..args()
+        };
+        let opts = options(&args, &Config::default());
+        assert_eq!(opts.roots[0], Path::new("E:\\"));
+        assert_eq!(
+            opts.roots[1],
+            std::env::current_dir().unwrap().join("Projects")
+        );
+    }
+
+    /// `--roots` reaches the walk of the heuristics (T-07-15).
+    #[tokio::test]
+    async fn roots_from_the_command_line_are_searched() {
+        // Outside the walked drives of the fake environment.
+        let root = Path::new(if cfg!(windows) { r"Q:\Mine" } else { "/mine" });
+        let mut fs = MemFs::new();
+        fs.add_file(
+            root.join("report.docx").to_str().unwrap(),
+            30 * 1024 * 1024,
+            "2026-01-01T00:00:00Z",
+            None,
+        );
+        let pipeline = pipeline().with_scanner(Arc::new(fs));
+        for (roots, found) in [(vec![root.to_path_buf()], 1), (Vec::new(), 0)] {
+            let args = ScanArgs { roots, ..args() };
+            let opts = options(&args, &Config::default());
+            let report = execute(&pipeline, opts, &Progress::new(), std::future::pending())
+                .await
+                .unwrap();
+            assert_eq!(report.findings.len(), found, "{:?}", report.findings);
+        }
     }
 
     #[test]

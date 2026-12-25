@@ -15,7 +15,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sk_core::collector::{CollectContext, CollectOutput, Collector, PostCollector, PriorResults};
+use sk_core::collector::{
+    CollectContext, CollectOutput, Collector, PostCollector, PriorResults, ScanScope,
+};
 use sk_core::config::Config;
 use sk_core::env::Environment;
 use sk_core::error::{CollectorError, EngineError};
@@ -54,6 +56,8 @@ pub struct ScanOptions {
     pub llm: LlmMode,
     /// Depth limit.
     pub max_depth: Option<u32>,
+    /// Drives for heuristics (SPEC-07 §4.3.1); `None`: the default ones.
+    pub drives: Option<Vec<char>>,
 }
 
 /// Runs collectors through the phases and builds a [`ScanReport`].
@@ -168,6 +172,10 @@ impl ScanPipeline {
             scanner,
             events: events.clone(),
             cancel: collect_cancel,
+            scope: ScanScope {
+                drives: opts.drives.clone(),
+                roots: opts.roots.clone(),
+            },
         };
 
         let collected = run
@@ -376,6 +384,7 @@ impl ScanPipeline {
                 collectors: opts.collectors,
                 llm: opts.llm,
                 max_depth: Some(max_depth),
+                drives: opts.drives,
             },
             findings,
             unknown_summaries,

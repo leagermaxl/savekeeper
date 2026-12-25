@@ -135,12 +135,11 @@ pub(crate) fn run(
         ExcludeSet::with_user(&ctx.env, &ctx.config.scan.exclude_globs)
             .unwrap_or_else(|_| ExcludeSet::builtin(&ctx.env)),
     );
-    // Walked by the first heuristic that needs it (SPEC-07 §4.1). The roots
-    // of `ScanOptions` do not reach the collectors; `scan.extra_roots` does.
-    let roots_walk = RootsWalkCache::new(
-        ctx.config.scan.extra_roots.clone(),
-        ctx.config.scan.max_depth,
-    );
+    // Walked by the first heuristic that needs it (SPEC-07 §4.1).
+    let mut extra_roots = ctx.config.scan.extra_roots.clone();
+    extra_roots.extend(ctx.scope.roots.iter().cloned());
+    let roots_walk = RootsWalkCache::new(extra_roots, ctx.config.scan.max_depth)
+        .with_drives(ctx.scope.drives.clone());
     let prior_count = findings.len();
     let mut output = CollectOutput::default();
     // The built-in data is parsed and validated once, when the first scan starts.

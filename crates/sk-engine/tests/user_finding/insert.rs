@@ -58,6 +58,7 @@ pub(super) fn report(findings: Vec<Finding>) -> (ScanReport, BTreeSet<FindingId>
             collectors: CollectorToggles::default(),
             llm: LlmMode::Off,
             max_depth: None,
+            drives: None,
         },
         findings: out.findings,
         unknown_summaries: vec![],

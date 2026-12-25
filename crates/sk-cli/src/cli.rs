@@ -48,7 +48,8 @@ pub(crate) enum Command {
 
 #[derive(Debug, Args)]
 pub(crate) struct ScanArgs {
-    /// Extra roots for heuristics (other drives); default: `scan.extra_roots` from the config.
+    /// Extra roots for heuristics (folders, network or USB drives), besides
+    /// `scan.extra_roots` from the config.
     #[arg(long, num_args = 1.., value_name = "PATH")]
     pub(crate) roots: Vec<PathBuf>,
     /// LLM classification mode; default: `llm.mode` from the config.

@@ -1,6 +1,6 @@
 //! i18n keys of the heuristics (SPEC-07 T-07-11, SPEC-11 §4.7).
 //!
-//! Every `heuristic.*` key the crate emits (evidence `reason_key`s, title parts,
+//! Every `heuristic.*` key and `issue.scan.drive_missing` the crate emits (evidence `reason_key`s, title parts,
 //! `notes_key`s and issues) must have a text in both `app/src/i18n/ru` and
 //! `app/src/i18n/en`; texts in this namespace must be used; ru and en must have
 //! the same keys and `{{args}}`, and a text uses only the args the code passes.
@@ -24,12 +24,17 @@ const LANGUAGES: [&str; 2] = ["ru", "en"];
 /// Prefix of the keys owned by this crate.
 const PREFIX: &str = "heuristic.";
 
+/// The only key of this crate outside the prefix (SPEC-07 §4.3.1, T-07-15).
+const DRIVE_MISSING: &str = "issue.scan.drive_missing";
+
 /// Keys listed in SPEC-07 T-07-11 and the reasons of §4.5 and §4.7.
-const SPEC_KEYS: [&str; 43] = [
+const SPEC_KEYS: [&str; 45] = [
+    DRIVE_MISSING,
     "heuristic.access_denied",
     "heuristic.read_failed",
     "heuristic.data_invalid",
     "heuristic.bad_ignored_template",
+    "heuristic.folder_not_searched",
     "heuristic.dotfile",
     "heuristic.dotfolder",
     "heuristic.uwp_saves",
@@ -71,8 +76,10 @@ const SPEC_KEYS: [&str; 43] = [
     "heuristic.git_truncated",
 ];
 
-/// Arguments of every issue: the text uses exactly these (SPEC-07 §4.3.3, §4.4.3, §5).
-const ISSUE_ARGS: [(&str, &[&str]); 7] = [
+/// Arguments of every issue: the text uses exactly these (SPEC-07 §4.3.3, §4.3.1, §4.4.3, §5).
+const ISSUE_ARGS: [(&str, &[&str]); 9] = [
+    (DRIVE_MISSING, &["drive"]),
+    ("heuristic.folder_not_searched", &["drive"]),
     ("heuristic.access_denied", &[]),
     ("heuristic.read_failed", &["error"]),
     ("heuristic.data_invalid", &["error"]),
@@ -149,7 +156,7 @@ fn flatten(key: &str, value: &Value, file: &Path, out: &mut BTreeMap<String, Str
 }
 
 fn owned(key: &str) -> bool {
-    key.starts_with(PREFIX)
+    key.starts_with(PREFIX) || key == DRIVE_MISSING
 }
 
 /// Library sources of the crate (tests and test helpers excluded).

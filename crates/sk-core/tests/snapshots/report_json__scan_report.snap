@@ -88,6 +88,7 @@ expression: "serde_json::to_value(report()).unwrap()"
       "rules": true,
       "system": true
     },
+    "drives": null,
     "llm": "off",
     "max_depth": null,
     "roots": [
