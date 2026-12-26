@@ -43,7 +43,11 @@
     }
   },
   "scan": {
-    "drive_missing": "Drive {{drive}} was not found, your files on it were not searched for"
+    "bad_exclude_globs": "The exclusions from settings could not be parsed and are not applied: {{error}}",
+    "dirs_unreadable": "Subfolders that could not be read: {{count}}",
+    "measure_failed": "Could not measure the size: {{error}}",
+    "reparse_root": "The folder is a link to another place, its contents were skipped",
+    "drive_missing": "Drive {{drive}}: is not connected and was not searched"
   },
   "system": {
     "activation_query_failed": "Could not read the Windows activation status: {{error}}",

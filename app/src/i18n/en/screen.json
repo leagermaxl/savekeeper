@@ -1,0 +1,143 @@
+{
+  "journal": {
+    "title": "Journal",
+    "section": {
+      "lost": "May not be saved",
+      "know": "Good to know",
+      "minor": "Minor notes: {{count}}"
+    },
+    "clean": "The scan ran without problems",
+    "empty": "Nothing here yet. Messages from scans and backups, and errors, will appear here",
+    "scan_failed": "The scan did not finish: {{reason}}",
+    "details": "Details",
+    "rescan": "Scan again",
+    "show_finding": "Show in results",
+    "copy": "Copy for a bug report…",
+    "copy_hint": "The text contains folder names. Check it before you send it",
+    "kind": {
+      "backup_failed": {
+        "title": "The backup was not completed",
+        "hint": "Don't delete the original files until a backup is ready."
+      },
+      "backup_not_saved": {
+        "title": "Not everything was backed up",
+        "hint": "Findings with files that were not saved: {{count}}. The backup report lists them."
+      },
+      "search_failed": {
+        "title": "Part of the search failed",
+        "hint": "May not have been found: {{what}}.",
+        "hint_unknown_source": "Some data may not have been found."
+      },
+      "drive_missing": {
+        "title": "A drive is not connected",
+        "hint": "Data on it was not found. Connect the drive and scan again."
+      },
+      "folders_unread": {
+        "title": "Some folders could not be read",
+        "hint": "Files in them may not be backed up. Check them for anything you need and copy it yourself."
+      },
+      "folders_not_searched": {
+        "title": "Some of your folders were not searched",
+        "hint": "They are on drives that were not searched. If you need anything there, add those folders in Results."
+      },
+      "link_skipped": {
+        "title": "A folder is a link",
+        "hint": "What the link points to is not saved. If you need it, add the target folder itself in Results."
+      },
+      "games_unread": {
+        "title": "Not all games were checked",
+        "hint": "Saves of some games may not have been found. Look for those games in the results."
+      },
+      "app_folders_unread": {
+        "title": "Some app folders were not found",
+        "hint": "An app may keep its data elsewhere. If you changed its folder, add that folder in Results."
+      },
+      "too_many": {
+        "title": "Not everything found is shown",
+        "hint": "There were too many matches. If a folder you need is not listed, add it yourself."
+      },
+      "builtin_rules_broken": {
+        "title": "The list of known apps did not load",
+        "hint": "Settings of many apps were not found. Download SaveKeeper again."
+      },
+      "git_partial": {
+        "title": "A Git repository was not fully read",
+        "hint": "Uncommitted and unpushed changes may not be saved. Select the whole project folder for backup."
+      },
+      "wifi_partial": {
+        "title": "Not all Wi-Fi passwords were saved",
+        "hint": "Write down the passwords you need."
+      },
+      "windows_partial": {
+        "title": "Some Windows settings were not saved",
+        "hint": "See the details for which ones."
+      },
+      "programs_partial": {
+        "title": "The list of programs is incomplete",
+        "hint": "Check it in the backup report and add what is missing."
+      },
+      "ai_incomplete": {
+        "title": "AI did not analyze every folder",
+        "hint": "They are still under “Unrecognized”. Decide on them yourself."
+      },
+      "exclusions_off": {
+        "title": "Your exclusions are not applied",
+        "hint": "One of them has an error, so everything was searched."
+      },
+      "report_not_kept": {
+        "title": "Scan results were not saved to disk",
+        "hint": "You can use them while the app is open. After a restart you will need a new scan."
+      },
+      "size_unknown": {
+        "title": "The size of some findings is unknown",
+        "hint": "They will be backed up but may need more space."
+      },
+      "games_db_old": {
+        "title": "The game database was not updated",
+        "hint": "The previous one is used. Recently released games may not have been found."
+      },
+      "rule_error": {
+        "title": "A search rule has an error",
+        "hint": "That rule was skipped, the others work."
+      },
+      "bad_setting": {
+        "title": "Invalid value in the settings file",
+        "hint": "It has no effect, the other settings work."
+      },
+      "ai_not_sent": {
+        "title": "Some folders were not sent to AI",
+        "hint": "They are still under “Unrecognized”."
+      },
+      "cache_reset": {
+        "title": "Temporary data could not be read",
+        "hint": "The app will create it again."
+      },
+      "already_shown": {
+        "title": "Notes on findings",
+        "hint": "They are already shown in Results and Backup."
+      },
+      "registry_skipped": {
+        "title": "Some registry keys were skipped",
+        "hint": "They don't exist, can't be read or belong to the whole PC."
+      },
+      "pc_info_partial": {
+        "title": "PC details are incomplete",
+        "hint": "This does not affect saved files."
+      },
+      "rule_note": {
+        "title": "Notes on search rules",
+        "hint": "They did not affect the scan."
+      },
+      "internal": {
+        "title": "Internal notes",
+        "hint": "Useful to the developer in a bug report."
+      }
+    },
+    "what": {
+      "rules": "app settings",
+      "games": "game saves",
+      "system": "Windows settings and the list of programs",
+      "heuristics": "your files and projects"
+    }
+  }
+}

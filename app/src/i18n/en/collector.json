@@ -1,0 +1,4 @@
+{
+  "failed": "A search step failed: {{error}}",
+  "panicked": "A search step crashed: {{error}}"
+}

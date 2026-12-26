@@ -1,6 +1,7 @@
 //! Scan pipeline and backup job orchestration (SPEC-01 §4.4).
 
 mod backup;
+pub mod journal;
 mod pipeline;
 mod reports;
 mod rules;
