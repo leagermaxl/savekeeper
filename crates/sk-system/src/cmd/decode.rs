@@ -1,7 +1,7 @@
 //! Decoding of process output (SPEC-06 §4.6 item 4).
 //!
 //! Console tools started without a console (`netsh`, `schtasks`, `pnputil`, `reg`) write
-//! in the OEM code page `GetOEMCP()`: 866 for ru-RU, 437 for en-US. Code pages known to
+//! in the OEM code page of the system: 866 for ru-RU, 437 for en-US. Code pages known to
 //! `encoding_rs` are decoded by it; cp437, which `encoding_rs` lacks, by the table below.
 //! Anything else falls back to lossy UTF-8. `chcp` is never called.
 
@@ -10,7 +10,7 @@ use encoding_rs::Encoding;
 /// How the output of a process is encoded.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum OutputEncoding {
-    /// The OEM code page of the system (`GetOEMCP()`): `netsh`, `schtasks`, `pnputil`, `reg`.
+    /// The OEM code page of the system: `netsh`, `schtasks`, `pnputil`, `reg`.
     #[default]
     Oem,
     /// UTF-8 (`winget` with `--disable-interactivity`); a leading BOM is removed.

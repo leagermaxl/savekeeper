@@ -8,7 +8,7 @@
 | Крейт(ы) | `app/src-tauri`, `sk-core::win::elevation`, `xtask` (dist), `.github/workflows/release.yml` |
 | Зависит от | SPEC-00, SPEC-01, SPEC-06, SPEC-11, SPEC-12 |
 | Используется в | SPEC-10 (экспорты с правами), SPEC-13 (драйверы) |
-| Последнее изменение | 2026-12-26 (§4.1: уточнения окна, папки WebView и CRT — T-14-01); 2026-12-26 (§5: уточнения детекта запуска из zip — T-14-06); 2026-12-26 (T-14-03: `logging::init` — SPEC-11 T-11-03); 2026-12-26 (§4.1: версия без поля `version`, фича `custom-protocol` — SPEC-11 T-11-01); 2026-12-25 (§4.6: `repository`; §4.10: кнопка проверки — в «О программе»; T-14-08, T-14-10 — SPEC-11 §4.19); 2026-12-25 (T-14-10: настройка на вкладке «Общие», зависит от T-11-14 — SPEC-11 §4.16); 2026-12-25 (§4.5.3: код выхода хелпера и запрет запуска задачи при гибели вызывающего — T-14-13); 2026-12-25 (§4.6: место `build.rs`, когда он перезапускается, сборка без git, `with_date()`, `AppInfo`, что меняет `xtask bump` — T-14-04); 2026-12-25 (§4.7: место и кодировка `README.txt`, имена `<arch>`, адрес релизов; §4.9: где публикуются хэши — T-14-12); 2026-12-25 (§5, T-14-06: `DataDirWarning`, текст предупреждения — SPEC-11 §4.15); 2026-12-24 (§4.5: проверка вызывающего и папок, выгрузка через админскую папку, `exit_code`, `Cancelled`, формат канала, сторож, лог хелпера, `Timeout`; §5 — T-14-05); 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
+| Последнее изменение | 2026-12-26 (§4.2: уточнения манифеста, VERSIONINFO и проверки `mt.exe` — T-14-02); 2026-12-26 (§4.1: уточнения окна, папки WebView и CRT — T-14-01); 2026-12-26 (§5: уточнения детекта запуска из zip — T-14-06); 2026-12-26 (T-14-03: `logging::init` — SPEC-11 T-11-03); 2026-12-26 (§4.1: версия без поля `version`, фича `custom-protocol` — SPEC-11 T-11-01); 2026-12-25 (§4.6: `repository`; §4.10: кнопка проверки — в «О программе»; T-14-08, T-14-10 — SPEC-11 §4.19); 2026-12-25 (T-14-10: настройка на вкладке «Общие», зависит от T-11-14 — SPEC-11 §4.16); 2026-12-25 (§4.5.3: код выхода хелпера и запрет запуска задачи при гибели вызывающего — T-14-13); 2026-12-25 (§4.6: место `build.rs`, когда он перезапускается, сборка без git, `with_date()`, `AppInfo`, что меняет `xtask bump` — T-14-04); 2026-12-25 (§4.7: место и кодировка `README.txt`, имена `<arch>`, адрес релизов; §4.9: где публикуются хэши — T-14-12); 2026-12-25 (§5, T-14-06: `DataDirWarning`, текст предупреждения — SPEC-11 §4.15); 2026-12-24 (§4.5: проверка вызывающего и папок, выгрузка через админскую папку, `exit_code`, `Cancelled`, формат канала, сторож, лог хелпера, `Timeout`; §5 — T-14-05); 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
 
 ## 1. Цель
 
@@ -110,6 +110,13 @@
 ```
 - `longPathAware` работает, только если в системе включён `LongPathsEnabled`. Поэтому код всё равно использует `\\?\` (SPEC-02 §5). Манифест здесь — страховка для сторонних API.
 - `VERSIONINFO` (FileVersion, ProductVersion, CompanyName, FileDescription, LegalCopyright) генерируется `tauri-build`/`winres` из версии workspace.
+
+Уточнения (T-14-02):
+- Файл манифеста один. Вместо номера в нём стоит `@VERSION@`: build-скрипты обоих exe подставляют `MAJOR.MINOR.PATCH.0` из версии workspace, поэтому `xtask bump` его не меняет (у пререлиза номер его релиза). Скрипт `savekeeper-cli.exe` убирает строку `dpiAwareness`. Общий код скриптов — `app/src-tauri/windows/resources.rs`; ресурсы CLI собирает `tauri-winres` — крейт, на котором построен `tauri-build`.
+- Числовые `FILEVERSION`/`PRODUCTVERSION` — те же четыре числа. Тексты `FileVersion` и `ProductVersion` — как `version::with_date()`: `0.1.0+g1a2b3c4d (2026-12-26)`, так в свойствах файла видны хэш и дата (FR-14-06). Скрипты перезапускаются при смене коммита; в инкрементальной сборке `.dirty` и дата могут отличаться от `--version` (§4.6).
+- `CompanyName` — `Max Lyubchenko`, `LegalCopyright` — как в `LICENSE`, `ProductName` — `SaveKeeper`, `FileDescription` — `SaveKeeper` и `SaveKeeper command line`, `OriginalFilename` — имя exe. Для окна издатель и copyright заданы в `bundle` файла `tauri.conf.json`.
+- `activeCodePage` меняет и `GetACP()`, и `GetOEMCP()` нашего процесса, но не консольных программ, которые он запускает. Их вывод декодируется по системной OEM-кодировке из реестра (SPEC-06 §4.6).
+- Проверка `mt.exe` — тесты `exe_resources` крейтов `savekeeper-app` и `sk-cli`: извлекают манифест собранного exe, проверяют его (`-validate_manifest`) и поля VERSIONINFO. Их запускает `cargo test` в CI на Windows и локально; отдельного шага в `ci.yml` нет. `mt.exe` берётся из новейшего установленного Windows SDK, без него тест падает, а не пропускается. Release job (§6) повторяет проверку на релизных exe.
 
 ### 4.3 Проверка WebView2
 - В `main()` до `tauri::Builder`: `webview2_com::Microsoft::Web::WebView2::Win32::GetAvailableCoreWebView2BrowserVersionString(None)`. Ошибка или пустая строка — WebView2 нет (FR-14-03).
@@ -301,7 +308,7 @@ jobs:
 ## 7. Задачи
 
 - [x] **T-14-01** — Конфиг Tauri §4.1 (`bundle.active=false`, версия из workspace, WebView data dir в `savekeeper-data/webview`), release-профиль, `crt-static`. *Зависит:* T-11-01.
-- [ ] **T-14-02** — Windows manifest + VERSIONINFO для обоих exe. *Зависит:* T-14-01. *Готово, когда:* проверка `mt.exe` в CI.
+- [x] **T-14-02** — Windows manifest + VERSIONINFO для обоих exe. *Зависит:* T-14-01. *Готово, когда:* проверка `mt.exe` в CI.
 - [ ] **T-14-03** — Точка входа `main.rs` (режимы, `windows_subsystem`), проверка WebView2 + нативный диалог ru/en. Включая: `sk_core::logging::init` в режиме окна, до создания приложения. *Зависит:* T-14-01.
 - [x] **T-14-04** — Версионирование: `build.rs` (git hash, дата), `version::full()`, `xtask bump`, `app_info`. *Зависит:* T-12-01.
 - [x] **T-14-05** — Elevation: `ElevatedTask`, `ElevationBroker`, `ShellRunasBroker`, `AlreadyElevatedBroker`, `MockBroker`, `helper_main`, канал с ACL, nonce, job object, отмена. *Зависит:* T-02-05. *Готово, когда:* unit-тесты валидации и Windows-тест протокола с `noop`.

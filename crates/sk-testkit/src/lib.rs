@@ -9,12 +9,16 @@
 //! - [`collect_ctx`], [`drain_events`]: a collector context and its events.
 //! - [`in_time`]: a time limit that a busy computer does not break.
 //! - [`tree_hash`]: content hashes of a folder tree.
+//! - `assert_exe_resources` (Windows): manifest and VERSIONINFO of a program.
+//! - `exe_manifest` (Windows): the manifest, extracted with `mt.exe`.
 //! - `RegTestKey` (Windows): a registry key deleted on drop.
 //!
 //! Helpers panic on failure: they are meant for tests only.
 
 mod cache;
 mod context;
+#[cfg(windows)]
+mod exe_resources;
 mod expected;
 mod fixture;
 mod fixture_fs;
@@ -29,6 +33,8 @@ mod reg;
 mod tree;
 
 pub use context::{collect_ctx, drain_events};
+#[cfg(windows)]
+pub use exe_resources::{assert_exe_resources, exe_manifest};
 pub use expected::{expected_findings, ExpectedFinding};
 pub use in_time::in_time;
 pub use materialize::{is_manual_profile, materialize_profile};

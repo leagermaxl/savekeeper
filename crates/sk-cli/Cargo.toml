@@ -38,13 +38,18 @@ time.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "sync"] }
 zeroize.workspace = true
 
+[build-dependencies]
+# Manifest and VERSIONINFO of the exe (SPEC-14 §4.2); `tauri-build` uses the same crate.
+tauri-winres.workspace = true
+time.workspace = true
+
 [dev-dependencies]
 assert_cmd.workspace = true
 async-trait.workspace = true
 predicates.workspace = true
 # `ExportRunner` of the `backup` tests.
 sk-system.workspace = true
-# `in_time`: time limits on a busy computer.
+# `in_time`: time limits on a busy computer; resources of the exe.
 sk-testkit.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
