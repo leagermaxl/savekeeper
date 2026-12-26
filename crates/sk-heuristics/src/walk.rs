@@ -38,7 +38,7 @@ mod fixture_tests;
 
 /// Depth limit of the walk when none is given: `scan.max_depth` by default.
 const DEFAULT_MAX_DEPTH: u32 = 32;
-/// Progress is reported once per this many entries.
+/// Progress is reported once per this many entries, and after each root.
 const PROGRESS_EVERY: u64 = 1024;
 /// Folder of the Steam libraries above the games (`…\steamapps\common\<game>`).
 const STEAMAPPS: &str = "steamapps";
@@ -220,6 +220,11 @@ fn steam_library(install_dir: &Path) -> Option<PathBuf> {
 
 /// Walks `roots` one after another and aggregates their folders. Stops at
 /// cancellation and returns what was walked, with `cancelled` set.
+///
+/// Reports the number of entries of all `roots` so far and the folder that
+/// holds the last one, i.e. the folder being read: the real scanner lists
+/// folders in parallel, but gives their entries here folder by folder
+/// (SPEC-03 §4.2). The last report has the number of all entries.
 pub(crate) fn walk_roots(
     hctx: &HeuristicContext<'_>,
     roots: &[PathBuf],
@@ -231,6 +236,7 @@ pub(crate) fn walk_roots(
     let mut out = RootsWalk::default();
     let mut issues = Vec::new();
     let mut entries = 0u64;
+    let mut reported = 0u64;
     for root in &roots {
         if hctx.cancel.is_cancelled() {
             out.cancelled = true;
@@ -291,20 +297,25 @@ pub(crate) fn walk_roots(
             exclude: None,
             threads: 0,
         };
-        let current = PathTemplate::from_path(root, hctx.env);
         let mut builder = TreeBuilder::new(root, &skip, table);
         let walked = hctx.scanner.walk(
             root,
             &opts,
             &mut |e| {
+                let control = builder.visit(e);
                 entries += 1;
                 if entries.is_multiple_of(PROGRESS_EVERY) {
-                    (hctx.progress)(entries, Some(current.as_str()));
+                    report(hctx, entries, &builder);
+                    reported = entries;
                 }
-                builder.visit(e)
+                control
             },
             hctx.cancel,
         );
+        if entries > reported {
+            report(hctx, entries, &builder);
+            reported = entries;
+        }
         match walked {
             Ok(stats) => {
                 if stats.errors > 0 {
@@ -331,6 +342,12 @@ pub(crate) fn walk_roots(
     out.valuable_files
         .sort_by_cached_key(|f| f.path.to_string_lossy().to_lowercase());
     (out, issues)
+}
+
+/// Reports `entries` and the folder `builder` is in.
+fn report(hctx: &HeuristicContext<'_>, entries: u64, builder: &TreeBuilder<'_>) {
+    let current = PathTemplate::from_path(builder.current_dir(), hctx.env);
+    (hctx.progress)(entries, Some(current.as_str()));
 }
 
 /// The global exclusions for a root (SPEC-03 §4.5 `explicit_root`): a root

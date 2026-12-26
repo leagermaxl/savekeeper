@@ -45,7 +45,10 @@ pub struct HeuristicContext<'a> {
     pub cfg: &'a HeuristicsConfig,
     /// Cancellation of the scan.
     pub cancel: &'a CancellationToken,
-    /// Progress of the `Heuristics` phase: entries done and the current item.
+    /// Progress `(done, current)`: how many files and folders this heuristic
+    /// has checked so far (a candidate of H-UNK or H-WEB is one folder), never
+    /// less than before, and the folder being read now as a path template.
+    /// The collector adds up the numbers of the heuristics.
     pub progress: &'a dyn Fn(u64, Option<&str>),
     /// The walk of the roots shared by H-GIT and H-USR (SPEC-07 §4.3.1),
     /// done once per scan by the first heuristic that needs it.

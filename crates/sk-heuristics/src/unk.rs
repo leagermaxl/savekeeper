@@ -127,10 +127,15 @@ impl Heuristic for HUnk {
                 ..HeuristicOutput::default()
             },
         };
-        for (done, cand) in (1u64..).zip(&cands) {
+        let mut done = 0u64;
+        for cand in &cands {
             if hctx.cancel.is_cancelled() {
                 break;
             }
+            if run.seen.covers(&cand.path) {
+                continue;
+            }
+            done += 1;
             let current = PathTemplate::from_path(&cand.path, hctx.env);
             (hctx.progress)(done, Some(current.as_str()));
             if run.candidate(cand).is_break() {
@@ -152,12 +157,9 @@ struct Run<'a, 'b> {
 }
 
 impl Run<'_, '_> {
-    /// Handles one candidate; `Break` when the scan is cancelled.
+    /// Handles one unclaimed candidate; `Break` when the scan is cancelled.
     fn candidate(&mut self, cand: &Candidate) -> ControlFlow<()> {
         let path = cand.path.as_path();
-        if self.seen.covers(path) {
-            return ControlFlow::Continue(());
-        }
         if let Kind::DotFile(size) = cand.kind {
             self.dot_file(path, size);
             return ControlFlow::Continue(());

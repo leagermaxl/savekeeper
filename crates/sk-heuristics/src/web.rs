@@ -130,7 +130,8 @@ impl Heuristic for HWeb {
         if report {
             run.out.issues = issues;
         }
-        for (done, cand) in (1u64..).zip(&cands) {
+        let mut done = 0u64;
+        for cand in &cands {
             if hctx.cancel.is_cancelled() {
                 break;
             }
@@ -138,6 +139,7 @@ impl Heuristic for HWeb {
             if !matches!(cand.kind, Kind::Folder | Kind::ProgramData) || hctx.claimed.covers(path) {
                 continue;
             }
+            done += 1;
             let current = PathTemplate::from_path(path, hctx.env);
             (hctx.progress)(done, Some(current.as_str()));
             match run.probe(path) {

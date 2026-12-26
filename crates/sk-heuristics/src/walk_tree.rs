@@ -237,6 +237,8 @@ pub(crate) struct TreeBuilder<'a> {
     skip: &'a PathSet,
     table: Option<&'a ExtensionTable>,
     valuable: Vec<ValuableFile>,
+    /// Index in `nodes` of the folder of the last entry.
+    last: usize,
 }
 
 impl<'a> TreeBuilder<'a> {
@@ -256,7 +258,14 @@ impl<'a> TreeBuilder<'a> {
             skip,
             table,
             valuable: Vec::new(),
+            last: 0,
         }
+    }
+
+    /// The folder being read: the one that holds the last entry taken, the
+    /// root before the first one.
+    pub(crate) fn current_dir(&self) -> &Path {
+        &self.nodes[self.last].path
     }
 
     /// Takes one entry of the walk.
@@ -265,6 +274,7 @@ impl<'a> TreeBuilder<'a> {
             // Never happens: the walk gives a folder before its contents.
             return WalkControl::SkipDir;
         };
+        self.last = parent;
         let name = e.path.file_name().map(|n| n.to_string_lossy());
         let is_named = |expected: &str| {
             name.as_ref()

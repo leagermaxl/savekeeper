@@ -153,25 +153,60 @@ fn a_cancelled_walk_is_marked() {
     assert!(walk.dirs.is_empty() && issues.is_empty());
 }
 
+/// T-07-17: the number goes on over the roots up to the number of all entries,
+/// and the folder is the one being read, not the root.
 #[test]
-fn progress_names_the_root() {
+fn progress_counts_all_entries_and_names_the_current_folder() {
     let mut fs = MemFs::new();
-    for i in 0..1100 {
-        add(&mut fs, &root().join("Many").join(format!("f{i}.txt")), 1);
+    let many = root().join("Many");
+    for (dir, files) in [("a", 600), ("b", 600), ("c", 1000)] {
+        for i in 0..files {
+            add(&mut fs, &many.join(dir).join(format!("f{i}.txt")), 1);
+        }
     }
+    let few = root().join("Few");
+    add(&mut fs, &few.join("in").join("x.txt"), 1);
     let setup = Setup::new(env());
     let seen = RefCell::new(Vec::new());
     let progress = |done: u64, current: Option<&str>| {
         seen.borrow_mut().push((done, current.map(str::to_owned)));
     };
-    let cache = RootsWalkCache::new(vec![root().join("Many")], 32);
-    setup.with(&fs, &cache, &progress, |hctx| cache.get(hctx).0.dirs.len());
-    let seen = seen.into_inner();
-    let [(done, Some(current))] = seen.as_slice() else {
-        panic!("{seen:?}")
+    let cache = RootsWalkCache::new(vec![many.clone(), few.clone()], 32);
+    setup.with(&fs, &cache, &progress, |hctx| {
+        cache.get(hctx);
+    });
+    let at = |done: u64, path: PathBuf| {
+        let template = PathTemplate::from_path(&path, &setup.env);
+        (done, Some(template.as_str().to_owned()))
     };
-    assert_eq!(*done, 1024);
-    assert!(current.ends_with("Many"), "{current}");
+    // `Few` first: 2 entries; `Many`: 3 folders and 2200 files.
+    assert_eq!(
+        seen.into_inner(),
+        [
+            at(2, few.join("in")),
+            at(1024, many.join("b")),
+            at(2048, many.join("c")),
+            at(2205, many.join("c")),
+        ]
+    );
+}
+
+/// The folder is a template: the name of the user does not get out.
+#[test]
+fn progress_hides_the_profile_path() {
+    let setup = Setup::new(env());
+    let home = setup.env.known_folder(KnownFolder::Home).unwrap();
+    let mut fs = MemFs::new();
+    add(&mut fs, &home.join("work").join("x.txt"), 1);
+    let seen = RefCell::new(Vec::new());
+    let progress = |_: u64, current: Option<&str>| {
+        seen.borrow_mut().push(current.map(str::to_owned));
+    };
+    let cache = RootsWalkCache::new(vec![home.to_path_buf()], 32);
+    setup.with(&fs, &cache, &progress, |hctx| {
+        cache.get(hctx);
+    });
+    assert_eq!(seen.into_inner(), [Some(r"{HOME}\work".to_owned())]);
 }
 
 #[test]

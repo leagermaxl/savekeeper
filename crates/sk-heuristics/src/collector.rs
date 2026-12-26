@@ -1,5 +1,6 @@
 //! `HeuristicsCollector`: the `heuristics` post-collector (SPEC-07 §4.1).
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -118,8 +119,8 @@ pub(crate) fn run(
     heuristics: &[Box<dyn Heuristic>],
     cfg: &HeuristicsConfig,
     ctx: &CollectContext,
-    mut findings: Vec<Finding>,
-    mut claimed: PathSet,
+    findings: Vec<Finding>,
+    claimed: PathSet,
 ) -> CollectOutput {
     let sink = ThrottledSink::new(ctx.events.clone());
     let progress = |done: u64, current: Option<&str>| {
@@ -130,6 +131,21 @@ pub(crate) fn run(
             current: current.map(str::to_owned),
         });
     };
+    run_reporting(heuristics, cfg, ctx, findings, claimed, &progress)
+}
+
+/// [`run`] with the progress of the phase given to `report`: `done` is the sum
+/// over the heuristics, so it never decreases (SPEC-07 §4.1).
+fn run_reporting(
+    heuristics: &[Box<dyn Heuristic>],
+    cfg: &HeuristicsConfig,
+    ctx: &CollectContext,
+    mut findings: Vec<Finding>,
+    mut claimed: PathSet,
+    report: &dyn Fn(u64, Option<&str>),
+) -> CollectOutput {
+    // Checked by all heuristics so far, the running one included.
+    let total = Cell::new(0u64);
     // Broken user globs are reported by the Measure phase (SPEC-01 §4.4).
     let excludes = Arc::new(
         ExcludeSet::with_user(&ctx.env, &ctx.config.scan.exclude_globs)
@@ -153,6 +169,11 @@ pub(crate) fn run(
         if ctx.cancel.is_cancelled() {
             break;
         }
+        let before = total.get();
+        let progress = |done: u64, current: Option<&str>| {
+            total.set(total.get().max(before.saturating_add(done)));
+            report(total.get(), current);
+        };
         let hctx = HeuristicContext {
             env: &ctx.env,
             scanner: ctx.scanner.as_ref(),

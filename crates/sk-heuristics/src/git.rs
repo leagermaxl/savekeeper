@@ -12,6 +12,7 @@
 //! finding of its own. Otherwise both give findings and the outer one
 //! excludes the inner one (§5).
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -92,13 +93,28 @@ impl Heuristic for HGit {
     }
 
     fn run(&self, hctx: &HeuristicContext<'_>) -> HeuristicOutput {
-        let (walk, issues) = hctx.roots_walk.get(hctx);
+        // The walk of `{HOME}` goes on counting where the shared one stopped.
+        let walked = Cell::new(0u64);
+        let (walk, issues) = hctx.roots_walk.get(&HeuristicContext {
+            progress: &|done, current| {
+                walked.set(done);
+                (hctx.progress)(done, current);
+            },
+            ..*hctx
+        });
         let mut out = HeuristicOutput {
             issues,
             ..HeuristicOutput::default()
         };
-        let home_walk =
-            home_root(hctx, walk).map(|home| walk_roots(hctx, &[home], hctx.cfg.git.max_depth));
+        let home_walk = home_root(hctx, walk).map(|home| {
+            let home_hctx = HeuristicContext {
+                progress: &|done, current| {
+                    (hctx.progress)(walked.get().saturating_add(done), current);
+                },
+                ..*hctx
+            };
+            walk_roots(&home_hctx, &[home], hctx.cfg.git.max_depth)
+        });
         let mut repos = Vec::new();
         find_repos(hctx, walk, &mut repos);
         if let Some((home_walk, issues)) = &home_walk {
