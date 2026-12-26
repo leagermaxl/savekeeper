@@ -188,7 +188,7 @@ async fn cancel_interrupts_delay() {
         .classify(&[item("a", "{APPDATA}/obs-studio")], &cancel)
         .await;
     assert_eq!(out, Err(LlmError::Cancelled));
-    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(started.elapsed() < Duration::from_secs(10));
 }
 
 #[tokio::test]

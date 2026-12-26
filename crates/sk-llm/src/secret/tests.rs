@@ -356,9 +356,14 @@ fn logs_never_show_the_key() {
             MemStore::default(),
             env_store(KEY),
         );
-        assert_eq!(exposed(chain.get(API_KEY_NAME)).as_deref(), Some(KEY));
-        let _ = chain.set("bad/name", SecretString::from(KEY));
-        let _ = env_store(KEY).set(API_KEY_NAME, SecretString::from(KEY));
+        // `tracing` remembers for each event that nobody listens if a test in another thread
+        // was the first to send it. After the first round all events are known to it.
+        for _ in 0..2 {
+            tracing::callsite::rebuild_interest_cache();
+            assert_eq!(exposed(chain.get(API_KEY_NAME)).as_deref(), Some(KEY));
+            let _ = chain.set("bad/name", SecretString::from(KEY));
+            let _ = env_store(KEY).set(API_KEY_NAME, SecretString::from(KEY));
+        }
     });
     let text = capture
         .0

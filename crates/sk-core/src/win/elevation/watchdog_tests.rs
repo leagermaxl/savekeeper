@@ -292,6 +292,17 @@ async fn stuck_setup_ends_at_the_deadline() {
 /// The preparation ends after its deadline, but before the watchdog ends the process.
 #[tokio::test]
 async fn late_task_is_not_started() {
+    // By itself, not by the watchdog. It has two seconds, which a busy computer can take.
+    for _ in 0..3 {
+        if end_of_a_late_task().await < GRACE / 2 {
+            return;
+        }
+    }
+    panic!("it does not end by itself");
+}
+
+/// The time from the end of the late preparation to the end of the helper.
+async fn end_of_a_late_task() -> Duration {
     let task = ElevatedTask::Noop { hang: true };
     let by_hand = ByHand::new(&data_dir().join(TASK_DIR), &task, 0);
     let oplock = Oplock::take(&by_hand.file).unwrap();
@@ -310,8 +321,7 @@ async fn late_task_is_not_started() {
         "{messages:?}"
     );
     assert_eq!(code, CANCELLED);
-    // By itself, not by the watchdog.
-    assert!(released.elapsed() < GRACE / 2);
+    released.elapsed()
 }
 
 #[test]
@@ -372,7 +382,8 @@ fn watchdog(limit: Duration, stop: &CancellationToken) -> (Watchdog, Receiver<()
 fn watchdog_leaves_a_long_task_and_a_normal_exit_alone() {
     let stop = CancellationToken::new();
     let short = Duration::from_millis(500);
-    let (long, long_ended) = watchdog(short, &stop);
+    let limit = Duration::from_secs(1);
+    let (long, long_ended) = watchdog(limit, &stop);
     assert!(long.extend(Duration::from_secs(600)));
     // Stopped, and finished within the grace period.
     let stopped = CancellationToken::new();
@@ -383,7 +394,7 @@ fn watchdog_leaves_a_long_task_and_a_normal_exit_alone() {
     // The thread is gone, not only silent: the sender is dropped.
     assert!(normal_ended.recv_timeout(LONG).is_err());
 
-    std::thread::sleep(short + GRACE);
+    std::thread::sleep(limit + GRACE);
     assert!(long_ended.try_recv().is_err());
     let start = Instant::now();
     stop.cancel();

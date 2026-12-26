@@ -4,9 +4,8 @@
 // Helpers outside `#[test]` functions are not covered by `allow-unwrap-in-tests`.
 #![allow(clippy::unwrap_used)]
 
-use std::fs;
+use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use assert_cmd::assert::Assert;
 use assert_cmd::Command;
@@ -21,8 +20,17 @@ use sk_core::model::{
 use sk_core::template::PathTemplate;
 use tempfile::TempDir;
 
-/// `backup` takes the system-wide single-instance lock: one test at a time.
-static BACKUP_LOCK: Mutex<()> = Mutex::new(());
+/// `backup` takes the system-wide single-instance lock: one test at a time on this computer,
+/// also when another checkout of the repository is tested. Closing the file or the end of the
+/// process unlocks it; the empty file stays.
+fn lock_backups() -> File {
+    let path = std::env::temp_dir().join("savekeeper-backup-tests.lock");
+    let mut options = File::options();
+    let file = options.write(true).create(true).truncate(false).open(path);
+    let file = file.unwrap();
+    file.lock().unwrap();
+    file
+}
 
 /// A copy of the CLI in its own folder, with a folder `to` for backups and the report
 /// `r.json` with the folders `one` (selected by default) and `two`.
@@ -30,12 +38,12 @@ struct Cli {
     dir: TempDir,
     exe: PathBuf,
     ids: Vec<FindingId>,
-    _lock: MutexGuard<'static, ()>,
+    _lock: File,
 }
 
 impl Cli {
     fn new() -> Self {
-        let lock = BACKUP_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        let lock = lock_backups();
         let dir = tempfile::tempdir().unwrap();
         let exe = format!("savekeeper-cli{}", std::env::consts::EXE_SUFFIX);
         let exe = dir.path().join(exe);

@@ -7,6 +7,7 @@
 //! - [`expected_findings`]: `fixtures/expected/<name>.findings.yaml`, the golden findings.
 //! - [`mem_fixture`]: a `fixtures/fs/<name>.yaml` tree in a `sk_scan::MemFs`, without disk.
 //! - [`collect_ctx`], [`drain_events`]: a collector context and its events.
+//! - [`in_time`]: a time limit that a busy computer does not break.
 //! - [`tree_hash`]: content hashes of a folder tree.
 //! - `RegTestKey` (Windows): a registry key deleted on drop.
 //!
@@ -19,6 +20,7 @@ mod fixture;
 mod fixture_fs;
 mod fixture_repeat;
 mod git;
+mod in_time;
 mod materialize;
 mod mem;
 mod profile;
@@ -28,6 +30,7 @@ mod tree;
 
 pub use context::{collect_ctx, drain_events};
 pub use expected::{expected_findings, ExpectedFinding};
+pub use in_time::in_time;
 pub use materialize::{is_manual_profile, materialize_profile};
 pub use mem::mem_fixture;
 pub use profile::FakeProfile;

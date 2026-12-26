@@ -312,14 +312,17 @@ async fn cancellation_stops_the_export() {
 
 /// `detect` on this machine: prints the result and the time (the query may time out).
 #[cfg(windows)]
-#[test]
-fn real_scheduled_tasks_detect() {
+#[tokio::test]
+async fn real_scheduled_tasks_detect() {
     let env = Environment::detect().unwrap();
-    let started = std::time::Instant::now();
-    let avail = ScheduledTasksExporter::new().detect(&env);
-    let elapsed = started.elapsed();
-    println!("scheduled-tasks: {avail:?} in {elapsed:?}");
-    assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
+    sk_testkit::in_time(Duration::from_secs(2), async || {
+        let started = std::time::Instant::now();
+        let avail = ScheduledTasksExporter::new().detect(&env);
+        let elapsed = started.elapsed();
+        println!("scheduled-tasks: {avail:?} in {elapsed:?}");
+        elapsed
+    })
+    .await;
 }
 
 /// The real export of this machine's tasks (one `schtasks` call per task): manual run

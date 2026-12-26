@@ -10,6 +10,7 @@ use std::io::{self, Read, Write};
 use std::os::windows::io::OwnedHandle;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -18,26 +19,36 @@ use tokio::sync::mpsc::unbounded_channel;
 use super::broker::{check_files, create_pipe, helper_args, LaunchFn, Limits};
 use super::helper::{check_caller, open_caller, pipe_path, refusal_code};
 use super::os::{Caller, RunasError};
-use super::protocol_tests::data_dir;
+use super::protocol_tests::{data_dir, LONG};
 use super::task::Refusal;
 use super::*;
+use crate::win::process::ProcessJob;
 
-/// Runs `noop` with short limits against a fake helper.
+/// Longer than every limit of these tests: nobody answers.
+const NEVER: Duration = Duration::from_secs(120);
+
+/// Runs `noop` against a fake helper that answers: a busy computer has time enough.
 async fn run_with(launch: LaunchFn) -> Result<ElevatedOutcome, ElevationError> {
-    run_cancellable(launch, CancellationToken::new()).await
+    run_limited(launch, LONG, CancellationToken::new()).await
 }
 
-async fn run_cancellable(
+/// The same with short limits, for a helper that does not answer.
+async fn run_silent(launch: LaunchFn) -> Result<ElevatedOutcome, ElevationError> {
+    run_limited(launch, Duration::from_secs(1), CancellationToken::new()).await
+}
+
+async fn run_limited(
     launch: LaunchFn,
+    limit: Duration,
     cancel: CancellationToken,
 ) -> Result<ElevatedOutcome, ElevationError> {
     let broker = ShellRunasBroker {
         data_dir: data_dir(),
         launch,
         limits: Limits {
-            launch: Duration::from_secs(1),
-            connect: Duration::from_secs(1),
-            idle: Duration::from_secs(1),
+            launch: limit,
+            connect: limit,
+            idle: limit,
             stop: Duration::from_millis(200),
             ..Limits::default()
         },
@@ -180,12 +191,12 @@ async fn files_the_task_does_not_write_are_an_error() {
 
 #[tokio::test]
 async fn silent_helpers_time_out() {
-    let mute = run_with(|task, pipe| fake(task, pipe, |_, _| Ok(()))).await;
+    let mute = run_silent(|task, pipe| fake(task, pipe, |_, _| Ok(()))).await;
     assert_eq!(mute, Err(ElevationError::Timeout));
-    let not_connected = run_with(|_, _| own_process()).await;
+    let not_connected = run_silent(|_, _| own_process()).await;
     assert_eq!(not_connected, Err(ElevationError::Timeout));
-    let no_answer_to_uac = run_with(|_, _| {
-        std::thread::sleep(Duration::from_secs(3));
+    let no_answer_to_uac = run_silent(|_, _| {
+        std::thread::sleep(NEVER);
         Err(RunasError::Denied)
     });
     assert_eq!(no_answer_to_uac.await, Err(ElevationError::Timeout));
@@ -194,11 +205,12 @@ async fn silent_helpers_time_out() {
 #[tokio::test]
 async fn cancel_works_while_nobody_answers() {
     let cancel = CancellationToken::new();
-    let run = run_cancellable(
+    let run = run_limited(
         |_, _| {
-            std::thread::sleep(Duration::from_secs(3));
+            std::thread::sleep(NEVER);
             Err(RunasError::Denied)
         },
+        LONG,
         cancel.clone(),
     );
     let (result, ()) = tokio::join!(run, async {
@@ -206,7 +218,7 @@ async fn cancel_works_while_nobody_answers() {
         cancel.cancel();
     });
     assert_eq!(result, Err(ElevationError::Cancelled));
-    let before = run_cancellable(|_, _| panic!("started"), cancel).await;
+    let before = run_limited(|_, _| panic!("started"), LONG, cancel).await;
     assert_eq!(before, Err(ElevationError::Cancelled));
 }
 
@@ -242,19 +254,27 @@ async fn helper_that_ends_early() {
 
 #[tokio::test]
 async fn another_process_on_the_pipe_is_an_error() {
+    // Ends `ping`, also when the test fails.
+    static JOB: Mutex<Option<ProcessJob>> = Mutex::new(None);
+    *JOB.lock().unwrap() = Some(ProcessJob::new().unwrap());
     let result = run_with(|task, pipe| {
         // The helper is `ping`, but this process connects.
         fake(task, pipe, |pipe, nonce| {
             say(pipe, &json!({ "type": "hello", "nonce": nonce }))
         })?;
         let ping = Command::new("ping")
-            .args(["-n", "3", "127.0.0.1"])
+            .args(["-n", "60", "127.0.0.1"])
             .stdout(Stdio::null())
-            .spawn();
-        Ok(ping.map_err(RunasError::Failed)?.into())
+            .spawn()
+            .map_err(RunasError::Failed)?;
+        let job = JOB.lock().unwrap();
+        job.as_ref().unwrap().assign(ping.id()).unwrap();
+        Ok(ping.into())
     });
+    let result = result.await;
+    drop(JOB.lock().unwrap().take());
     assert_eq!(
-        protocol(result.await),
+        protocol(result),
         "another process has connected to the pipe"
     );
 }
@@ -300,7 +320,7 @@ async fn hopeless_tasks_are_refused_before_uac() {
 #[test]
 fn a_foreign_caller_is_recognized() {
     let mut ping = Command::new("ping")
-        .args(["-n", "3", "127.0.0.1"])
+        .args(["-n", "60", "127.0.0.1"])
         .stdout(Stdio::null())
         .spawn()
         .unwrap();

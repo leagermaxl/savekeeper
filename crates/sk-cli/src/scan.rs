@@ -141,6 +141,7 @@ mod tests {
 
     use super::*;
     use crate::cli::LlmArg;
+    use sk_testkit::in_time;
 
     fn args() -> ScanArgs {
         ScanArgs {
@@ -289,16 +290,19 @@ mod tests {
     #[tokio::test]
     async fn interrupt_cancels_quickly() {
         let pipeline = pipeline().with_collector(Arc::new(Endless));
-        let start = Instant::now();
-        let result = execute(
-            &pipeline,
-            ScanOptions::default(),
-            &Progress::new(),
-            tokio::time::sleep(Duration::from_millis(50)),
-        )
+        in_time(Duration::from_secs(1), async || {
+            let start = Instant::now();
+            let result = execute(
+                &pipeline,
+                ScanOptions::default(),
+                &Progress::new(),
+                tokio::time::sleep(Duration::from_millis(50)),
+            )
+            .await;
+            assert!(matches!(result, Err(EngineError::Cancelled)), "{result:?}");
+            start.elapsed()
+        })
         .await;
-        assert!(matches!(result, Err(EngineError::Cancelled)), "{result:?}");
-        assert!(start.elapsed() < Duration::from_secs(1));
     }
 
     #[test]

@@ -50,6 +50,8 @@ keyring = { workspace = true, features = ["windows-native"] }
 [dev-dependencies]
 # Snapshot of provider request bodies (SPEC-08 §6.1).
 insta.workspace = true
+# `in_time`: time limits on a busy computer.
+sk-testkit.workspace = true
 # Cache files in temporary folders under `target/tmp` (SPEC-08 §6.1).
 tempfile.workspace = true
 # `test-util`: paused time for the runner's backoff tests; `sync`: the event channel.

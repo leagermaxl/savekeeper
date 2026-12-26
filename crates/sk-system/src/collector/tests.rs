@@ -19,6 +19,7 @@ use tokio::sync::mpsc::unbounded_channel;
 
 use super::{SystemCollector, COLLECT_BUDGET};
 use crate::{Availability, ExportContext, ExportError, ExportResult, SystemExporter};
+use sk_testkit::in_time;
 
 /// A file system with nothing in it: the system collector does not use it.
 struct EmptyFs;
@@ -247,22 +248,27 @@ async fn detections_run_in_parallel() {
         .collect();
     let collector = collector(exporters);
 
-    let started = Instant::now();
-    let out = collector.collect(&context()).await.unwrap();
-    let elapsed = started.elapsed();
-
-    assert_eq!(exporter_ids(&out.findings), IDS);
-    assert!(elapsed < Duration::from_secs(2), "took {elapsed:?}");
+    in_time(Duration::from_secs(2), async || {
+        let started = Instant::now();
+        let out = collector.collect(&context()).await.unwrap();
+        let elapsed = started.elapsed();
+        assert_eq!(exporter_ids(&out.findings), IDS);
+        elapsed
+    })
+    .await;
 }
 
 /// NFR-06-01 with the real exporter list of this machine.
 #[tokio::test]
 async fn registry_collects_within_budget() {
-    let started = Instant::now();
-    let out = SystemCollector::new().collect(&context()).await.unwrap();
-    let elapsed = started.elapsed();
-    assert!(elapsed <= COLLECT_BUDGET, "took {elapsed:?}");
-    assert!(out.claimed_paths.is_empty());
+    in_time(COLLECT_BUDGET, async || {
+        let started = Instant::now();
+        let out = SystemCollector::new().collect(&context()).await.unwrap();
+        let elapsed = started.elapsed();
+        assert!(out.claimed_paths.is_empty());
+        elapsed
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -283,17 +289,21 @@ async fn cancellation_does_not_wait_for_slow_detection() {
         "drivers",
         Duration::from_secs(3),
     ))]);
-    let ctx = context();
-    let cancel = ctx.cancel.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        cancel.cancel();
-    });
+    in_time(Duration::from_secs(2), async || {
+        let ctx = context();
+        let cancel = ctx.cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            cancel.cancel();
+        });
 
-    let started = Instant::now();
-    let out = collector.collect(&ctx).await.unwrap();
-    assert!(out.findings.is_empty());
-    assert!(started.elapsed() < Duration::from_secs(2));
+        let started = Instant::now();
+        let out = collector.collect(&ctx).await.unwrap();
+        let elapsed = started.elapsed();
+        assert!(out.findings.is_empty());
+        elapsed
+    })
+    .await;
 }
 
 /// The engine turns a panicking collector into `collector.panicked` (SPEC-01 §4.4).

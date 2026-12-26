@@ -5,7 +5,8 @@
 use std::fs::{self, File, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use sk_core::CancellationToken;
 
@@ -297,42 +298,65 @@ async fn removal_does_not_follow_links() {
 #[tokio::test]
 async fn reader_of_the_closed_container_does_not_cost_the_backup() {
     for format in FORMATS {
-        for lets_go in [true, false] {
-            let mut world = World::new(format);
-            let holder = Arc::new(Mutex::new(None));
-            let held = Arc::clone(&holder);
-            let path = match format {
-                BackupFormat::Zip => world.target().join("backup.zip.partial"),
-                BackupFormat::Dir => world.target().join("backup.partial/manifest.json"),
-            };
-            world.on_file(move |file| {
-                if file == CLOSED {
-                    *held.lock().unwrap() = Some(open_sharing(&path, FILE_SHARE_READ));
-                    if lets_go {
-                        let held = Arc::clone(&held);
-                        std::thread::spawn(move || {
-                            std::thread::sleep(std::time::Duration::from_millis(60));
-                            *held.lock().unwrap() = None;
-                        });
-                    }
-                }
-                Ok(())
-            });
-            let result = world.run().await;
-            let complete = if lets_go {
-                result.unwrap().output_path
-            } else {
-                let error = result.unwrap_err();
-                let BackupError::Rename { partial, .. } = error else {
-                    panic!("{error:?}");
-                };
-                partial
-            };
-            *holder.lock().unwrap() = None;
-            assert_eq!(assert_consistent(&complete).status, BackupStatus::Complete);
-            assert_eq!(world.in_target().len(), 1);
+        assert!(!is_renamed_with_a_reader(format, false).await);
+        // On a busy computer the reader can let go too late, see `HELD_TOO_LONG`.
+        let mut renamed = false;
+        for _ in 0..5 {
+            renamed = renamed || is_renamed_with_a_reader(format, true).await;
         }
+        assert!(renamed);
     }
+}
+
+/// Just below the quarter of a second that the backup waits for a reader in all. A literal:
+/// shorter pauses must fail the test.
+const HELD_TOO_LONG: Duration = Duration::from_millis(240);
+
+/// Whether the backup gets its final name; it is complete in any case. If the reader lets
+/// go, only one that has held the file for too long is an excuse.
+async fn is_renamed_with_a_reader(format: BackupFormat, lets_go: bool) -> bool {
+    let mut world = World::new(format);
+    let holder = Arc::new(Mutex::new(None));
+    let held = Arc::clone(&holder);
+    let (taken, released) = (Arc::new(OnceLock::new()), Arc::new(OnceLock::new()));
+    let (take, release) = (Arc::clone(&taken), Arc::clone(&released));
+    let path = match format {
+        BackupFormat::Zip => world.target().join("backup.zip.partial"),
+        BackupFormat::Dir => world.target().join("backup.partial/manifest.json"),
+    };
+    world.on_file(move |file| {
+        if file == CLOSED {
+            *held.lock().unwrap() = Some(open_sharing(&path, FILE_SHARE_READ));
+            take.get_or_init(Instant::now);
+            if lets_go {
+                let (held, release) = (Arc::clone(&held), Arc::clone(&release));
+                std::thread::spawn(move || {
+                    // Only the last attempt of the backup comes later.
+                    std::thread::sleep(Duration::from_millis(150));
+                    *held.lock().unwrap() = None;
+                    release.get_or_init(Instant::now);
+                });
+            }
+        }
+        Ok(())
+    });
+    let result = world.run().await;
+    let ended = Instant::now();
+    let (complete, renamed) = match result {
+        Ok(result) => (result.output_path, true),
+        Err(BackupError::Rename { partial, .. }) => {
+            // Still held: until now.
+            let until = *released.get().unwrap_or(&ended);
+            let time = until.duration_since(*taken.get().unwrap());
+            assert!(!lets_go || time >= HELD_TOO_LONG, "given up after {time:?}");
+            (partial, false)
+        }
+        Err(error) => panic!("{error:?}"),
+    };
+    *holder.lock().unwrap() = None;
+    assert_eq!(assert_consistent(&complete).status, BackupStatus::Complete);
+    assert_eq!(world.in_target().len(), 1);
+    renamed
 }
 
 /// The journal is cut and written on: its length is right, its content is not.

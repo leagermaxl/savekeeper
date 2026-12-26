@@ -11,6 +11,7 @@ use std::io::{Cursor, Write};
 use tempfile::TempDir;
 
 use super::*;
+use sk_testkit::in_time;
 
 /// A fresh temporary folder under `<workspace>/target/tmp`.
 pub(super) fn temp_dir() -> TempDir {
@@ -122,14 +123,17 @@ fn other_errors_are_not_retried() {
     assert_eq!(calls.get(), 1);
 }
 
-#[test]
-fn wait_honours_cancellation() {
+#[tokio::test]
+async fn wait_honours_cancellation() {
     let cancel = CancellationToken::new();
     assert!(wait(Duration::from_millis(1), &cancel));
     cancel.cancel();
-    let started = std::time::Instant::now();
-    assert!(!wait(Duration::from_secs(10), &cancel));
-    assert!(started.elapsed() < Duration::from_secs(1));
+    in_time(Duration::from_secs(1), async || {
+        let started = std::time::Instant::now();
+        assert!(!wait(Duration::from_secs(10), &cancel));
+        started.elapsed()
+    })
+    .await;
 }
 
 #[test]

@@ -197,12 +197,15 @@ async fn run_without_user_printers_or_with_failed_query_writes_nothing() {
 
 /// The real `Win32_Printer` query answers within the `detect` budget (FR-06-01).
 #[cfg(windows)]
-#[test]
-fn detect_on_this_machine_is_fast() {
+#[tokio::test]
+async fn detect_on_this_machine_is_fast() {
     let env = Environment::fake(Path::new("/fake"));
-    let started = std::time::Instant::now();
-    let avail = PrintersExporter::new().detect(&env);
-    let elapsed = started.elapsed();
-    assert!(elapsed < Duration::from_millis(700), "{elapsed:?}");
-    assert_ne!(avail, unavailable(QUERY_FAILED));
+    sk_testkit::in_time(Duration::from_millis(700), async || {
+        let started = std::time::Instant::now();
+        let avail = PrintersExporter::new().detect(&env);
+        let elapsed = started.elapsed();
+        assert_ne!(avail, unavailable(QUERY_FAILED));
+        elapsed
+    })
+    .await;
 }

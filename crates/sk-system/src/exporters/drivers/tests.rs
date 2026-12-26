@@ -276,19 +276,22 @@ fn elevated_outcome_errors() {
 /// `pnputil /enum-drivers` (no administrator rights needed) answers within the
 /// `detect` budget; the export itself is never started here.
 #[cfg(windows)]
-#[test]
-fn detect_on_this_machine_is_fast() {
+#[tokio::test]
+async fn detect_on_this_machine_is_fast() {
     let env = Environment::detect().unwrap();
-    let started = std::time::Instant::now();
-    let avail = DriversExporter::new().detect(&env);
-    let elapsed = started.elapsed();
-    assert!(elapsed < Duration::from_millis(700), "{elapsed:?}");
-    if env.is_elevated {
-        assert!(matches!(avail, Availability::Available { .. }), "{avail:?}");
-    } else {
-        assert!(
-            matches!(avail, Availability::NeedsElevation { .. }),
-            "{avail:?}"
-        );
-    }
+    sk_testkit::in_time(Duration::from_millis(700), async || {
+        let started = std::time::Instant::now();
+        let avail = DriversExporter::new().detect(&env);
+        let elapsed = started.elapsed();
+        if env.is_elevated {
+            assert!(matches!(avail, Availability::Available { .. }), "{avail:?}");
+        } else {
+            assert!(
+                matches!(avail, Availability::NeedsElevation { .. }),
+                "{avail:?}"
+            );
+        }
+        elapsed
+    })
+    .await;
 }

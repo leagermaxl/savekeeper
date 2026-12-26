@@ -20,7 +20,7 @@ serde.workspace = true
 serde-saphyr.workspace = true
 tempfile.workspace = true
 time.workspace = true
-tokio = { workspace = true, features = ["sync"] }
+tokio = { workspace = true, features = ["sync", "time"] }
 
 [target.'cfg(windows)'.dependencies]
 uuid = { workspace = true, features = ["v4"] }

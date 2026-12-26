@@ -463,6 +463,10 @@ async fn without_a_data_folder_nothing_is_classified() {
 
 #[tokio::test]
 async fn cancellation_during_classify_stops_the_scan() {
+    sk_testkit::in_time(Duration::from_secs(1), cancel_during_classify).await;
+}
+
+async fn cancel_during_classify() -> Duration {
     let dir = data_dir();
     let mock = Arc::new(mock().with_delay(Duration::from_secs(30)));
     let p = pipeline(Config::default(), Arc::new(mem_fs()), mock.clone())
@@ -473,7 +477,6 @@ async fn cancellation_during_classify_stops_the_scan() {
         llm: LlmMode::Local,
         ..ScanOptions::default()
     };
-    let scan = p.run(opts, tx, cancel.clone());
     let watcher = async {
         while let Some(event) = rx.recv().await {
             if matches!(
@@ -490,7 +493,7 @@ async fn cancellation_during_classify_stops_the_scan() {
         }
         Instant::now()
     };
-    let (result, cancelled_at) = tokio::join!(scan, watcher);
+    let (result, cancelled_at) = tokio::join!(p.run(opts, tx, cancel.clone()), watcher);
     assert!(matches!(result, Err(EngineError::Cancelled)), "{result:?}");
-    assert!(cancelled_at.elapsed() < Duration::from_secs(1));
+    cancelled_at.elapsed()
 }

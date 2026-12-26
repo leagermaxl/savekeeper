@@ -44,6 +44,8 @@ async-trait.workspace = true
 predicates.workspace = true
 # `ExportRunner` of the `backup` tests.
 sk-system.workspace = true
+# `in_time`: time limits on a busy computer.
+sk-testkit.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
 wiremock.workspace = true

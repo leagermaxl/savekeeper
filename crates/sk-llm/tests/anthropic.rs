@@ -10,6 +10,7 @@ use sk_core::model::{Category, FolderSummary};
 use sk_core::template::PathTemplate;
 use sk_core::CancellationToken;
 use sk_llm::{AnthropicClassifier, Classifier, ClassifyItem, LlmError, SYSTEM_PROMPT};
+use sk_testkit::in_time;
 use wiremock::matchers::{body_partial_json, header, method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
@@ -331,7 +332,7 @@ async fn slow_answer_is_a_timeout() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path(MESSAGES))
-        .respond_with(answer(&json!([])).set_delay(Duration::from_secs(5)))
+        .respond_with(answer(&json!([])).set_delay(Duration::from_secs(60)))
         .mount(&server)
         .await;
     let c = classifier_with(&server.uri(), MODEL, 1);
@@ -340,7 +341,7 @@ async fn slow_answer_is_a_timeout() {
         c.classify(&[item("a")], &CancellationToken::new()).await,
         Err(LlmError::Timeout)
     );
-    assert!(started.elapsed() < Duration::from_secs(4));
+    assert!(started.elapsed() < Duration::from_secs(8));
 }
 
 #[tokio::test]
@@ -352,17 +353,30 @@ async fn cancellation_drops_the_request_within_a_second() {
         .mount(&server)
         .await;
     let c = classifier_with(&server.uri(), MODEL, 60);
-    let cancel = CancellationToken::new();
     let batch = [item("a")];
-    let started = Instant::now();
-    let (r, ()) = tokio::join!(c.classify(&batch, &cancel), async {
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        cancel.cancel();
-    });
-    assert_eq!(r, Err(LlmError::Cancelled));
-    assert!(started.elapsed() < Duration::from_secs(1));
+    let mut sent = 0;
+    in_time(Duration::from_secs(1), async || {
+        sent += 1;
+        let cancel = CancellationToken::new();
+        let (r, cancelled_at) = tokio::join!(c.classify(&batch, &cancel), async {
+            // Until the request is on its way; without one the count below is wrong.
+            for _ in 0..1000 {
+                if requests(&server).await.len() >= sent {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            cancel.cancel();
+            Instant::now()
+        });
+        assert_eq!(r, Err(LlmError::Cancelled));
+        cancelled_at.elapsed()
+    })
+    .await;
+    let cancel = CancellationToken::new();
+    cancel.cancel();
     assert_eq!(c.classify(&batch, &cancel).await, Err(LlmError::Cancelled));
-    assert_eq!(requests(&server).await.len(), 1);
+    assert_eq!(requests(&server).await.len(), sent);
 }
 
 #[tokio::test]

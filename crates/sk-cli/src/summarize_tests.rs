@@ -6,6 +6,7 @@ use sk_core::model::Marker;
 use sk_scan::{MemFs, WalkControl, WalkOptions, WalkStats};
 
 use super::*;
+use sk_testkit::in_time;
 
 fn root() -> &'static str {
     if cfg!(windows) {
@@ -102,20 +103,24 @@ async fn summarizes_the_folder() {
 
 #[tokio::test]
 async fn interrupt_cancels_quickly() {
-    let start = Instant::now();
-    let result = execute(
-        Arc::new(Endless(mem())),
-        proj(),
-        env(),
-        opts(),
-        CancellationToken::new(),
-        tokio::time::sleep(Duration::from_millis(50)),
-    )
-    .await
-    .unwrap();
-    assert!(matches!(result, Err(FsError::Cancelled)), "{result:?}");
-    assert!(start.elapsed() < Duration::from_secs(1));
-    assert_eq!(finish(result, &proj(), false).unwrap(), Status::Cancelled);
+    in_time(Duration::from_secs(1), async || {
+        let start = Instant::now();
+        let result = execute(
+            Arc::new(Endless(mem())),
+            proj(),
+            env(),
+            opts(),
+            CancellationToken::new(),
+            tokio::time::sleep(Duration::from_millis(50)),
+        )
+        .await
+        .unwrap();
+        let elapsed = start.elapsed();
+        assert!(matches!(result, Err(FsError::Cancelled)), "{result:?}");
+        assert_eq!(finish(result, &proj(), false).unwrap(), Status::Cancelled);
+        elapsed
+    })
+    .await;
 }
 
 #[tokio::test]

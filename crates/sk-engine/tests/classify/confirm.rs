@@ -161,6 +161,10 @@ async fn no_question_when_none_is_needed() {
 
 #[tokio::test]
 async fn cancellation_ends_the_wait_for_an_answer() {
+    sk_testkit::in_time(Duration::from_secs(1), cancel_during_the_question).await;
+}
+
+async fn cancel_during_the_question() -> Duration {
     let dir = data_dir();
     let mock = Arc::new(mock().with_local(false));
     let hook = Arc::new(Silent::default());
@@ -178,8 +182,9 @@ async fn cancellation_ends_the_wait_for_an_answer() {
     };
     let (result, cancelled_at) = tokio::join!(p.run(opts, tx, cancel.clone()), canceller);
     assert!(matches!(result, Err(EngineError::Cancelled)), "{result:?}");
-    assert!(cancelled_at.elapsed() < Duration::from_secs(1));
+    let elapsed = cancelled_at.elapsed();
     assert_eq!(mock.call_count(), 0);
+    elapsed
 }
 
 #[tokio::test]

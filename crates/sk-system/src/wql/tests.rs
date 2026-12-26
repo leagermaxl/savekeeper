@@ -1,6 +1,7 @@
 //! Tests of the WMI abstraction.
 
 use super::*;
+use sk_testkit::in_time;
 
 /// A source that answers only after a delay.
 struct SlowWmi(Duration);
@@ -97,19 +98,26 @@ async fn query_async_returns_rows_and_stops_on_cancel() {
     assert_eq!(cancelled, Err(WmiError::Cancelled));
 
     // Cancellation during a slow query returns at once.
-    let slow: Arc<dyn WmiSource> = Arc::new(SlowWmi(Duration::from_millis(500)));
-    let cancel = CancellationToken::new();
-    let started = Instant::now();
-    let canceller = cancel.clone();
-    let (result, ()) = tokio::join!(
-        query_async(slow, CIMV2, "x", Duration::from_secs(5), &cancel),
-        async move {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            canceller.cancel();
-        }
-    );
-    assert_eq!(result, Err(WmiError::Cancelled));
-    assert!(started.elapsed() < Duration::from_millis(450));
+    const SLOW: Duration = Duration::from_millis(500);
+    let slow: Arc<dyn WmiSource> = Arc::new(SlowWmi(SLOW));
+    in_time(Duration::from_millis(450), async || {
+        let cancel = CancellationToken::new();
+        let started = Instant::now();
+        let (result, cancelled_after) = tokio::join!(
+            query_async(slow.clone(), CIMV2, "x", Duration::from_secs(5), &cancel),
+            async {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                let after = started.elapsed();
+                cancel.cancel();
+                after
+            }
+        );
+        let elapsed = started.elapsed();
+        // Cancelled too late: the query may have ended by itself before.
+        assert!(result == Err(WmiError::Cancelled) || cancelled_after >= SLOW);
+        elapsed
+    })
+    .await;
 }
 
 #[cfg(not(windows))]

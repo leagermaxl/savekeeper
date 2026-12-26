@@ -11,6 +11,7 @@ use sk_core::CancellationToken;
 use super::tests::{arg, find, item, local_cfg, mock_for, run, runner, temp_dir};
 use super::*;
 use crate::mock::MockFailure;
+use sk_testkit::in_time;
 
 fn three() -> Vec<ClassifyItem> {
     vec![item("a", "Alpha"), item("b", "Beta"), item("c", "Gamma")]
@@ -235,18 +236,19 @@ async fn cancel_stops_within_a_second_and_keeps_finished_batches() {
     // A long request is dropped at once.
     let slow = Arc::new(mock_for(&items).with_delay(Duration::from_secs(30)));
     let r = runner(&slow, &temp_dir(), local_cfg());
-    let cancel = CancellationToken::new();
-    let trigger = {
-        let cancel = cancel.clone();
-        async move {
+    in_time(Duration::from_secs(1), async || {
+        let cancel = CancellationToken::new();
+        let trigger = async {
             tokio::time::sleep(Duration::from_millis(50)).await;
             cancel.cancel();
-        }
-    };
-    let start = std::time::Instant::now();
-    let (out, ()) = tokio::join!(r.run(items, &tx, &cancel), trigger);
-    assert!(start.elapsed() < Duration::from_secs(1));
-    assert!(out.results.is_empty());
+        };
+        let start = std::time::Instant::now();
+        let (out, ()) = tokio::join!(r.run(items.clone(), &tx, &cancel), trigger);
+        let elapsed = start.elapsed();
+        assert!(out.results.is_empty());
+        elapsed
+    })
+    .await;
 }
 
 #[tokio::test(start_paused = true)]

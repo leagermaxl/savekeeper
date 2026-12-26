@@ -301,17 +301,20 @@ async fn cancellation_stops_a_hanging_collector() {
     let pipeline = pipeline()
         .with_collector(Fake::new("rules", Behavior::Hang))
         .with_scans_dir(dir.path().to_path_buf());
-    let cancel = CancellationToken::new();
-    let trigger = cancel.clone();
-    tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        trigger.cancel();
-    });
-    let (tx, _rx) = unbounded_channel();
-    let start = Instant::now();
-    let result = pipeline.run(ScanOptions::default(), tx, cancel).await;
-    assert!(matches!(result, Err(EngineError::Cancelled)), "{result:?}");
-    assert!(start.elapsed() < Duration::from_secs(1));
+    sk_testkit::in_time(Duration::from_secs(1), async || {
+        let cancel = CancellationToken::new();
+        let trigger = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            trigger.cancel();
+        });
+        let (tx, _rx) = unbounded_channel();
+        let start = Instant::now();
+        let result = pipeline.run(ScanOptions::default(), tx, cancel).await;
+        assert!(matches!(result, Err(EngineError::Cancelled)), "{result:?}");
+        start.elapsed()
+    })
+    .await;
     assert_eq!(
         std::fs::read_dir(dir.path()).unwrap().count(),
         0,

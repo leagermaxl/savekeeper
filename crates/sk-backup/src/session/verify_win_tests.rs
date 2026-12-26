@@ -6,12 +6,13 @@
 use std::fs::{self, OpenOptions};
 use std::os::windows::fs::OpenOptionsExt;
 use std::sync::Mutex;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use super::test_util::*;
 use super::verify_tests::*;
 use super::*;
 use crate::{BackupStatus, Verification};
+use sk_testkit::in_time;
 
 /// Holds a file of the container, so that nobody can open it.
 fn hold(path: &Path) -> fs::File {
@@ -59,6 +60,11 @@ async fn file_held_for_a_while_is_read_by_a_retry() {
 
 #[tokio::test]
 async fn cancellation_ends_the_wait_for_a_held_file() {
+    in_time(Duration::from_secs(1), cancel_while_a_file_is_held).await;
+}
+
+/// The time from the cancellation to the end of the backup.
+async fn cancel_while_a_file_is_held() -> Duration {
     let mut world = World::new(BackupFormat::Dir).keep_partial(true);
     world.options.retry_locked = crate::RetryPolicy {
         attempts: 1,
@@ -82,11 +88,11 @@ async fn cancellation_ends_the_wait_for_a_held_file() {
     let error = world.run().await.unwrap_err();
     let elapsed = cancelled.lock().unwrap().unwrap().elapsed();
     assert!(matches!(error, BackupError::Cancelled { .. }), "{error:?}");
-    assert!(elapsed.as_millis() < 1000, "{elapsed:?}");
     *lock.lock().unwrap() = None;
     let manifest = manifest(&partial(&world));
     assert_eq!(manifest.status, BackupStatus::Incomplete);
     assert_eq!(manifest.verification, Verification::default());
+    elapsed
 }
 
 /// The files can be read through a junction, but they are not in the backup.
