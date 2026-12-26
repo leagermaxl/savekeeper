@@ -1,6 +1,43 @@
-//! Public types of the restore plan (SPEC-13 §4.1, §4.2).
+//! The restore plan: what goes where and what is already there (SPEC-13 §4.1, §4.2).
+
+mod build;
+mod claims;
+mod decide;
+mod folders;
+mod hash;
+mod system;
+mod types;
+mod verify;
+
+use std::path::PathBuf;
 
 use sk_backup::BackupStatus;
+use sk_core::env::Environment;
+use sk_core::model::FindingId;
+
+use crate::{OpenedBackup, RestoreError};
+
+pub(crate) use hash::HashCache;
+pub use types::{
+    ActionCount, Conflict, ConflictKind, ConflictStrategy, EntryProblem, FailedEntry, FileAction,
+    PlanActionsSummary, PlanOptions, PlanTotals, PlannedDrivers, PlannedFinding, PlannedProgram,
+    PlannedWifi, ProgramsPlan, RestorePlan,
+};
+
+/// Plans the restore of a backup to this computer. Only reads: nothing is created or changed
+/// (FR-13-04).
+///
+/// `env` has `launchers` filled (SPEC-05) and `running_processes` as they are now. Files that
+/// exist here with the size of the saved one are read to compare the hashes, so this may take
+/// long: do not call it on a UI thread, and use [`PlanOptions::cancel`] to stop it. A second
+/// plan for the same [`OpenedBackup`] does not read files again that did not change.
+pub fn plan(
+    backup: &OpenedBackup,
+    env: &Environment,
+    opts: &PlanOptions,
+) -> Result<RestorePlan, RestoreError> {
+    build::plan(backup, env, opts, &sk_core::fs::volume_info)
+}
 
 /// Whether and why a finding can go back.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,7 +49,8 @@ pub enum PlanStatus {
         /// What is missing.
         reason: UnresolvedReason,
     },
-    /// Its files in the backup are damaged (FR-13-03).
+    /// Files of it are damaged or missing in the backup ([`PlannedFinding::failed`],
+    /// FR-13-03). The others can be restored.
     Corrupted,
     /// It must not be restored there.
     Blocked {
@@ -91,4 +129,23 @@ pub enum PlanWarning {
         /// The letter of the same volume here, if it is connected.
         now: Option<char>,
     },
+    /// Files of a program that is running (FR-13-14).
+    RunningApp {
+        /// Name to show.
+        app: String,
+        /// Its running processes, lowercase names of the executables.
+        processes: Vec<String>,
+        /// Findings of the program that have something to restore.
+        findings: Vec<FindingId>,
+    },
+    /// The files do not fit on a volume.
+    InsufficientSpace {
+        /// Mount point of the volume: `D:\`, a folder or a network share.
+        volume: PathBuf,
+        /// Bytes that are missing.
+        missing: u64,
+    },
 }
+
+#[cfg(test)]
+mod tests;

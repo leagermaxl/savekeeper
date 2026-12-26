@@ -186,11 +186,20 @@ impl<'a> Mapper<'a> {
 
     /// Path of the file or folder of `entry` in the `target_root` of its finding.
     pub fn entry(&mut self, root: &Path, entry: &ManifestEntry) -> Result<PathBuf, BlockReason> {
-        let mut target = root.to_path_buf();
-        target.extend(names::relative(entry));
+        let target = target(root, entry);
         self.guard
             .check(&target, entry.kind == EntryKind::Dir)
             .map(|()| target)
+    }
+
+    /// Whether the file `path` may be written.
+    pub fn check_file(&mut self, path: &Path) -> Result<(), BlockReason> {
+        self.guard.check(path, false)
+    }
+
+    /// `path` with its folder as it really is, so that two ways to a file can be compared.
+    pub fn real(&mut self, path: &Path) -> PathBuf {
+        self.guard.real(path)
     }
 
     fn place(&mut self, finding: &ManifestFinding, mut place: Place) -> MappedFinding {
@@ -316,6 +325,13 @@ impl<'a> Mapper<'a> {
         let paths = template.resolve(self.env, &ResolveContext::default());
         paths.into_iter().next()
     }
+}
+
+/// Path of `entry` in the `target_root` of its finding, not checked.
+pub(crate) fn target(root: &Path, entry: &ManifestEntry) -> PathBuf {
+    let mut target = root.to_path_buf();
+    target.extend(names::relative(entry));
+    target
 }
 
 fn missing(finding: &ManifestFinding, place: &Place) -> UnresolvedReason {

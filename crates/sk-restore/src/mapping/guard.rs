@@ -143,6 +143,14 @@ impl<'a> Guard<'a> {
         self.system.covers(&path) || (self.programs.covers(&path) && !self.launchers.covers(&path))
     }
 
+    /// `path` with its folder as it really is.
+    pub fn real(&mut self, path: &Path) -> PathBuf {
+        match (path.parent(), path.file_name()) {
+            (Some(folder), Some(name)) => self.real_folder(folder).0.join(name),
+            _ => path.to_path_buf(),
+        }
+    }
+
     /// `folder` with the part that exists replaced by its real path.
     fn real_folder(&mut self, folder: &Path) -> (PathBuf, Found) {
         let mut unknown = Vec::new();

@@ -6223,6 +6223,7 @@ version = "0.1.0"
 dependencies = [
  "age",
  "async-trait",
+ "blake3",
  "secrecy",
  "serde",
  "serde_json",

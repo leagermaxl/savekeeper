@@ -8,7 +8,7 @@
 | Крейт(ы) | `sk-restore` (оркестрация — `sk-engine::RestoreJob`), экран в `app/` |
 | Зависит от | SPEC-01, SPEC-02, SPEC-06, SPEC-10, SPEC-11, SPEC-14 |
 | Используется в | — |
-| Последнее изменение | 2026-12-26 (T-13-11: §4.1 — уточнения о `find_backups`, проверка конца zip и предел числа файлов в `open`); 2026-12-26 (T-13-02: §4.2 — уточнения о причинах, запрещённых местах, Steam, `{GAME_DIR}`, дисках и OneDrive; §4.1: `suggested_root`, состав `PlanWarning`; §4.7: строка об аккаунте Steam); 2026-12-26 (T-13-01: §4.1 — уточнения об `open`, `RestoreError`, `read_file`; NFR-13-02, §4.1, §4.7, §6, §8, T-13-11: `.zip.age` читается на лету, без расшифрованной копии на диске); 2026-12-25 (§3, §4.1, §4.3, §4.7, §5–§9: экран «Восстановление», поиск бэкапов, установка программ отдельно, откат не трогает изменённые файлы; новые T-13-11, T-13-12); 2026-12-24 (§4: драйверы из бэкапа на сетевом диске — SPEC-14 T-14-05); 2026-10-10 (§4.5, FR-13-11: профили Wi-Fi без `<sharedKey>`, если ключи не выгружались — SPEC-06 T-06-07); 2026-10-10 (FR-13-10: файл `winget.json`, как в SPEC-06 §4.3); 2026-10-03 (T-04-05: §4.2 — шаблон содержит конкретный id3 Steam); 2026-10-01 (закрыт вопрос по `environment.drives`: SPEC-02 §6) |
+| Последнее изменение | 2026-12-26 (T-13-03: §4.1 — отмена `plan`, `failed`, `strategy`, даты в `Conflict`; §4.2 — уточнения о плане; §4.7: строка о повреждённых файлах); 2026-12-26 (T-13-11: §4.1 — уточнения о `find_backups`, проверка конца zip и предел числа файлов в `open`); 2026-12-26 (T-13-02: §4.2 — уточнения о причинах, запрещённых местах, Steam, `{GAME_DIR}`, дисках и OneDrive; §4.1: `suggested_root`, состав `PlanWarning`; §4.7: строка об аккаунте Steam); 2026-12-26 (T-13-01: §4.1 — уточнения об `open`, `RestoreError`, `read_file`; NFR-13-02, §4.1, §4.7, §6, §8, T-13-11: `.zip.age` читается на лету, без расшифрованной копии на диске); 2026-12-25 (§3, §4.1, §4.3, §4.7, §5–§9: экран «Восстановление», поиск бэкапов, установка программ отдельно, откат не трогает изменённые файлы; новые T-13-11, T-13-12); 2026-12-24 (§4: драйверы из бэкапа на сетевом диске — SPEC-14 T-14-05); 2026-10-10 (§4.5, FR-13-11: профили Wi-Fi без `<sharedKey>`, если ключи не выгружались — SPEC-06 T-06-07); 2026-10-10 (FR-13-10: файл `winget.json`, как в SPEC-06 §4.3); 2026-10-03 (T-04-05: §4.2 — шаблон содержит конкретный id3 Steam); 2026-10-01 (закрыт вопрос по `environment.drives`: SPEC-02 §6) |
 
 ## 1. Цель
 
@@ -82,6 +82,7 @@ pub struct PlanOptions {
     pub overrides: BTreeMap<FindingId, ConflictStrategy>,
     pub alt_roots: BTreeMap<FindingId, PathBuf>,  // для unresolved
     pub verify_hashes: bool,
+    pub cancel: CancellationToken,                // RestoreError::Cancelled
 }
 
 pub enum ConflictStrategy { Skip, Overwrite, Rename, NewerWins }
@@ -100,11 +101,13 @@ pub struct PlannedFinding {
     pub status: PlanStatus,                        // Ready | Unresolved{reason} | Corrupted | Blocked{reason}
     pub target_root: Option<PathBuf>,              // всегда папка
     pub suggested_root: Option<PathBuf>,           // что предложить вместо прежней папки (§4.2)
+    pub strategy: ConflictStrategy,                // действующая для находки
+    pub failed: Vec<FailedEntry>,                  // первые 200: повреждены, отсутствуют в бэкапе, запрещены
     pub actions: PlanActionsSummary,               // create N, overwrite N, skip N, rename N, identical N
     pub conflicts: Vec<Conflict>,                  // первые 200 для UI; полный список лениво (`plan_conflicts(id)`)
 }
 
-pub struct Conflict { pub entry: String /*archive_path*/, pub target: PathBuf, pub kind: ConflictKind, pub resolution: FileAction }
+pub struct Conflict { pub entry: String /*archive_path*/, pub target: PathBuf, pub kind: ConflictKind, pub resolution: FileAction, pub saved_mtime: Option<OffsetDateTime>, pub existing_mtime: Option<OffsetDateTime> }
 pub enum ConflictKind { Identical, TargetNewer, TargetOlder, TypeMismatch }
 pub enum FileAction { Create, Overwrite, Rename(PathBuf), Skip, SkipIdentical }
 
@@ -176,6 +179,21 @@ pub async fn rollback_files(log: &RestoreLog, events: EventSink, cancel: Cancell
 - `DifferentUser { old, new }` — только если имя папки профиля есть в манифесте. Обычно оно заменено на `<redacted>` (SPEC-02 §6), тогда предупреждения нет.
 - `IncompleteBackup { status }` — для любого статуса, кроме `complete`. `SchemaNewerMinor` убрано: `schema_version` — целое число, новую версию отклоняет `open`.
 - `plan()` получает `Environment` с заполненными `launchers` (SPEC-05 `enrich`). T-13-04 повторяет проверку запрещённых мест перед самой записью (ссылка могла появиться после плана) и пишет через пути `\\?\`: имена вроде `a.` и `CON` восстанавливаются буквально.
+
+Уточнения (T-13-03):
+- `plan()` может идти долго: её останавливает `PlanOptions.cancel` (`RestoreError::Cancelled`). Файлы того же размера читаются целиком и в NFR-13-01 не входят; хэши помнит `OpenedBackup` (путь, размер, mtime), новый план их не перечитывает.
+- `TargetOlder` — файл в бэкапе новее больше чем на 2 с (точность FAT). Равное или неизвестное время — `TargetNewer`, `NewerWins` такой файл не заменяет.
+- Файл, который не удалось прочитать или который есть только в облаке, не скачивается и считается другим.
+- `TypeMismatch` — папка или ссылка на месте файла, файл на месте папки. `Overwrite` и `NewerWins` их не заменяют (`Skip`), `Rename` сохраняет рядом. Если файл стоит на месте родительской папки — всегда `Skip`.
+- Две записи бэкапа с одним местом (регистр, общая выбранная папка) сохраняются обе при любой стратегии: вторая — под свободным именем, одинаковые — один раз. Если записанный из них файл при `apply` оказался повреждён, T-13-04 берёт одинаковый из другой записи.
+- Свободное имя: `name (restored).ext`, затем `name (restored 2).ext`; не длиннее 255 символов. Если под таким именем уже лежит то же содержимое — `SkipIdentical`, но только если на это место не претендует другая запись плана: иначе план мог бы его заменить. Пробуется до 1000 имён. Свободного нет или папку нельзя просмотреть → файл не восстанавливается (`Skip`) и остаётся в списке конфликтов.
+- `conflicts` и `RestorePlan::plan_conflicts(&backup, id)`: сначала отличающиеся, затем `Identical`.
+- `Corrupted` — в находке есть повреждённые или отсутствующие файлы, остальные восстанавливаются: `apply` не пропускает такую находку целиком. Причины в `failed`: `Corrupted`, `MissingInArchive`, `Blocked`. Проверяются также `.reg` и экспорты. Файл без blake3 считается повреждённым. У находок `Unresolved` и `Blocked` в `actions` и `totals` считается только `failed`. Бэкап пропал во время проверки — ошибка `Io`.
+- `InsufficientSpace { volume, missing }`: сумма записываемых файлов, округлённых до 4 КиБ (до 700 байт — без округления). Старая копия место не освобождает. Папка-точка подключения — отдельный том. Место неизвестно — предупреждения нет.
+- `RunningApp { app, processes, findings }` — `app.process_names` из манифеста и `Environment.running_processes`; только находки, которым есть что записать. Список процессов обновляет вызывающий код перед каждым планом. Restart Manager на целевых путях (FR-13-14) — T-13-04.
+- Неизвестные id не действуют. Из находок с одинаковым id берётся первая. Выбранная папка на отсутствующем диске — `Blocked { InvalidPath }`.
+- `programs`, `wifi`, `drivers` — только из манифеста и `winget.json`. Что уже установлено, что ставить вручную, наличие winget и адаптера, имя сети из XML — T-13-07.
+- Экспорты, которые не восстанавливает ни одна задача (`hosts`, шрифты, переменные среды), в плане `Ready` без действий. Как их показать, решают T-13-08 и T-13-09.
 
 ### 4.3 Применение файлов
 - Стрим из `zip::ZipArchive::by_name` / из файла dir → временный файл `<target>.sk-tmp` в той же папке → blake3 на лету → сверка → `MoveFileExW(MOVEFILE_REPLACE_EXISTING)` (атомарно в пределах тома).
@@ -316,6 +334,7 @@ pub async fn rollback_files(log: &RestoreLog, events: EventSink, cancel: Cancell
 | `Unresolved`, нет программы | {{app}} — не установлена + «Выбрать папку…» |
 | `Blocked`, `InvalidPath` | Сюда не получится восстановить: путь слишком длинный или папку нельзя проверить |
 | `Unresolved`, нет диска или OneDrive, `UnknownPlace` | Прежней папки нет + «Выбрать папку…» |
+| `Corrupted` | Повреждено в бэкапе: {{n}}, остальное вернётся |
 | Все файлы `identical` | Уже на месте |
 | Есть конфликты, `Skip` | Уже есть: {{n}}, останутся |
 | Есть конфликты, `Overwrite`, `NewerWins` | Заменить: {{n}} |
@@ -418,7 +437,7 @@ async fn restore_close() -> Result<(), CmdError>;                               
 
 - [x] **T-13-01** — `open()`: zip/dir/age, проверка `format`, `schema_version`, zip-slip. *Зависит:* SPEC-10 T-10-01, T-10-12.
 - [x] **T-13-02** — Сопоставление путей §4.2 (+ предупреждения). *Зависит:* T-02-03, T-13-01.
-- [ ] **T-13-03** — `plan()`: конфликты, стратегии, проверка хэшей, место на томах. *Зависит:* T-13-02.
+- [x] **T-13-03** — `plan()`: конфликты, стратегии, проверка хэшей, место на томах. *Зависит:* T-13-02.
 - [ ] **T-13-04** — `apply(files)`: temp + rename, `.savekeeper-restore-backup`, атрибуты и время, журнал jsonl, копии заменённых файлов на том же диске (§4.3). *Зависит:* T-13-03.
 - [ ] **T-13-05** — `rollback_files()`, правило FR-13-19. *Зависит:* T-13-04.
 - [ ] **T-13-06** — Реестр: экспорт текущего, валидация, `reg import`, откат. *Зависит:* T-13-03.
