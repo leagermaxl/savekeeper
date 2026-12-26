@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::error::CmdError;
 use crate::jobs::{self, JobId};
-use crate::state::AppState;
+use crate::state::{AppState, DataDirWarning};
 
 /// What to scan. It is valid for one scan and does not get into the config (SPEC-11 §4.15).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
@@ -79,17 +79,6 @@ pub struct StartInfoDto {
     pub extra_roots: u32,
     /// Why settings and reports will not stay next to the program.
     pub data_dir_warning: Option<DataDirWarning>,
-}
-
-/// What is wrong with the folder of the program (SPEC-11 §4.15).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "snake_case")]
-#[expect(dead_code, reason = "detected by T-14-06")]
-pub enum DataDirWarning {
-    /// The program was started from inside a ZIP file.
-    InsideZip,
-    /// The folder is read-only.
-    NotWritable,
 }
 
 /// Starts a scan. Until it succeeds the open report stays open.
@@ -184,7 +173,7 @@ pub async fn get_start_info(state: State<'_, AppState>) -> Result<StartInfoDto, 
         user_name: env.user_name.clone(),
         is_elevated: env.is_elevated,
         extra_roots: u32::try_from(extra_roots).unwrap_or(u32::MAX),
-        data_dir_warning: None,
+        data_dir_warning: state.data_dir_warning,
     })
 }
 

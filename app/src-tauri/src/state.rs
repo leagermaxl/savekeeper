@@ -8,9 +8,11 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, PoisonError, RwLock};
 
+use serde::Serialize;
 use sk_core::config::{Config, ConfigWarning, DataDir, LoadedConfig};
 use sk_core::env::Environment;
 use sk_core::model::{FindingId, ScanReport};
+use specta::Type;
 use tauri::async_runtime::spawn_blocking;
 use tokio::sync::{Mutex, OnceCell};
 
@@ -22,6 +24,8 @@ use crate::selection::{SelectionFiles, SelectionTotals};
 pub struct AppState {
     /// Where the program writes; an error if there is no such folder.
     pub data_dir: Result<DataDir, CmdError>,
+    /// What is wrong with the folder of the program.
+    pub data_dir_warning: Option<DataDirWarning>,
     /// The config in use. Whoever changes it replaces the `Arc`.
     pub config: RwLock<Arc<Config>>,
     /// What happened to the config file.
@@ -40,6 +44,16 @@ pub struct AppState {
     pub loading: Mutex<()>,
     /// Running jobs, and the last failed scan.
     pub jobs: Jobs,
+}
+
+/// What is wrong with the folder of the program (SPEC-11 §4.15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum DataDirWarning {
+    /// The program was started from inside a ZIP file.
+    InsideZip,
+    /// The folder is read-only.
+    NotWritable,
 }
 
 /// What happened to the config file when the program started (SPEC-11 §4.1).
@@ -69,7 +83,10 @@ impl AppState {
             .as_ref()
             .ok()
             .map(|data| Config::load_or_default(&data.config_path));
-        Self::new(data_dir, config)
+        Self {
+            data_dir_warning: data_dir_warning(inside_zip(), &data_dir),
+            ..Self::new(data_dir, config)
+        }
     }
 
     /// The state with the data in `data_dir`; `config` is `None` if it has no file.
@@ -84,6 +101,7 @@ impl AppState {
         let scans = data_dir.as_ref().ok().map(DataDir::scans);
         Self {
             data_dir,
+            data_dir_warning: None,
             config: RwLock::new(Arc::new(config)),
             config_file,
             env: OnceCell::new(),
@@ -220,12 +238,55 @@ pub fn data_dir() -> Result<DataDir, CmdError> {
     let local_app_data = std::env::var_os("LOCALAPPDATA")
         .filter(|value| !value.is_empty())
         .map(PathBuf::from);
-    DataDir::locate(exe_dir, local_app_data.as_deref()).map_err(|error| failed(error.to_string()))
+    DataDir::locate(exe_dir, local_app_data.as_deref(), &std::env::temp_dir())
+        .map_err(|error| failed(error.to_string()))
+}
+
+/// The program was started from inside a ZIP file.
+fn inside_zip() -> bool {
+    std::env::current_exe().is_ok_and(|exe| {
+        exe.parent()
+            .is_some_and(|dir| DataDir::is_inside_zip(dir, &std::env::temp_dir()))
+    })
+}
+
+/// SPEC-14 §5. Without a data folder only the ZIP file is worth a warning: then nothing is
+/// kept in the Windows profile either.
+fn data_dir_warning(
+    inside_zip: bool,
+    data_dir: &Result<DataDir, CmdError>,
+) -> Option<DataDirWarning> {
+    if inside_zip {
+        return Some(DataDirWarning::InsideZip);
+    }
+    let in_profile = data_dir.as_ref().is_ok_and(|data| !data.portable);
+    in_profile.then_some(DataDirWarning::NotWritable)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn warning_about_the_folder_of_the_program() {
+        let data = |portable| {
+            Ok(DataDir {
+                root: "data".into(),
+                config_path: "config.json".into(),
+                portable,
+            })
+        };
+        let none = Err(CmdError::new("no_data_dir"));
+        for (inside_zip, data_dir, warning) in [
+            (false, data(true), None),
+            (false, data(false), Some(DataDirWarning::NotWritable)),
+            (false, none.clone(), None),
+            (true, data(false), Some(DataDirWarning::InsideZip)),
+            (true, none, Some(DataDirWarning::InsideZip)),
+        ] {
+            assert_eq!(data_dir_warning(inside_zip, &data_dir), warning);
+        }
+    }
 
     #[test]
     fn state_of_the_config_file() {

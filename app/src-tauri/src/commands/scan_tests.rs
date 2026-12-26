@@ -299,6 +299,18 @@ fn start_info() {
     );
 }
 
+#[test]
+fn start_info_has_the_warning_about_the_folder() {
+    let page = Page::new(AppState {
+        env: OnceCell::new_with(Some(Arc::new(environment()))),
+        data_dir_warning: Some(DataDirWarning::InsideZip),
+        ..AppState::new(Err(CmdError::new("no_data_dir")), None)
+    });
+    let info = block_on(get_start_info(page.state())).unwrap();
+    let json = serde_json::to_value(info).unwrap();
+    assert_eq!(json["data_dir_warning"], "inside_zip");
+}
+
 fn options(collectors: CollectorToggles) -> ScanOptionsDto {
     ScanOptionsDto {
         drives: vec!['D'],
