@@ -26,7 +26,9 @@ use sk_core::registry::MemRegistry;
 use sk_core::template::PathTemplate;
 use sk_core::win::elevation::{ElevatedOutcome, ElevatedTask, MockBroker};
 use sk_core::CancellationToken;
-use sk_restore::{open, BackupSource, RestoreError};
+use sk_restore::{
+    open, plan, BackupSource, FileAction, PlanOptions, PlanStatus, PlanWarning, RestoreError,
+};
 use sk_system::{ExportError, ExportResult, ExportedFile, RestoreHint};
 use tempfile::TempDir;
 use time::OffsetDateTime;
@@ -288,5 +290,42 @@ async fn backups_of_every_kind_are_opened() {
             read.unwrap().unwrap();
             assert_eq!(content, expected);
         }
+    }
+}
+
+/// On the same computer everything is in its place, on another one nothing is.
+#[tokio::test]
+async fn a_real_backup_is_planned() {
+    let dir = temp();
+    let path = make_backup(dir.path(), BackupFormat::Zip, None).await;
+    let backup = open(BackupSource {
+        path,
+        passphrase: None,
+    })
+    .unwrap();
+    let opts = PlanOptions {
+        verify_hashes: true,
+        ..Default::default()
+    };
+    for (pc, action) in [
+        ("pc", FileAction::SkipIdentical),
+        ("other", FileAction::Create),
+    ] {
+        let mut env = Environment::fake(&dir.path().join(pc));
+        env.machine_name = pc.to_owned();
+        let plan = plan(&backup, &env, &opts).unwrap();
+        assert!(plan.findings.iter().all(|f| f.status == PlanStatus::Ready));
+        let warning = PlanWarning::DifferentMachine {
+            name: "FAKE-PC".to_owned(),
+        };
+        assert!(plan.warnings.contains(&warning), "{:?}", plan.warnings);
+        let actions = plan.totals.actions;
+        let (count, other) = match action {
+            FileAction::Create => (actions.create, actions.identical),
+            _ => (actions.identical, actions.create),
+        };
+        assert_eq!((count.files, count.bytes), (1, 6));
+        assert_eq!((other.files, actions.links), (0, 1));
+        assert!(!dir.path().join("other").exists());
     }
 }

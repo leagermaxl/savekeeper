@@ -14,15 +14,22 @@ use zip::result::ZipError;
 use zip::ZipArchive;
 
 use crate::paths::check_zip_name;
+use crate::zip_end::{self, Limits};
 use crate::RestoreError;
 
 /// Start of every age file, whatever its version.
-const AGE_MAGIC: &[u8] = b"age-encryption.org/";
+pub(crate) const AGE_MAGIC: &[u8] = b"age-encryption.org/";
 /// Start of a `zip` with at least one file.
 const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
 /// Backups start at the start of the file, nothing is guessed.
 const ZIP_CONFIG: Config = Config {
     archive_offset: ArchiveOffset::Known(0),
+};
+
+/// The largest archive that is opened: its list of files stays in memory.
+const LIMITS: Limits = Limits {
+    files: 5_000_000,
+    bytes: 2 << 30,
 };
 
 /// Where the files of a backup are.
@@ -99,13 +106,16 @@ impl Container {
         } else {
             Box::new(BufReader::new(file))
         };
-        Self::open_zip(source)
+        Self::open_zip(source, LIMITS)
     }
 
-    /// Opens a decrypted archive, at its start.
-    pub fn open_zip(mut source: Box<dyn Source>) -> Result<Self, OpenError> {
+    /// Opens a decrypted archive, at its start. One with a larger list of files than `limits`
+    /// counts as damaged.
+    pub fn open_zip(mut source: Box<dyn Source>, limits: Limits) -> Result<Self, OpenError> {
         let looks_like_zip = starts_with(&mut source, ZIP_MAGIC)?;
-        match ZipArchive::with_config(ZIP_CONFIG, source).map_err(ReadError::from) {
+        let zip = zip_end::check(&mut source, limits)
+            .and_then(|()| Ok(ZipArchive::with_config(ZIP_CONFIG, source)?));
+        match zip {
             Ok(zip) => Ok(Self::Zip(Mutex::new(zip))),
             Err(ReadError::Damaged(_)) if !looks_like_zip => Err(OpenError::Foreign),
             Err(e) => Err(OpenError::Read(e)),
@@ -170,7 +180,7 @@ fn open_in(root: &Path, archive_path: &str) -> Result<File, ReadError> {
 }
 
 /// Whether `source`, which is at its start and stays there, starts with `magic`.
-fn starts_with(source: &mut (impl Read + Seek), magic: &[u8]) -> io::Result<bool> {
+pub(crate) fn starts_with(source: &mut (impl Read + Seek), magic: &[u8]) -> io::Result<bool> {
     let mut head = Vec::with_capacity(magic.len());
     let mut start = source.by_ref().take(magic.len() as u64);
     start.read_to_end(&mut head)?;

@@ -10,6 +10,7 @@ use sk_core::path::to_extended;
 
 use crate::container::{Container, OpenError, ReadError};
 use crate::manifest::{self, ManifestError};
+use crate::plan::HashCache;
 use crate::{paths, RestoreError};
 
 /// A backup to open.
@@ -33,6 +34,8 @@ pub struct OpenedBackup {
     pub manifest: BackupManifest,
     path: PathBuf,
     container: Container,
+    /// Hashes of the files that are already on this computer, for the next plan.
+    pub(crate) hashes: HashCache,
 }
 
 impl fmt::Debug for OpenedBackup {
@@ -74,6 +77,7 @@ pub fn open(src: BackupSource) -> Result<OpenedBackup, RestoreError> {
         manifest,
         path,
         container,
+        hashes: HashCache::default(),
     })
 }
 

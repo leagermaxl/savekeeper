@@ -60,4 +60,7 @@ pub enum RestoreError {
         /// The missing file.
         archive_path: String,
     },
+    /// The user stopped the operation (`PlanOptions::cancel`).
+    #[error("cancelled")]
+    Cancelled,
 }
