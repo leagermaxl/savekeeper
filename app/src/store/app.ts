@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import type { JobKind, SettingsTab } from "../bindings";
+
 export type Screen =
   | "welcome"
   | "scanning"
@@ -12,11 +14,9 @@ export type Screen =
   | "about"
   | "restore";
 
-export type SettingsTab = "general" | "search" | "ai" | "games" | "data";
-
 export interface ActiveJob {
   id: string;
-  kind: "scan" | "backup" | "add_folder" | "manifest";
+  kind: JobKind;
 }
 
 /** Which screen is open and how to leave it (SPEC-11 §4.6). */
@@ -26,7 +26,7 @@ export interface AppStore {
   back: Screen[];
   /** Tab of the open Settings. */
   settingsTab: SettingsTab;
-  /** Record the Journal was opened at. */
+  /** Record the Journal is to show, until it does; `backup` is the first one of a backup. */
   journalRecord: string | undefined;
   activeJob: ActiveJob | undefined;
 
@@ -34,6 +34,8 @@ export interface AppStore {
   openSettings: (tab?: SettingsTab) => void;
   openJournal: (recordId?: string) => void;
   goBack: () => void;
+  /** `from` is over and `to` comes instead of it, on the way back too. */
+  replace: (from: Screen, to: Screen) => void;
 }
 
 type Place = Pick<AppStore, "screen" | "back">;
@@ -68,6 +70,12 @@ export const useAppStore = create<AppStore>()((set) => ({
       return screen === undefined ? {} : { screen, back: back.slice(0, -1) };
     });
   },
+  replace: (from, to) => {
+    set(({ screen, back }) => ({
+      screen: screen === from ? to : screen,
+      back: back.map((it) => (it === from ? to : it)),
+    }));
+  },
 }));
 
 function openSettings(state: AppStore, settingsTab: SettingsTab): Partial<AppStore> {
@@ -79,7 +87,7 @@ function openJournal(state: AppStore, journalRecord: string | undefined): Partia
 }
 
 /** Settings and About cannot be opened during a scan or a backup (SPEC-11 §4.16, §4.19). */
-function isBusy({ activeJob }: AppStore): boolean {
+export function isBusy({ activeJob }: Pick<AppStore, "activeJob">): boolean {
   return activeJob?.kind === "scan" || activeJob?.kind === "backup";
 }
 

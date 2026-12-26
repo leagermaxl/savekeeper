@@ -11,6 +11,7 @@ use sk_core::config::DataDir;
 use sk_core::env::Environment;
 use sk_core::model::{Category, Finding, FindingId};
 use sk_core::CancellationToken;
+use sk_llm::EnvStore;
 use tauri::async_runtime::block_on;
 use tokio::sync::OnceCell;
 
@@ -21,6 +22,9 @@ use crate::jobs::{JobError, JobKind, JobSpec};
 use crate::progress::ScanProgress;
 use crate::selection::recommended;
 use crate::test_report::{finding, report};
+
+#[path = "scan_busy_tests.rs"]
+mod busy;
 
 /// The user of the tests: a fake one, with a tag.
 fn environment() -> Environment {
@@ -113,6 +117,7 @@ fn state(dir: &Path, env: Environment) -> AppState {
     };
     AppState {
         env: OnceCell::new_with(Some(Arc::new(env))),
+        secrets: |_| Box::new(EnvStore::new()),
         ..AppState::new(Ok(data), None)
     }
 }
@@ -287,13 +292,16 @@ fn start_info() {
     config.scan.extra_roots = vec!["D:\\Work".into(), "E:\\".into()];
     *saved.page.state().config.write().unwrap() = Arc::new(config);
     let info = block_on(get_start_info(saved.page.state())).unwrap();
+    assert_eq!(info.system_drive, None, "the fake one has no letters");
     assert_eq!(
         serde_json::to_value(info).unwrap(),
         json!({
             "machine_name": "FAKE-PC",
             "user_name": "Secret Name",
             "is_elevated": false,
+            "system_drive": null,
             "extra_roots": 2,
+            "cloud_key": false,
             "data_dir_warning": null,
         })
     );
@@ -301,14 +309,45 @@ fn start_info() {
 
 #[test]
 fn start_info_has_the_warning_about_the_folder() {
+    let dir = tempfile::tempdir().unwrap();
     let page = Page::new(AppState {
-        env: OnceCell::new_with(Some(Arc::new(environment()))),
         data_dir_warning: Some(DataDirWarning::InsideZip),
-        ..AppState::new(Err(CmdError::new("no_data_dir")), None)
+        ..state(dir.path(), environment())
     });
     let info = block_on(get_start_info(page.state())).unwrap();
     let json = serde_json::to_value(info).unwrap();
     assert_eq!(json["data_dir_warning"], "inside_zip");
+}
+
+#[test]
+fn start_info_names_the_system_drive_and_the_cloud_key() {
+    let mut env = environment();
+    env.known_folders
+        .insert(KnownFolder::WinDir, PathBuf::from("w:\\Windows"));
+    let dir = tempfile::tempdir().unwrap();
+    let page = Page::new(AppState {
+        secrets: |cloud| {
+            let store = EnvStore::for_cloud(cloud);
+            Box::new(store.with_values([(cloud.api_key_env.clone(), "key")]))
+        },
+        ..state(dir.path(), env)
+    });
+    let info = block_on(get_start_info(page.state())).unwrap();
+    assert_eq!(info.system_drive, Some('W'));
+    assert!(info.cloud_key);
+}
+
+#[test]
+fn drive_letters() {
+    for (path, letter) in [
+        ("C:\\Windows", Some('C')),
+        ("\\\\?\\d:\\Windows", Some('D')),
+        ("\\\\server\\share", None),
+        ("/fake/Windows", None),
+        ("", None),
+    ] {
+        assert_eq!(drive_letter(Path::new(path)), letter, "{path}");
+    }
 }
 
 fn options(collectors: CollectorToggles) -> ScanOptionsDto {

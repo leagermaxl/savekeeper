@@ -5,9 +5,11 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
+use sk_core::config::Theme as ThemeSetting;
 use tauri::window::Color;
 use tauri::{
-    App, Error, Manager, Runtime, Theme, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
+    App, AppHandle, Error, Manager, Runtime, Theme, UserAttentionType, WebviewWindow,
+    WebviewWindowBuilder, Window, WindowEvent,
 };
 
 use crate::state::AppState;
@@ -19,10 +21,12 @@ pub const MAIN: &str = "main";
 /// shown, and a program without a window cannot be closed.
 const SHOW_ANYWAY: Duration = Duration::from_secs(3);
 
-/// Creates the hidden window, with the background of the current theme and a time limit for
-/// staying hidden.
+/// Creates the hidden window: with the theme of the settings and its background, and a time
+/// limit for staying hidden.
 pub fn prepare<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
     let window = create(app)?;
+    // First the theme: it decides what `theme` answers and which one the page sees.
+    window.set_theme(window_theme(app.state::<AppState>().config().ui.theme))?;
     window.set_background_color(Some(background(window.theme()?)))?;
     thread::spawn(move || {
         thread::sleep(SHOW_ANYWAY);
@@ -73,6 +77,42 @@ pub fn show<R: Runtime>(window: &WebviewWindow<R>) {
     }
 }
 
+/// The theme of the settings for the title bar, the dialogs and the page. The background
+/// follows in [`on_event`].
+pub fn apply_theme<R: Runtime>(app: &AppHandle<R>, theme: ThemeSetting) {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    if let Err(error) = window.set_theme(window_theme(theme)) {
+        tracing::warn!(%error, "cannot set the theme of the window");
+    }
+}
+
+/// `None` follows Windows.
+fn window_theme(theme: ThemeSetting) -> Option<Theme> {
+    match theme {
+        ThemeSetting::System => None,
+        ThemeSetting::Light => Some(Theme::Light),
+        ThemeSetting::Dark => Some(Theme::Dark),
+    }
+}
+
+/// Flashes the taskbar icon until the user opens the window; nothing if they are in it.
+pub fn attract_attention<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    let asked = window.is_focused().and_then(|focused| {
+        if focused {
+            return Ok(());
+        }
+        window.request_user_attention(Some(UserAttentionType::Informational))
+    });
+    if let Err(error) = asked {
+        tracing::warn!(%error, "cannot flash the taskbar icon");
+    }
+}
+
 /// Keeps the background in step with the theme: it shows at the edges while the window is
 /// being resized.
 pub fn on_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
@@ -105,6 +145,13 @@ mod tests {
         let file = dir.path().join("file");
         std::fs::write(&file, "").unwrap();
         assert_eq!(webview_dir(&file), None);
+    }
+
+    #[test]
+    fn the_theme_of_windows_is_followed_only_if_asked() {
+        assert_eq!(window_theme(ThemeSetting::System), None);
+        assert_eq!(window_theme(ThemeSetting::Light), Some(Theme::Light));
+        assert_eq!(window_theme(ThemeSetting::Dark), Some(Theme::Dark));
     }
 
     #[test]

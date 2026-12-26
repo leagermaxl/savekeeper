@@ -15,6 +15,7 @@ use super::feed::Feed;
 use super::{JobId, JobKind, Jobs};
 use crate::error::CmdError;
 use crate::events::{JobEvent, JobFinished, JobOutcome};
+use crate::journal::Journal;
 use crate::progress::ScanProgress;
 use crate::state::AppState;
 
@@ -31,7 +32,6 @@ pub struct JobSpec {
 /// What the work of a job gets.
 pub struct JobContext {
     /// The job.
-    #[expect(dead_code, reason = "`CloudConfirmation`, T-11-09")]
     pub id: JobId,
     /// Goes to the page as `sk://event`.
     pub events: EventSink,
@@ -64,6 +64,7 @@ where
         .jobs
         .begin(spec.kind, spec.progress)?;
     let id = begun.id;
+    app.state::<AppState>().journal.job_started(id, spec.kind);
     let (events, received) = unbounded_channel();
     let context = JobContext {
         id,
@@ -76,6 +77,7 @@ where
         cancel: begun.cancel.clone(),
         changed: begun.changed,
         crashed: spec.crashed,
+        kind: spec.kind,
     };
     let work = async move {
         for ended in begun.wait_for {
@@ -103,6 +105,7 @@ struct Bridge<R: Runtime> {
     cancel: CancellationToken,
     changed: Arc<Notify>,
     crashed: CmdError,
+    kind: JobKind,
 }
 
 impl<R: Runtime> Bridge<R> {
@@ -137,11 +140,22 @@ impl<R: Runtime> Bridge<R> {
         if error.is_some() {
             self.show_progress(&mut feed);
         }
+        let error = self.journal().job_ended(self.kind, error);
+        self.finished(outcome, error);
+    }
+
+    /// The last event of the job. The user who has left for another window learns that a scan
+    /// is over from the taskbar (SPEC-11 §4.18).
+    fn finished(&self, outcome: JobOutcome, error: Option<CmdError>) {
         self.emit(&JobFinished {
             job: self.id,
+            kind: self.kind,
             outcome,
             error,
         });
+        if self.kind == JobKind::Scan && outcome != JobOutcome::Cancelled {
+            crate::window::attract_attention(&self.app);
+        }
     }
 
     /// Ends the job after a panic of [`Self::run`], unless the panic came after the end.
@@ -150,11 +164,8 @@ impl<R: Runtime> Bridge<R> {
         self.cancel.cancel();
         let error = Some(self.crashed.clone());
         if self.jobs(|jobs| jobs.end(self.id, error.as_ref(), Instant::now())) {
-            self.emit(&JobFinished {
-                job: self.id,
-                outcome: JobOutcome::Error,
-                error,
-            });
+            let error = self.journal().job_ended(self.kind, error);
+            self.finished(JobOutcome::Error, error);
         }
     }
 
@@ -181,9 +192,12 @@ impl<R: Runtime> Bridge<R> {
         (JobOutcome::Error, Some(error))
     }
 
-    /// Passes an event of the engine to the page.
+    /// Passes an event of the engine to the page, a message to the Journal too.
     fn relay(&self, event: Event) {
         self.jobs(|jobs| jobs.apply(self.id, &event, Instant::now()));
+        if let Event::Issue { issue } = &event {
+            self.journal().issue(self.id, self.kind, issue);
+        }
         self.emit(&JobEvent {
             job: self.id,
             event,
@@ -206,6 +220,10 @@ impl<R: Runtime> Bridge<R> {
 
     fn jobs<T>(&self, read: impl FnOnce(&Jobs) -> T) -> T {
         read(&self.app.state::<AppState>().jobs)
+    }
+
+    fn journal(&self) -> &Journal {
+        &self.app.state::<AppState>().inner().journal
     }
 
     fn emit<E: tauri_specta::Event + serde::Serialize + Clone>(&self, event: &E) {

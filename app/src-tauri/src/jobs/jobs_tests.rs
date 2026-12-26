@@ -44,10 +44,10 @@ fn endless(app: &AppHandle<MockRuntime>, kind: JobKind) -> Result<JobId, CmdErro
     })
 }
 
-fn finished(job: JobId, outcome: &str, error: Value) -> Received {
+fn finished(job: JobId, kind: &str, outcome: &str, error: Value) -> Received {
     (
         "sk://job-finished",
-        json!({ "job": job, "outcome": outcome, "error": error }),
+        json!({ "job": job, "kind": kind, "outcome": outcome, "error": error }),
     )
 }
 
@@ -135,7 +135,10 @@ fn events_come_before_the_end_and_never_after() {
     })
     .unwrap();
     let mut events = page.until_end(job);
-    assert_eq!(events.pop().unwrap(), finished(job, "ok", Value::Null));
+    assert_eq!(
+        events.pop().unwrap(),
+        finished(job, "backup", "ok", Value::Null)
+    );
     let expected: Vec<_> = (0..200)
         .map(|count| {
             let event = json!({ "type": "findings_added", "count": count });
@@ -166,7 +169,7 @@ fn a_panic_ends_the_job_and_frees_its_place() {
     });
     assert_eq!(
         events.last().unwrap(),
-        &finished(job, "error", error.clone())
+        &finished(job, "scan", "error", error.clone())
     );
     // The screen learns it from its own event, before the end.
     let (name, progress) = &events[events.len() - 2];
@@ -203,7 +206,7 @@ fn a_panic_of_the_bridge_ends_the_job_once() {
     })
     .unwrap();
     let error = CmdError::new("scan_internal");
-    assert_eq!(page.next(), finished(job, "error", json!(error)));
+    assert_eq!(page.next(), finished(job, "scan", "error", json!(error)));
     assert!(page.is_silent(Duration::from_millis(200)));
     // The work does not go on without anybody listening.
     cancelled.recv_timeout(Duration::from_secs(60)).unwrap();
@@ -232,6 +235,32 @@ fn an_open_report_replaces_the_error_of_a_scan() {
     assert_eq!(jobs.scan_progress(Instant::now()), None);
 }
 
+/// SPEC-11 §4.1: nothing is opened over a scan that the caller has not noticed.
+#[test]
+fn a_report_is_opened_only_if_no_scan_has_started() {
+    let jobs = Jobs::default();
+    let never = || panic!("opened over a scan");
+    let before = jobs.scans().unwrap();
+    jobs.begin(JobKind::Manifest, None).unwrap();
+    assert_eq!(jobs.scans(), Ok(before), "not a scan");
+
+    let scan = jobs.begin(JobKind::Scan, None).unwrap().id;
+    assert_eq!(jobs.scans(), Err(CmdError::new("busy")));
+    let busy = Err(CmdError::new("busy"));
+    assert_eq!(jobs.open_after_scans(before, never), busy);
+    // It leaves no trace of itself.
+    jobs.end(scan, None, Instant::now());
+    assert_eq!(jobs.open_after_scans(before, never), busy);
+
+    let mut opened = false;
+    let answer = jobs.open_after_scans(jobs.scans().unwrap(), || {
+        assert!(jobs.jobs.try_lock().is_err(), "a scan could start now");
+        opened = true;
+    });
+    assert_eq!(answer, Ok(()));
+    assert!(opened);
+}
+
 #[test]
 fn cancel_is_seen_at_once_and_a_late_one_changes_nothing() {
     let page = page();
@@ -256,7 +285,7 @@ fn cancel_is_seen_at_once_and_a_late_one_changes_nothing() {
     jobs.cancel(job);
     open.add_permits(1);
     let events = page.until_end(job);
-    assert_eq!(events, [finished(job, "cancelled", Value::Null)]);
+    assert_eq!(events, [finished(job, "scan", "cancelled", Value::Null)]);
 
     jobs.cancel(job);
     assert!(page.is_silent(Duration::from_millis(200)));
@@ -279,7 +308,10 @@ fn cancel_at_the_moment_of_the_end() {
         .unwrap();
         page.state().jobs.cancel(job);
         let events = page.until_end(job);
-        assert_eq!(*events.last().unwrap(), finished(job, outcome, Value::Null));
+        assert_eq!(
+            *events.last().unwrap(),
+            finished(job, "scan", outcome, Value::Null)
+        );
         assert_eq!(page.state().jobs.scan_progress(Instant::now()), None);
     }
 }
@@ -314,8 +346,8 @@ fn a_scan_stops_the_update_of_the_game_database_and_waits_for_it() {
     while ends.len() < 2 {
         ends.extend(page.until(|(name, _)| *name == "sk://job-finished").pop());
     }
-    assert!(ends.contains(&finished(update, "cancelled", Value::Null)));
-    assert!(ends.contains(&finished(scan, "ok", Value::Null)));
+    assert!(ends.contains(&finished(update, "manifest", "cancelled", Value::Null)));
+    assert!(ends.contains(&finished(scan, "scan", "ok", Value::Null)));
 }
 
 #[test]
@@ -333,7 +365,7 @@ fn a_scan_that_waits_for_the_update_can_be_stopped() {
     let events = page.until_end(scan);
     assert_eq!(
         *events.last().unwrap(),
-        finished(scan, "cancelled", Value::Null)
+        finished(scan, "scan", "cancelled", Value::Null)
     );
     open.add_permits(1);
     page.until_end(update);

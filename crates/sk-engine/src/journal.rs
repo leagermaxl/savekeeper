@@ -9,11 +9,14 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use sk_core::model::{Finding, FindingId, IssueSeverity, ScanIssue, Target};
 use sk_core::path::starts_with_ci;
+use specta::Type;
 
 use JournalKind as Kind;
 
 /// Section of the Journal, in the order of the screen.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Type,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum JournalSection {
     /// Something may be missing from the results or from the backup.
@@ -27,7 +30,9 @@ pub enum JournalSection {
 /// Kind of a Journal record, in the order of the tables of SPEC-11 §4.17,
 /// which is the order of the records of a scan inside a section. The
 /// serialized name is the `<kind>` of the i18n keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Type,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum JournalKind {
     /// The backup ended with an error. Has no message keys.

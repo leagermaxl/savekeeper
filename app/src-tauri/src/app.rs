@@ -6,7 +6,7 @@ use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime};
 use tauri_specta::{collect_commands, collect_events};
 
 use crate::state::AppState;
-use crate::{commands, events, progress, window};
+use crate::{commands, events, journal, progress, window};
 
 /// Opens the main window and runs until it is closed. Returns, unlike `App::run`: the log
 /// must still get its last lines.
@@ -33,8 +33,13 @@ fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
 pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
     tauri_specta::Builder::new()
         .commands(collect_commands![
+            commands::config::get_config,
+            commands::config::llm_health_check,
+            commands::games::get_manifest_info,
+            commands::games::update_manifest::<tauri::Wry>,
             commands::jobs::cancel_job,
             commands::jobs::get_scan_progress,
+            commands::journal::get_journal,
             commands::scan::get_report,
             commands::scan::get_start_info,
             commands::scan::list_recent_scans,
@@ -43,13 +48,21 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             commands::selection::get_selection,
             commands::selection::reset_selection,
             commands::selection::update_selection,
+            commands::settings::change_setting::<tauri::Wry>,
+            commands::settings::check_extra_roots,
+            commands::settings::get_settings,
             commands::system::app_info,
+            commands::system::get_environment,
+            commands::system::list_drives,
+            commands::system::open_path,
             commands::window::show_window::<tauri::Wry>,
         ])
         .events(collect_events![
             events::JobFinished,
             progress::ScanProgressDto,
             events::JobEvent,
+            events::JournalChanged,
+            events::ManifestUpdated,
         ])
 }
 
@@ -63,6 +76,7 @@ fn configure<R: Runtime>(builder: Builder<R>, state: AppState) -> Builder<R> {
         .setup(move |app| {
             // Without this `Event::emit` panics.
             api.mount_events(app);
+            journal::announce(app.handle());
             // Tauri answers with a panic, and its text goes to the console, not to the log.
             window::prepare(app)
                 .inspect_err(|error| tracing::error!(%error, "the window was not created"))?;

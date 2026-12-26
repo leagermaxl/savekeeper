@@ -6,6 +6,20 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
+	/**  The config in use. It has no secrets: the cloud key is kept elsewhere. */
+	getConfig: () => __TAURI_INVOKE<Config>("get_config"),
+	/**
+	 *  Whether the AI of `mode` answers and has its model. Nothing is sent to it but the question;
+	 *  a server that does not answer is a result, not an error.
+	 */
+	llmHealthCheck: (mode: LlmMode) => __TAURI_INVOKE<LlmHealth>("llm_health_check", { mode }),
+	/**  The game database as it is now. Nothing is asked over the network. */
+	getManifestInfo: () => __TAURI_INVOKE<ManifestInfoDto>("get_manifest_info"),
+	/**
+	 *  Starts an update of the game database. It ends with `sk://manifest-updated` and
+	 *  `sk://job-finished`; `cancel_job` or a new scan stops it.
+	 */
+	updateManifest: () => __TAURI_INVOKE<string>("update_manifest"),
 	/**
 	 *  Asks a job to stop. It ends with `sk://job-finished`, usually with the outcome
 	 *  `cancelled`. A job that has already ended needs nothing: that is not an error.
@@ -31,6 +45,13 @@ export const commands = {
 	/**  The running stage has not moved for 30 seconds. */
 	slow: boolean,
 } | null>("get_scan_progress"),
+	/**
+	 *  The records of the Journal without personal data. If it is not known who the user is, there
+	 *  is nothing to clean them with, and the page gets none.
+	 * 
+	 *  Its own failure is not recorded: the page asks again after every change of the Journal.
+	 */
+	getJournal: () => __TAURI_INVOKE<JournalDto>("get_journal"),
 	/**  The open report, or a saved one of this user, which does not become the open one. */
 	getReport: (scanId: string | null) => __TAURI_INVOKE<ScanReport>("get_report", { scanId }),
 	/**  What the start screen needs to know. */
@@ -42,7 +63,8 @@ export const commands = {
 	listRecentScans: () => __TAURI_INVOKE<ScanSummaryDto[]>("list_recent_scans"),
 	/**
 	 *  Opens a saved scan with the selection of the user. If it is open already, it stays as it
-	 *  is: its selection may be newer than the file.
+	 *  is: its selection may be newer than the file. Answers `busy` during a scan, and also if a
+	 *  scan has started or another report has been opened while it was reading.
 	 */
 	loadScan: (scanId: string) => __TAURI_INVOKE<null>("load_scan", { scanId }),
 	/**  Starts a scan. Until it succeeds the open report stays open. */
@@ -59,8 +81,29 @@ export const commands = {
 	 *  the backup (SPEC-10 §4.6): the page may be a moment behind.
 	 */
 	updateSelection: (changes: SelectionChange[]) => __TAURI_INVOKE<SelectionTotals>("update_selection", { changes }),
+	/**
+	 *  Changes one setting and saves it at once. If the file cannot be written, the old value
+	 *  stays.
+	 */
+	changeSetting: (change: SettingChange) => __TAURI_INVOKE<SettingsDto>("change_setting", { change }),
+	/**  State of every folder in `scan.extra_roots`, in the same order. Takes at most 2 seconds. */
+	checkExtraRoots: () => __TAURI_INVOKE<RootState[]>("check_extra_roots"),
+	/**  Everything the settings show. */
+	getSettings: () => __TAURI_INVOKE<SettingsDto>("get_settings"),
 	/**  What the program is: version, build, data folder and links («About», SPEC-11 §4.19). */
 	appInfo: () => __TAURI_INVOKE<AppInfoDto>("app_info"),
+	/**
+	 *  The computer without personal data: the Journal puts the version of Windows into the text
+	 *  for a bug report (SPEC-11 §4.17).
+	 */
+	getEnvironment: () => __TAURI_INVOKE<EnvironmentSnapshot>("get_environment"),
+	/**
+	 *  The drives as they are now (SPEC-11 §4.1): the page asks again when the user comes back to
+	 *  the window, an external disk may have been plugged in.
+	 */
+	listDrives: () => __TAURI_INVOKE<DriveInfo[]>("list_drives"),
+	/**  Shows a file or a folder of the program in Explorer. */
+	openPath: (target: OpenTarget) => __TAURI_INVOKE<null>("open_path", { target }),
 	/**
 	 *  Shows the window, which starts hidden: the page calls it after its first paint
 	 *  (SPEC-11 §4.11). A failure is only logged: a hidden page has nobody to tell about it.
@@ -72,6 +115,8 @@ export const commands = {
 export const events = {
 	skEvent: makeEvent<JobEvent>("sk://event"),
 	skJobFinished: makeEvent<JobFinished>("sk://job-finished"),
+	skJournalChanged: makeEvent<JournalChanged>("sk://journal-changed"),
+	skManifestUpdated: makeEvent<ManifestUpdated>("sk://manifest-updated"),
 	skScanProgress: makeEvent<ScanProgressDto>("sk://scan-progress"),
 };
 
@@ -82,6 +127,17 @@ export type ApiKeySource =
 "credential_manager" | 
 /**  An environment variable. */
 "env";
+
+/**  The source of the cloud API key that a scan would use. */
+export type ApiKeyState = 
+/**  No key: the cloud mode reports `llm.no_api_key`. */
+{ kind: "none" } | 
+/**  In the Windows Credential Manager ([`CredentialManagerStore`]). */
+{ kind: "stored" } | 
+/**  In an environment variable ([`EnvStore`]). */
+{ kind: "env_var"; 
+/**  Name of the variable (`llm.cloud.api_key_env`). */
+name: string };
 
 /**  What the UI shows about the program: the result of `app_info` (SPEC-11 §4.1). */
 export type AppInfo = {
@@ -341,6 +397,21 @@ export type Config = {
 	updates: UpdatesConfig,
 };
 
+/**  What happened to the config file when the program started (SPEC-11 §4.1). */
+export type ConfigFileState = 
+/**  It is in use. */
+{ kind: "ok" } | 
+/**  It was broken and was replaced by defaults. */
+{ kind: "restored"; 
+/**  Where the broken file is. */
+backup: string | null } | 
+/**  It belongs to a newer version of the program and must not be written. */
+{ kind: "newer" } | 
+/**  It could not be read and must not be written. */
+{ kind: "unreadable"; 
+/**  Why. */
+error: string };
+
 /**  What is wrong with the folder of the program (SPEC-11 §4.15). */
 export type DataDirWarning = 
 /**  The program was started from inside a ZIP file. */
@@ -575,6 +646,16 @@ model: string } |
 /**  Added by the user manually. */
 { kind: "user" };
 
+/**  One user exclusion. */
+export type ExcludeDto = {
+	/**  As it is in the config. */
+	glob: string,
+	/**  The folder, if it excludes just one. */
+	folder: string | null,
+	/**  `false` switches off all exclusions of the user (SPEC-03 §4.6). */
+	valid: boolean,
+};
+
 /**  Files with one extension. */
 export type ExtStat = {
 	/**  Lowercase extension without the dot; `""` for files without one. */
@@ -768,11 +849,24 @@ export type JobEvent = {
 export type JobFinished = {
 	/**  The job. */
 	job: string,
+	/**  What it did. A page that was reloaded does not know its job by the id. */
+	kind: JobKind,
 	/**  How it ended. */
 	outcome: JobOutcome,
 	/**  Why it failed; only with [`JobOutcome::Error`]. */
 	error: CmdError | null,
 };
+
+/**  What a job does. */
+export type JobKind = 
+/**  Scan of the computer. */
+"scan" | 
+/**  Backup of the selection. */
+"backup" | 
+/**  Measuring a folder of the user. */
+"add_folder" | 
+/**  Download of the game database. */
+"manifest";
 
 /**  How a job ended. */
 export type JobOutcome = 
@@ -782,6 +876,190 @@ export type JobOutcome =
 "cancelled" | 
 /**  It failed. */
 "error";
+
+/**  The button of a record. */
+export type JournalAction = 
+/**  Scan again. */
+{ kind: "rescan" } | 
+/**  Show the only finding of the record. */
+{ kind: "show_finding"; 
+/**  The finding. */
+id: FindingId } | 
+/**  Open the settings. */
+{ kind: "settings"; 
+/**  The tab. */
+tab: SettingsTab } | 
+/**  Open the report of a backup. */
+{ kind: "open_report"; 
+/**  The backup. */
+job: string };
+
+/**
+ *  `sk://journal-changed`: there is something new in the Journal, at most twice a second. The
+ *  page asks for the rest with `get_journal` if it shows it.
+ */
+export type JournalChanged = {
+	/**  Records of the scan in the first two sections (SPEC-11 §4.17). */
+	scan_attention: number,
+	/**  The same for the last backup. */
+	backup_attention: number,
+};
+
+/**  One message. */
+export type JournalDetailDto = {
+	/**  i18n key. */
+	message_key: string,
+	/**  Arguments of the text. */
+	args: { [key in string]: string },
+	/**  The folder or file as a template. */
+	path: string | null,
+	/**  The finding of the open report that contains it. */
+	finding: FindingId | null,
+};
+
+/**  The Journal as it is now. */
+export type JournalDto = {
+	/**  The scan the messages belong to. */
+	scan: JournalScan,
+	/**  Records of the scan in the first two sections. */
+	scan_attention: number,
+	/**  The same for the last backup. */
+	backup_attention: number,
+	/**  In the order of the screen. */
+	records: JournalRecordDto[],
+};
+
+/**
+ *  Kind of a Journal record, in the order of the tables of SPEC-11 §4.17,
+ *  which is the order of the records of a scan inside a section. The
+ *  serialized name is the `<kind>` of the i18n keys.
+ */
+export type JournalKind = 
+/**  The backup ended with an error. Has no message keys. */
+"backup_failed" | 
+/**  Some findings were not fully backed up. Has no message keys. */
+"backup_not_saved" | 
+/**  A collector failed. */
+"search_failed" | 
+/**  A drive is not connected. */
+"drive_missing" | 
+/**  Folders that could not be read. */
+"folders_unread" | 
+/**  User folders on drives that were not searched. */
+"folders_not_searched" | 
+/**  The folder of a finding or of the search is a link. */
+"link_skipped" | 
+/**  Data of a launcher could not be read. */
+"games_unread" | 
+/**  The config of a program does not lead to its data. */
+"app_folders_unread" | 
+/**  More was found than is shown. */
+"too_many" | 
+/**  The built-in rules did not load. */
+"builtin_rules_broken" | 
+/**  A git repository was not fully read or saved. */
+"git_partial" | 
+/**  Not all Wi-Fi passwords were saved. */
+"wifi_partial" | 
+/**  Some Windows settings were not saved. */
+"windows_partial" | 
+/**  The list of programs is incomplete. */
+"programs_partial" | 
+/**  A command of the application failed. Has no message keys. */
+"action_failed" | 
+/**  The AI did not analyze every folder. */
+"ai_incomplete" | 
+/**  The exclusions of the user are not applied. */
+"exclusions_off" | 
+/**  The scan report was not written to disk. */
+"report_not_kept" | 
+/**  The size of a finding is unknown. */
+"size_unknown" | 
+/**  The game manifest was not updated. */
+"games_db_old" | 
+/**  A search rule was skipped. */
+"rule_error" | 
+/**  A wrong value in the config file. */
+"bad_setting" | 
+/**  Folders that were not sent to the AI on purpose. */
+"ai_not_sent" | 
+/**  A cache was not used. */
+"cache_reset" | 
+/**  Notes the other screens show too. */
+"already_shown" | 
+/**  Registry keys that were skipped. */
+"registry_skipped" | 
+/**  Details of the computer that could not be read. */
+"pc_info_partial" | 
+/**  Notes on the search rules. */
+"rule_note" | 
+/**  Notes for the developer. */
+"internal";
+
+/**  Where a message comes from. */
+export type JournalOrigin = 
+/**  A scan. */
+"scan" | 
+/**  A backup. */
+"backup" | 
+/**  A command that failed. */
+"action";
+
+/**  Messages of one kind from one origin. */
+export type JournalRecordDto = {
+	/**  Stays the same as long as the record exists, e.g. `scan:folders_unread`, `action:17`. */
+	id: string,
+	/**  Its place on the screen. */
+	section: JournalSection,
+	/**  Where it comes from. */
+	origin: JournalOrigin,
+	/**  `None` for a message the program does not know. */
+	kind: JournalKind | null,
+	/**  The collector, if all messages come from the same one. */
+	source: string | null,
+	/**  Time of the last message; only for backups and actions. */
+	at: string | null,
+	/**  Number of messages; of findings for [`JournalKind::BackupNotSaved`]. */
+	count: number,
+	/**  Different messages, at most [`MAX_DETAILS`](super::records::MAX_DETAILS). */
+	details: JournalDetailDto[],
+	/**  How many there are. */
+	details_total: number,
+	/**  What the user can do. */
+	action: JournalAction | null,
+};
+
+/**  Whose messages the records of [`JournalOrigin::Scan`] are. */
+export type JournalScan = 
+/**  There was no scan. */
+{ kind: "none" } | 
+/**  Of the running scan. */
+{ kind: "running"; 
+/**  The scan. */
+job: string } | 
+/**  Of the last scan, which failed. */
+{ kind: "failed"; 
+/**  Why. */
+error: CmdError } | 
+/**  Of the open report. */
+{ kind: "report"; 
+/**  The scan. */
+scan_id: string; 
+/**  When it ended. */
+finished_at: string; 
+/**  Number of findings. */
+findings: number; 
+/**  It is a saved scan the user has opened. */
+reopened: boolean };
+
+/**  Section of the Journal, in the order of the screen. */
+export type JournalSection = 
+/**  Something may be missing from the results or from the backup. */
+"lost" | 
+/**  Something did not work, but no data is lost because of it. */
+"know" | 
+/**  Notes that need no action. */
+"minor";
 
 /**
  *  Known folders from SPEC-02 §3.1 that come from the Known Folders API.
@@ -865,6 +1143,54 @@ export type LlmConfig = {
 	min_confidence_to_apply: number,
 };
 
+/**  Health of the provider of one `llm.mode`, for the settings screen. */
+export type LlmHealth = {
+	/**  The checked mode. */
+	mode: LlmMode,
+	/**  Outcome. */
+	status: LlmHealthStatus,
+	/**
+	 *  `"ollama" | "openai_compat" | "anthropic" | "mock"`; `None` when no
+	 *  classifier was built (`off`, no key, invalid config).
+	 */
+	provider: string | null,
+	/**  Model id; `None` when no classifier was built. */
+	model: string | null,
+	/**  Data stays on this machine; `None` when no classifier was built. */
+	is_local: boolean | null,
+	/**  Duration of the check, when the provider answered. */
+	latency_ms: number | null,
+	/**  Server version (Ollama `/api/version`). */
+	server_version: string | null,
+	/**  `ollama pull <model>` for [`LlmHealthStatus::ModelMissing`] on Ollama. */
+	pull_command: string | null,
+	/**
+	 *  Error message for `unreachable`, `auth_failed` and `error`; never holds
+	 *  a URL or a key.
+	 */
+	error: string | null,
+};
+
+/**  Outcome of [`llm_health`]; the UI text is `llm.health.<status>`. */
+export type LlmHealthStatus = 
+/**  `mode = off`: nothing was checked, no request was made. */
+"off" | 
+/**  The provider answered and the model is available. */
+"ok" | 
+/**
+ *  The provider answered but the model is not installed / not found
+ *  ([`LlmHealth::pull_command`] for Ollama).
+ */
+"model_missing" | 
+/**  No connection, timeout, invalid endpoint or not a server of this kind. */
+"unreachable" | 
+/**  `mode = cloud` without a stored API key (issue `llm.no_api_key`). */
+"no_api_key" | 
+/**  The provider rejected the key (401/403). */
+"auth_failed" | 
+/**  Any other failure (429, 5xx, bad answer); see [`LlmHealth::error`]. */
+"error";
+
 /**
  *  LLM classification mode: `llm.mode` in the config (SPEC-01 §4.8.2) and
  *  `ScanOptions.llm` (SPEC-08 FR-08-01).
@@ -911,6 +1237,42 @@ export type LogLevel =
 /**  A step failed. */
 "error";
 
+/**  The game database the next scan would use without the network. */
+export type ManifestInfoDto = {
+	/**  Number of games. */
+	games: number,
+	/**  When the program last asked whether it is current; `None` for the built-in one. */
+	checked_at: string | null,
+	/**  `YYYY-MM-DD` of the built-in one. */
+	embedded_date: string | null,
+};
+
+/**  What came of an update of the game database (SPEC-11 §4.16). */
+export type ManifestOutcome = 
+/**  A new one was downloaded. */
+{ kind: "updated"; 
+/**  Number of games. */
+games: number } | 
+/**  There is nothing newer. */
+{ kind: "not_modified" } | 
+/**  The old one stays in use. */
+{ kind: "failed"; 
+/**  Why: `timeout`, `connect`, `HTTP 500` or the text of an error. */
+reason: string } | 
+/**  The user or a new scan stopped it. */
+{ kind: "cancelled" };
+
+/**
+ *  `sk://manifest-updated`: how an update of the game database ended. It comes before
+ *  `sk://job-finished`.
+ */
+export type ManifestUpdated = {
+	/**  The job. */
+	job: string,
+	/**  What came of it. */
+	outcome: ManifestOutcome,
+};
+
 /**
  *  Quick signs of a folder. The rules are in SPEC-03; the list changes only
  *  together with SPEC-02 §4.1.
@@ -944,6 +1306,18 @@ export type Marker =
 "cloud_synced" | 
 /**  `{LOCALAPPDATA}\Packages\<PFN>` (MS Store / UWP). */
 "uwp_package";
+
+/**
+ *  What the page may show in Explorer. It is a closed list: the page never sends a path
+ *  (SPEC-11 §4.1, §4.8).
+ */
+export type OpenTarget = 
+/**  `savekeeper-data`. */
+{ kind: "data_dir" } | 
+/**  The folder with the logs. */
+{ kind: "log_file" } | 
+/**  The config file, selected in its folder. */
+{ kind: "config_file" };
 
 /**  Operating system version. */
 export type OsInfo = {
@@ -984,6 +1358,15 @@ export type RegHive =
 "hkcu" | 
 /**  `HKEY_LOCAL_MACHINE`; read only, for reference (Uninstall keys etc.). */
 "hklm";
+
+/**  Whether a folder of `scan.extra_roots` is there now. */
+export type RootState = 
+/**  It is there, though it may be closed to the user. */
+"ok" | 
+/**  This computer has no such folder. The config may have come on a flash drive. */
+"missing" | 
+/**  It has not answered in 2 seconds. */
+"no_answer";
 
 /**  `scan` section. */
 export type ScanConfig = {
@@ -1220,6 +1603,11 @@ export type SelectionDto = {
 	selected: FindingId[],
 	/**  How much that is. */
 	totals: SelectionTotals,
+	/**
+	 *  It is not what the program recommends: before a new scan the user is asked
+	 *  (SPEC-11 §4.17).
+	 */
+	changed: boolean,
 };
 
 /**
@@ -1246,6 +1634,79 @@ export type Sensitivity =
 /**  Passwords, keys, tokens: warning in the UI, encryption recommended. */
 "high";
 
+/**  One change on the settings screen. */
+export type SettingChange = 
+/**  `ui.language`. */
+{ field: "language"; value: UiLanguage } | 
+/**  `ui.theme`. */
+{ field: "theme"; value: Theme } | 
+/**  Adds a folder to `scan.extra_roots`. */
+{ field: "add_extra_root"; value: string } | 
+/**  Removes it; the text is the one of the config. */
+{ field: "remove_extra_root"; value: string } | 
+/**  Adds a folder to `scan.exclude_globs`. */
+{ field: "add_exclude_folder"; value: string } | 
+/**  Adds a pattern to `scan.exclude_globs`. */
+{ field: "add_exclude_glob"; value: string } | 
+/**  Removes a line of `scan.exclude_globs`. */
+{ field: "remove_exclude"; value: string } | 
+/**  Removes a line of `scan.ignored_templates`. */
+{ field: "restore_ignored"; value: string } | 
+/**  `llm.mode`. */
+{ field: "llm_mode"; value: LlmMode } | 
+/**  `llm.local.kind` and `llm.local.endpoint`. */
+{ field: "local_server"; value: {
+	/**  What answers there. */
+	kind: LocalLlmKind,
+	/**  The address. */
+	endpoint: string,
+} } | 
+/**  `llm.local.model`. */
+{ field: "local_model"; value: string } | 
+/**  `llm.cloud.model`. */
+{ field: "cloud_model"; value: string } | 
+/**  `llm.allow_content_peek`. */
+{ field: "content_peek"; value: boolean } | 
+/**  `llm.allow_content_peek_cloud`. */
+{ field: "content_peek_cloud"; value: boolean } | 
+/**  `llm.confirm_cloud_each_scan`. */
+{ field: "confirm_cloud"; value: boolean } | 
+/**  `games.auto_update`. */
+{ field: "manifest_auto_update"; value: boolean };
+
+/**  What the settings show. */
+export type SettingsDto = {
+	/**  The config in use. */
+	config: Config,
+	/**  `scan.exclude_globs` without empty lines. */
+	excludes: ExcludeDto[],
+	/**  Where the key of the cloud AI is. */
+	api_key: ApiKeyState,
+	/**  Whether the config file may be changed. */
+	file: ConfigFileState,
+	/**  The config file. */
+	config_path: string,
+	/**  `savekeeper-data`. */
+	data_dir: string,
+	/**  The data are next to the program. */
+	portable: boolean,
+	/**  Why settings and reports will not stay next to the program. */
+	data_dir_warning: DataDirWarning | null,
+};
+
+/**  A tab of the settings (SPEC-11 §4.16). */
+export type SettingsTab = 
+/**  Language and theme. */
+"general" | 
+/**  Where to search. */
+"search" | 
+/**  AI. */
+"ai" | 
+/**  The game database. */
+"games" | 
+/**  Files of the program. */
+"data";
+
 /**  Status of a stage. */
 export type StageStatus = 
 /**  Not started. */
@@ -1265,8 +1726,12 @@ export type StartInfoDto = {
 	user_name: string,
 	/**  The program has administrator rights. */
 	is_elevated: boolean,
+	/**  Letter of the drive with Windows: it is searched in any case. */
+	system_drive: string | null,
 	/**  Number of folders in `scan.extra_roots`. */
 	extra_roots: number,
+	/**  There is a key for the cloud AI. */
+	cloud_key: boolean,
 	/**  Why settings and reports will not stay next to the program. */
 	data_dir_warning: DataDirWarning | null,
 };

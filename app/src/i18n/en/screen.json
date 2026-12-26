@@ -1,12 +1,116 @@
 {
   "common": {
-    "back": "Back"
+    "back": "Back",
+    "cancel": "Cancel",
+    "close": "Close",
+    "open_folder": "Open folder",
+    "open_logs": "Open logs"
   },
   "welcome": {
-    "title": "Find what matters before reinstalling Windows"
+    "title": "Find what matters before reinstalling Windows",
+    "scope": "Game saves, app settings, your files.",
+    "read_only": "The scan only reads files and changes nothing.",
+    "profile": "Computer {{machine}}, user {{user}}",
+    "other_users": "Other Windows users are not checked.",
+    "more": "Learn more",
+    "other_users_how": "To check another user, sign in to Windows as that user and run SaveKeeper there.",
+    "elevated": "Running as administrator. Make sure this is the right user.",
+    "start": "Start scan",
+    "nothing": "Choose what to search for",
+    "change": "Change",
+    "collapse": "Collapse",
+    "data_dir": {
+      "inside_zip": "SaveKeeper is running from a ZIP file. Extract it, or settings and reports won't stay next to it.",
+      "not_writable": "This folder is read-only. Settings and reports will be kept in the Windows profile and lost when Windows is reinstalled."
+    },
+    "summary": {
+      "all": "Searching for everything.",
+      "without": "Not searching for: {{list}}.",
+      "drive": "Your files: on drive {{drives}}.",
+      "drives": "Your files: on drives {{drives}}.",
+      "extra_roots": "Plus folders from settings: {{count, number}}.",
+      "llm": {
+        "off": "AI is off.",
+        "local": "AI on this PC.",
+        "cloud": "Cloud AI."
+      }
+    },
+    "without": {
+      "games": "game saves and settings",
+      "rules": "app settings",
+      "system": "Windows settings and the app list",
+      "heuristics": "your files, projects and unknown folders"
+    },
+    "what": {
+      "title": "What to search for",
+      "games": "Game saves and settings",
+      "rules": "App settings",
+      "system": "Windows settings and the app list",
+      "heuristics": "Your files, projects and unknown folders"
+    },
+    "where": {
+      "title": "Where to search:",
+      "system": "Windows is here",
+      "removable": "removable",
+      "hint": "Games and known apps are searched for on all drives"
+    },
+    "ai": {
+      "title": "AI analysis",
+      "off": "Off",
+      "local": "On this PC",
+      "cloud": "Cloud",
+      "cloud_no_key": "Cloud: a key is needed,",
+      "checking": "Checking the connection…",
+      "unavailable": "Unavailable. {{reason}}. The scan will run without AI."
+    },
+    "previous": {
+      "today": "Previous scan: today at {{time}}",
+      "yesterday": "Previous scan: yesterday at {{time}}",
+      "old": "Scan from {{date}}. Files may have changed since then",
+      "findings_one": "{{count, number}} finding",
+      "findings_other": "{{count, number}} findings",
+      "open": "Open"
+    }
   },
   "scan": {
-    "title": "Scanning"
+    "title": "Scanning",
+    "hint": "You can minimize this window. The taskbar icon will flash when the scan is done.",
+    "stage": {
+      "known": {
+        "apps": "Apps",
+        "games": "Games",
+        "windows": "Windows settings",
+        "apps_games": "Apps and games",
+        "apps_windows": "Apps and Windows settings",
+        "games_windows": "Games and Windows settings",
+        "all": "Apps, games and Windows settings"
+      },
+      "folders": "Your files and unknown folders",
+      "sizes": "Measuring sizes",
+      "ai": "AI analysis"
+    },
+    "state": {
+      "done": "done",
+      "running": "in progress",
+      "pending": "waiting",
+      "skipped": "Skipped"
+    },
+    "checked": "Files and folders checked: {{count, number}}",
+    "of": "{{done, number}} of {{total, number}}",
+    "found": "Found: {{count, number}}",
+    "elapsed": "Elapsed: {{time}}",
+    "slow": "This step is taking longer than usual. The scan is still running.",
+    "waiting_cloud": "Waiting for your decision",
+    "finishing": "Preparing results…",
+    "stop": "Stop",
+    "stop_question": "Stop the scan? What was found will not be saved.",
+    "keep_going": "Keep scanning",
+    "stopping": "Stopping…",
+    "failed": "The scan did not finish",
+    "retry": "Try again",
+    "to_start": "Back to start",
+    "warnings": "Warnings: {{count, number}} (show)",
+    "open_journal": "Open journal"
   },
   "results": {
     "title": "Results"
@@ -18,7 +122,97 @@
     "title": "Summary"
   },
   "settings": {
-    "title": "Settings"
+    "title": "Settings",
+    "tab": {
+      "general": "General",
+      "search": "Search",
+      "ai": "AI",
+      "games": "Games",
+      "data": "Data"
+    },
+    "saved": "Saved",
+    "save_failed": "Couldn't save: {{reason}}",
+    "file": {
+      "restored": "The settings file was damaged. Default values are in use, the old file is saved: {{backup}}",
+      "newer": "The settings file was created by a newer version of SaveKeeper. Default values are in use and can't be changed here",
+      "unreadable": "The settings file can't be read: {{error}}. Default values are in use and can't be changed here"
+    },
+    "language": {
+      "title": "Language",
+      "auto": "Same as Windows",
+      "ru": "Русский",
+      "en": "English"
+    },
+    "theme": {
+      "title": "Theme",
+      "system": "Same as Windows",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "next_scan": "Applies from the next scan",
+    "add_folder": "Add folder…",
+    "add_pattern": "Add pattern",
+    "pattern": "Pattern",
+    "remove": "Remove",
+    "restore": "Restore",
+    "action_for": "{{action}}: {{name}}",
+    "already_listed": "Already in the list",
+    "roots": {
+      "title": "Also search here",
+      "empty": "Internal drives are searched anyway. Add a network folder or a folder on an external drive",
+      "missing": "Not found on this PC",
+      "no_answer": "Not responding"
+    },
+    "excludes": {
+      "title": "Don't search here",
+      "empty": "Nothing is excluded",
+      "off": "Exclusions are off until the error is fixed"
+    },
+    "exclude_hint": "Excluded items appear neither in findings nor in the backup. If an app keeps its data directly in an excluded folder, its finding stays",
+    "ignored": {
+      "title": "Ignored folders",
+      "empty": "Folders you hide in “Results” will appear here"
+    },
+    "ai": {
+      "title": "AI analysis",
+      "about": "AI suggests what is in unrecognized folders. SaveKeeper works without it too."
+    },
+    "games": {
+      "title": "Game save database",
+      "checked_one": "Save database: {{count, number}} game, checked {{date}}",
+      "checked_other": "Save database: {{count, number}} games, checked {{date}}",
+      "unchecked_one": "Save database: {{count, number}} game",
+      "unchecked_other": "Save database: {{count, number}} games",
+      "embedded_one": "Built-in database from {{date}}, {{count, number}} game",
+      "embedded_other": "Built-in database from {{date}}, {{count, number}} games",
+      "update": "Update",
+      "updating": "Updating…",
+      "updated": "Updated, games: {{games, number}}",
+      "not_modified": "The database is up to date",
+      "failed": "Couldn't update: {{reason}}. The previous database is still in use",
+      "reason": {
+        "timeout": "the server didn't respond in time",
+        "connect": "no connection to the server"
+      },
+      "auto_update": "Update automatically",
+      "every": {
+        "week": "Before a scan, at most once a week. No data about you is sent",
+        "scan": "Before every scan. No data about you is sent",
+        "days_one": "Before a scan, at most once a day. No data about you is sent",
+        "days_other": "Before a scan, at most once every {{count, number}} days. No data about you is sent",
+        "hours_one": "Before a scan, at most once an hour. No data about you is sent",
+        "hours_other": "Before a scan, at most once every {{count, number}} hours. No data about you is sent"
+      }
+    },
+    "data": {
+      "place": "Where data is stored",
+      "portable": "Next to the app, moves with it",
+      "profile": "In the Windows profile, lost when Windows is reinstalled",
+      "journal": "Activity journal",
+      "config": "Settings file",
+      "show_config": "Show in Explorer"
+    },
+    "config_file_hint": "It also has rarely used options. Edit the file while the app is closed, or your edit will be lost"
   },
   "journal": {
     "title": "Journal",
@@ -35,6 +229,23 @@
     "show_finding": "Show in results",
     "copy": "Copy for a bug report…",
     "copy_hint": "The text contains folder names. Check it before you send it",
+    "scan_of": "Scan of {{date}}",
+    "old_scan_of": "Previous scan of {{date}}",
+    "load_failed": "The journal could not be opened",
+    "unknown": "Unknown message",
+    "messages_one": "{{count, number}} message",
+    "messages_other": "{{count, number}} messages",
+    "total": "Messages in the journal: {{count, number}}",
+    "more": "and {{count, number}} more",
+    "backup": "Backup",
+    "today": "today at {{time}}",
+    "yesterday": "yesterday at {{time}}",
+    "rescan_question": "A new scan will replace the results. Your selection will stay in the previous scan",
+    "rescan_confirm": "Scan",
+    "copy_field": "Text for the bug report",
+    "copy_action": "Copy",
+    "copied": "Copied",
+    "copy_failed": "Could not copy. Select the text and press Ctrl+C",
     "kind": {
       "backup_failed": {
         "title": "The backup was not completed",
@@ -159,7 +370,9 @@
       "games": "game saves",
       "system": "Windows settings and the list of programs",
       "heuristics": "your files and projects"
-    }
+    },
+    "ai_settings": "AI settings",
+    "search_settings": "Search settings"
   },
   "about": {
     "title": "About"

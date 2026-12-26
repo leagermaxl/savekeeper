@@ -143,7 +143,7 @@ fn a_scan_opens_its_report_with_the_recommended_selection() {
     let events = scans.page.until_end(job);
     assert_eq!(
         events.last().unwrap().1,
-        json!({ "job": job, "outcome": "ok", "error": null })
+        json!({ "job": job, "kind": "scan", "outcome": "ok", "error": null })
     );
 
     let report = scans.report().unwrap();
@@ -226,7 +226,7 @@ fn a_stopped_scan_leaves_the_open_report() {
     let events = scans.page.until_end(job);
     assert_eq!(
         events.last().unwrap().1,
-        json!({ "job": job, "outcome": "cancelled", "error": null })
+        json!({ "job": job, "kind": "scan", "outcome": "cancelled", "error": null })
     );
     assert_eq!(scans.report().unwrap().scan_id, report.scan_id);
     assert_eq!(scans.selection(), selection);

@@ -1,0 +1,74 @@
+import { commands, events } from "../bindings";
+import { useJobStore } from "../store/job";
+import { useJournalStore } from "../store/journal";
+import { useManifestStore } from "../store/manifest";
+import { journalQuery, manifestInfoQuery, queryClient } from "./queries";
+
+let listening: Promise<unknown> = Promise.resolve();
+
+/** Resolves when the page receives the events of jobs: only then may one be started. */
+export function whenListening(): Promise<unknown> {
+  return listening;
+}
+
+/**
+ * Brings the events of jobs and of the Journal into the stores and, after a reload of the page,
+ * the scan that is running (SPEC-11 §4.2). Returns how to stop.
+ */
+export function listenToJobs(): () => void {
+  const { takeProgress, finish, restore } = useJobStore.getState();
+  const listeners = Promise.all([
+    events.skScanProgress.listen(({ payload }) => {
+      takeProgress(payload);
+    }),
+    events.skJobFinished.listen(({ payload }) => {
+      finish(payload);
+      useManifestStore.getState().finish(payload);
+    }),
+    events.skManifestUpdated.listen(({ payload }) => {
+      useManifestStore.getState().takeOutcome(payload);
+      // Another number of games or another time of the last check.
+      void queryClient.invalidateQueries(manifestInfoQuery);
+    }),
+    events.skJournalChanged.listen(({ payload }) => {
+      useJournalStore.getState().takeChange(payload);
+      // An answer that is on its way is not dropped: the query itself asks again.
+      const { queryKey } = journalQuery;
+      void queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false });
+    }),
+  ]);
+  listening = listeners;
+  let stopped = false;
+  listeners.then(restoreAttention).catch((error: unknown) => {
+    // The next change of the Journal brings the numbers.
+    console.error(error);
+  });
+  listeners
+    .then(() => commands.getScanProgress())
+    .then((progress) => {
+      if (!stopped) {
+        restore(progress);
+      }
+    })
+    .catch((error: unknown) => {
+      // Whoever starts a job gets the same refusal from `whenListening`.
+      console.error(error);
+    });
+  return () => {
+    stopped = true;
+    void listeners.then(
+      (all) => {
+        all.forEach((stop) => {
+          stop();
+        });
+      },
+      () => undefined,
+    );
+  };
+}
+
+/** The numbers of warnings for a page that has been reloaded. */
+async function restoreAttention(): Promise<void> {
+  const { changes, restore } = useJournalStore.getState();
+  restore(await commands.getJournal(), changes);
+}

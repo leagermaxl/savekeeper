@@ -3,8 +3,8 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 
 import { App } from "./App";
-import { applyLanguage } from "./i18n";
-import { applyTheme } from "./lib/theme";
+import "./i18n";
+import { applySavedLook } from "./lib/saved-look";
 import { showAfterPaint } from "./lib/window";
 import "./styles/index.css";
 
@@ -15,21 +15,18 @@ if (import.meta.env.PROD) {
   });
 }
 
-// The defaults of `config.ui`: nothing reads the saved values yet (T-11-14 does, before the
-// first render: the window is still hidden here).
-applyLanguage("auto");
-applyTheme("system");
-
 const container = document.getElementById("root");
 if (!container) {
   throw new Error("index.html has no #root");
 }
 const root = createRoot(container);
-flushSync(() => {
-  root.render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  );
+void applySavedLook().then(() => {
+  flushSync(() => {
+    root.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    );
+  });
+  showAfterPaint();
 });
-showAfterPaint();
