@@ -1,0 +1,194 @@
+//! Places that a restore never writes to (SPEC-13 §4.2 step 4).
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{self, ErrorKind, Read};
+use std::path::{Component, Path, PathBuf};
+
+use sk_core::env::{Environment, KnownFolder};
+use sk_core::path::{starts_with_ci, to_extended, PathSet};
+
+use crate::plan::BlockReason;
+
+/// Longest path of Windows, in UTF-16 units.
+const MAX_PATH: usize = 32_767;
+/// Largest file of a program that is read; real ones are a few KiB.
+const MAX_TEXT: u64 = 4 << 20;
+
+/// What the mapping reads from the disk; tests have their own.
+pub(crate) trait Disk {
+    /// The path without links and short names (`PROGRA~1`), if it exists.
+    fn canonical(&self, path: &Path) -> io::Result<PathBuf>;
+    /// Content of a small text file, if it can be read.
+    fn text(&self, path: &Path) -> Option<String>;
+}
+
+/// The disks of this computer.
+pub(crate) struct LocalDisk;
+
+impl Disk for LocalDisk {
+    fn canonical(&self, path: &Path) -> io::Result<PathBuf> {
+        to_extended(path).canonicalize()
+    }
+
+    fn text(&self, path: &Path) -> Option<String> {
+        let mut bytes = Vec::new();
+        let file = File::open(to_extended(path)).ok()?;
+        file.take(MAX_TEXT).read_to_end(&mut bytes).ok()?;
+        Some(String::from_utf8_lossy(&bytes).into_owned())
+    }
+}
+
+/// What the disk says about a folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Found {
+    Yes,
+    No,
+    /// It cannot be told where it really is, so nothing is written there.
+    Unknown,
+}
+
+/// Knows the protected folders, whatever way a path leads to them.
+pub(super) struct Guard<'a> {
+    disk: &'a dyn Disk,
+    /// Where a folder really is. Below one that is not found nothing is looked up.
+    real: HashMap<PathBuf, (PathBuf, Found)>,
+    /// Nothing gets here.
+    system: PathSet,
+    /// Folders of programs: only for an administrator …
+    programs: PathSet,
+    /// … except for launchers and games, which let every user write to their folders.
+    launchers: PathSet,
+}
+
+impl<'a> Guard<'a> {
+    pub fn new(env: &Environment, disk: &'a dyn Disk) -> Self {
+        let mut guard = Self {
+            disk,
+            real: HashMap::new(),
+            system: PathSet::new(),
+            programs: PathSet::new(),
+            launchers: PathSet::new(),
+        };
+        guard.system = guard.places(env.known_folder(KnownFolder::WinDir));
+        if !env.is_elevated {
+            let folders = [KnownFolder::ProgramFiles, KnownFolder::ProgramFilesX86];
+            let folders = folders.into_iter().filter_map(|f| env.known_folder(f));
+            guard.programs = guard.places(folders);
+            let launchers = env.launchers.iter().flat_map(|launcher| {
+                let games = launcher.games.iter().map(|game| &game.install_dir);
+                launcher.root.iter().chain(games).map(PathBuf::as_path)
+            });
+            let inside = guard.places(launchers);
+            // One that is a folder with programs itself opens nothing.
+            guard.launchers = inside
+                .iter()
+                .filter(|path| !guard.programs.iter().any(|p| starts_with_ci(p, path)))
+                .map(Path::to_path_buf)
+                .collect();
+        }
+        guard
+    }
+
+    /// The folders as they are written and as they really are.
+    fn places<'p>(&mut self, folders: impl IntoIterator<Item = &'p Path>) -> PathSet {
+        let mut places = PathSet::new();
+        for folder in folders {
+            places.insert(self.real_folder(folder).0);
+            places.insert(folder);
+        }
+        places
+    }
+
+    /// Whether `path`, a folder or a file, may be written.
+    pub fn check(&mut self, path: &Path, is_dir: bool) -> Result<(), BlockReason> {
+        if path.as_os_str().len() > MAX_PATH
+            && path.to_string_lossy().encode_utf16().count() > MAX_PATH
+        {
+            return Err(BlockReason::InvalidPath);
+        }
+        let (real, found) = match (path.parent(), path.file_name()) {
+            (Some(folder), Some(name)) if !is_dir => {
+                let (folder, found) = self.real_folder(folder);
+                (folder.join(name), found)
+            }
+            _ => self.real_folder(path),
+        };
+        if self.is_protected(path) || self.is_protected(&real) {
+            return Err(BlockReason::ProtectedLocation);
+        }
+        if found == Found::Unknown {
+            return Err(BlockReason::InvalidPath);
+        }
+        Ok(())
+    }
+
+    /// Whether `path` is below a folder of Program Files that does not exist: its program is
+    /// not installed yet.
+    pub fn misses_program(&mut self, path: &Path) -> bool {
+        let (real, _) = self.real_folder(path);
+        if self.system.covers(&trimmed(path)) || self.system.covers(&trimmed(&real)) {
+            return false;
+        }
+        let program = self.programs.iter().find_map(|programs| {
+            let length = programs.components().count();
+            let is_below = starts_with_ci(&real, programs) && real.components().count() > length;
+            is_below.then(|| real.components().take(length + 1).collect::<PathBuf>())
+        });
+        program.is_some_and(|program| self.real_folder(&program).1 == Found::No)
+    }
+
+    fn is_protected(&self, path: &Path) -> bool {
+        let path = trimmed(path);
+        self.system.covers(&path) || (self.programs.covers(&path) && !self.launchers.covers(&path))
+    }
+
+    /// `folder` with the part that exists replaced by its real path.
+    fn real_folder(&mut self, folder: &Path) -> (PathBuf, Found) {
+        let mut unknown = Vec::new();
+        let mut real = PathBuf::new();
+        let mut found = Found::Yes;
+        for ancestor in folder.ancestors().filter(|a| !a.as_os_str().is_empty()) {
+            if let Some(known) = self.real.get(ancestor) {
+                (real, found) = known.clone();
+                break;
+            }
+            unknown.push(ancestor);
+        }
+        while let Some(path) = unknown.pop() {
+            let lexical = match path.file_name() {
+                Some(name) => real.join(name),
+                None => path.to_path_buf(),
+            };
+            if found != Found::Yes {
+                real = lexical;
+                continue;
+            }
+            (real, found) = match self.disk.canonical(path) {
+                Ok(canonical) => (canonical, Found::Yes),
+                Err(e) => match e.kind() {
+                    // It is there, and what is in it may be readable.
+                    ErrorKind::PermissionDenied => (lexical, Found::Yes),
+                    ErrorKind::NotFound | ErrorKind::NotADirectory => (lexical, Found::No),
+                    _ => (lexical, Found::Unknown),
+                },
+            };
+            self.real.insert(path.to_path_buf(), (real.clone(), found));
+        }
+        (real, found)
+    }
+}
+
+/// The path as Windows reads it without the `\\?\` prefix: no dots and spaces at the end of
+/// a name.
+fn trimmed(path: &Path) -> PathBuf {
+    path.components()
+        .map(|component| match component {
+            Component::Normal(name) => {
+                let name = name.to_string_lossy();
+                PathBuf::from(name.trim_end_matches(['.', ' ']))
+            }
+            other => PathBuf::from(other.as_os_str()),
+        })
+        .collect()
+}

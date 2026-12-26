@@ -18,7 +18,7 @@ const SAVE: &str = "files/3fa2c9e01b7d44aa/SL2/ER0000.sl2";
 const PASSPHRASE: &str = "correct horse";
 
 /// A folder under `<workspace>/target/tmp`, removed on drop.
-fn temp() -> TempDir {
+pub(crate) fn temp() -> TempDir {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
     // `mklink` needs a path without `..`.
     let base = std::path::absolute(base).unwrap();
@@ -28,7 +28,7 @@ fn temp() -> TempDir {
 }
 
 /// A manifest with one saved file, one registry key and one export.
-fn manifest() -> Value {
+pub(crate) fn manifest() -> Value {
     let finding = |id: &str, target: Value| {
         json!({
             "id": id, "title": "x", "category": "game_save", "target": target,

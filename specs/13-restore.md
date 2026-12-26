@@ -8,7 +8,7 @@
 | Крейт(ы) | `sk-restore` (оркестрация — `sk-engine::RestoreJob`), экран в `app/` |
 | Зависит от | SPEC-01, SPEC-02, SPEC-06, SPEC-10, SPEC-11, SPEC-14 |
 | Используется в | — |
-| Последнее изменение | 2026-12-26 (T-13-01: §4.1 — уточнения об `open`, `RestoreError`, `read_file`; NFR-13-02, §4.1, §4.7, §6, §8, T-13-11: `.zip.age` читается на лету, без расшифрованной копии на диске); 2026-12-25 (§3, §4.1, §4.3, §4.7, §5–§9: экран «Восстановление», поиск бэкапов, установка программ отдельно, откат не трогает изменённые файлы; новые T-13-11, T-13-12); 2026-12-24 (§4: драйверы из бэкапа на сетевом диске — SPEC-14 T-14-05); 2026-10-10 (§4.5, FR-13-11: профили Wi-Fi без `<sharedKey>`, если ключи не выгружались — SPEC-06 T-06-07); 2026-10-10 (FR-13-10: файл `winget.json`, как в SPEC-06 §4.3); 2026-10-03 (T-04-05: §4.2 — шаблон содержит конкретный id3 Steam); 2026-10-01 (закрыт вопрос по `environment.drives`: SPEC-02 §6) |
+| Последнее изменение | 2026-12-26 (T-13-02: §4.2 — уточнения о причинах, запрещённых местах, Steam, `{GAME_DIR}`, дисках и OneDrive; §4.1: `suggested_root`, состав `PlanWarning`; §4.7: строка об аккаунте Steam); 2026-12-26 (T-13-01: §4.1 — уточнения об `open`, `RestoreError`, `read_file`; NFR-13-02, §4.1, §4.7, §6, §8, T-13-11: `.zip.age` читается на лету, без расшифрованной копии на диске); 2026-12-25 (§3, §4.1, §4.3, §4.7, §5–§9: экран «Восстановление», поиск бэкапов, установка программ отдельно, откат не трогает изменённые файлы; новые T-13-11, T-13-12); 2026-12-24 (§4: драйверы из бэкапа на сетевом диске — SPEC-14 T-14-05); 2026-10-10 (§4.5, FR-13-11: профили Wi-Fi без `<sharedKey>`, если ключи не выгружались — SPEC-06 T-06-07); 2026-10-10 (FR-13-10: файл `winget.json`, как в SPEC-06 §4.3); 2026-10-03 (T-04-05: §4.2 — шаблон содержит конкретный id3 Steam); 2026-10-01 (закрыт вопрос по `environment.drives`: SPEC-02 §6) |
 
 ## 1. Цель
 
@@ -92,13 +92,14 @@ pub struct RestorePlan {
     pub wifi: Vec<PlannedWifi>,
     pub drivers: Option<PlannedDrivers>,
     pub totals: PlanTotals,                       // bytes/files по действию
-    pub warnings: Vec<PlanWarning>,               // DifferentUser, DifferentDriveLetter, OneDriveMissing, SchemaNewerMinor, IncompleteBackup, RunningApp{..}
+    pub warnings: Vec<PlanWarning>,               // DifferentUser, DifferentDriveLetter, OneDriveMissing, OneDriveNew, SteamAccountChanged, IncompleteBackup, RunningApp{..}
 }
 
 pub struct PlannedFinding {
     pub id: FindingId, pub title: String, pub category: Category,
-    pub status: PlanStatus,                        // Ready | Unresolved | Corrupted | Blocked{reason}
-    pub target_root: Option<PathBuf>,
+    pub status: PlanStatus,                        // Ready | Unresolved{reason} | Corrupted | Blocked{reason}
+    pub target_root: Option<PathBuf>,              // всегда папка
+    pub suggested_root: Option<PathBuf>,           // что предложить вместо прежней папки (§4.2)
     pub actions: PlanActionsSummary,               // create N, overwrite N, skip N, rename N, identical N
     pub conflicts: Vec<Conflict>,                  // первые 200 для UI; полный список лениво (`plan_conflicts(id)`)
 }
@@ -148,6 +149,20 @@ pub async fn rollback_files(log: &RestoreLog, events: EventSink, cancel: Cancell
    - `{DRIVE:D}` — диска D нет или это другой диск (метка/серийный номер отличается от `environment.drives` из манифеста) → предупреждение `DifferentDriveLetter`, предложить выбор альтернативного корня.
    - `{GAME_DIR}` — ищется установка игры по `app.source_ids` (steam appid через SPEC-05 на новой машине). Не найдена → `Unresolved` с подсказкой «установите игру и повторите».
 4. Путь-цель в запрещённых местах (`{WINDIR}`, `{PROGRAMFILES}` для не-admin) → `Blocked{reason: "protected_location"}`.
+
+Уточнения (T-13-02):
+- `PlanStatus::Unresolved { reason }`: `ProgramMissing { app }`, `DriveMissing { letter }`, `OneDriveMissing`, `UnknownPlace` — по ней выбирается текст §4.7. `BlockReason`: `ProtectedLocation`, `ForeignHive`, `InvalidPath` (путь длиннее 32 767 символов, выбранная папка — не абсолютный путь или система не может определить, куда ведёт путь: ошибка, отличная от «не найдено» и «нет доступа»).
+- `target_root` — всегда папка; для `Target::File` это папка файла.
+- Program Files закрыты без прав администратора, кроме папок лаунчеров и установленных игр из `Environment.launchers`: Steam обычно стоит там, иначе его находки не вернуть. `{WINDIR}` закрыта всегда. Если папки программы (первый уровень в Program Files) на этом компьютере ещё нет, а у находки есть `app`, это `Unresolved { ProgramMissing }`, а не `Blocked`: программу можно установить и построить план заново. Проверяются находка, каждый её файл и выбранная папка: без учёта регистра, точек и пробелов в конце имён, по реальному пути (ссылки, имена 8.3).
+- Шаблон без корневого токена (UNC, `C:\…`), с `{DRIVE:*}` или с именем, которое требует экранирования, → `Unresolved { UnknownPlace }`. К сетевой папке из манифеста программа не обращается: иначе чужой компьютер получил бы хэш пароля.
+- Имя из `original_name`, невозможное в NTFS (`<>"|?*`, управляющие символы), заменяется экранированным, как имена из точек и пробелов (§4.1).
+- Steam: id3 ищется в `{STEAM}\userdata\<id3>`. Папка `0` — не аккаунт: её Steam создаёт до входа, файлы в неё не переносятся. Если здесь нет ровно одного аккаунта из бэкапа, файлы идут в аккаунт с `MostRecent=1` (иначе в первый; единственный — тоже) с предупреждением `SteamAccountChanged { from, to }`. Если таких аккаунтов несколько или выбранный сам есть в бэкапе, папки остаются прежними, чтобы не смешать данные. Другой выбор — «Другая папка…».
+- `{GAME_DIR}` сканер в находки не пишет (SPEC-05 §4.7), поэтому и `…\steamapps\common\<игра>\…` ведёт в папку, где игра с тем же appid установлена сейчас. Игра не установлена: `{STEAM}\…` остаётся как есть; нет диска библиотеки → `ProgramMissing`.
+- `DifferentDriveLetter { letter, now }`: сравнивается серийный номер, метка — только если номера нет. Системный диск не сравнивается: установка Windows меняет его номер. Если том с тем же номером есть под другой буквой, она в `now`, а папка на нём — в `suggested_root`. CD-привод считается отсутствующим диском.
+- OneDrive исчез: для `{ONEDRIVE}\Pictures\…` предлагается `{PICTURES}`, если изображения были там, иначе `{DOCUMENTS}`; для всего `{ONEDRIVE}` — `{DOCUMENTS}\OneDrive`. Предложение не зависит от `known_folders.DOCUMENTS`.
+- `DifferentUser { old, new }` — только если имя папки профиля есть в манифесте. Обычно оно заменено на `<redacted>` (SPEC-02 §6), тогда предупреждения нет.
+- `IncompleteBackup { status }` — для любого статуса, кроме `complete`. `SchemaNewerMinor` убрано: `schema_version` — целое число, новую версию отклоняет `open`.
+- `plan()` получает `Environment` с заполненными `launchers` (SPEC-05 `enrich`). T-13-04 повторяет проверку запрещённых мест перед самой записью (ссылка могла появиться после плана) и пишет через пути `\\?\`: имена вроде `a.` и `CON` восстанавливаются буквально.
 
 ### 4.3 Применение файлов
 - Стрим из `zip::ZipArchive::by_name` / из файла dir → временный файл `<target>.sk-tmp` в той же папке → blake3 на лету → сверка → `MoveFileExW(MOVEFILE_REPLACE_EXISTING)` (атомарно в пределах тома).
@@ -256,7 +271,9 @@ pub async fn rollback_files(log: &RestoreLog, events: EventSink, cancel: Cancell
 | Другой `machine_name` | Бэкап с другого компьютера: {{machine}}. |
 | `DifferentUser` | Профиль назывался {{old}}, теперь {{new}}. Пути исправлены. |
 | `OneDriveMissing` | Раньше папки были в OneDrive, здесь он не настроен. Файлы вернутся в обычные папки. |
+| `OneDriveNew` | Здесь папки в OneDrive. Файлы вернутся туда. |
 | `DifferentDriveLetter` | Диск {{drive}}: сейчас другой. Проверьте, куда вернутся его файлы. |
+| `SteamAccountChanged` | Аккаунт Steam другой: файлы вернутся в {{to}}. |
 | `InsufficientSpace` | На диске {{drive}}: не хватает {{size}}. («Восстановить» неактивна, пока выбрано больше) |
 
 *Программы*
@@ -284,7 +301,8 @@ pub async fn rollback_files(log: &RestoreLog, events: EventSink, cancel: Cancell
 | `Blocked`, системная папка | Сюда восстанавливать нельзя |
 | `Blocked`, чужой раздел реестра | Настройки другого пользователя, пропускаются |
 | `Unresolved`, нет программы | {{app}} — не установлена + «Выбрать папку…» |
-| `Unresolved`, нет диска или OneDrive | Прежней папки нет + «Выбрать папку…» |
+| `Blocked`, `InvalidPath` | Сюда не получится восстановить: путь слишком длинный или папку нельзя проверить |
+| `Unresolved`, нет диска или OneDrive, `UnknownPlace` | Прежней папки нет + «Выбрать папку…» |
 | Все файлы `identical` | Уже на месте |
 | Есть конфликты, `Skip` | Уже есть: {{n}}, останутся |
 | Есть конфликты, `Overwrite`, `NewerWins` | Заменить: {{n}} |
@@ -386,7 +404,7 @@ async fn restore_close() -> Result<(), CmdError>;                               
 ## 7. Задачи
 
 - [x] **T-13-01** — `open()`: zip/dir/age, проверка `format`, `schema_version`, zip-slip. *Зависит:* SPEC-10 T-10-01, T-10-12.
-- [ ] **T-13-02** — Сопоставление путей §4.2 (+ предупреждения). *Зависит:* T-02-03, T-13-01.
+- [x] **T-13-02** — Сопоставление путей §4.2 (+ предупреждения). *Зависит:* T-02-03, T-13-01.
 - [ ] **T-13-03** — `plan()`: конфликты, стратегии, проверка хэшей, место на томах. *Зависит:* T-13-02.
 - [ ] **T-13-04** — `apply(files)`: temp + rename, `.savekeeper-restore-backup`, атрибуты и время, журнал jsonl, копии заменённых файлов на том же диске (§4.3). *Зависит:* T-13-03.
 - [ ] **T-13-05** — `rollback_files()`, правило FR-13-19. *Зависит:* T-13-04.
