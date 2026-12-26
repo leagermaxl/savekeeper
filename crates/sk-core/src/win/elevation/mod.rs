@@ -46,6 +46,7 @@ mod mock;
 mod os;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod paths;
+mod request;
 #[cfg(windows)]
 mod staging;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -69,6 +70,7 @@ mod test_os;
 mod watchdog_tests;
 
 pub use mock::MockBroker;
+pub use request::{HelperRequest, HELPER_OPTION};
 
 /// Exit code of the helper: the task is done.
 #[cfg_attr(not(windows), allow(dead_code))]

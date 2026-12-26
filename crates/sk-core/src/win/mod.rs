@@ -7,7 +7,10 @@
 #![warn(clippy::undocumented_unsafe_blocks)]
 
 #[cfg(windows)]
+mod com;
+#[cfg(windows)]
 mod device;
+pub mod dialog;
 pub mod elevation;
 #[cfg(windows)]
 pub(crate) mod env;

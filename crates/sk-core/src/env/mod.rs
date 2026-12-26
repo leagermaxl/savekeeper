@@ -80,10 +80,27 @@ impl Environment {
         let env = crate::win::env::detect()?;
         #[cfg(not(windows))]
         let env = other::detect()?;
-        if !env.known_folders.contains_key(&KnownFolder::Home) {
-            return Err(EnvError::MissingHome);
+        env.with_home()
+    }
+
+    /// Only Windows, the computer, the user and the known folders: enough for
+    /// [`logging::init`](crate::logging::init) and fast. [`detect`](Self::detect) asks the
+    /// disks, and a sleeping one answers after seconds. The other lists are empty, so this
+    /// environment is not for a scan.
+    pub fn detect_user() -> Result<Self, EnvError> {
+        #[cfg(windows)]
+        let env = crate::win::env::detect_user()?;
+        #[cfg(not(windows))]
+        let env = other::detect()?;
+        env.with_home()
+    }
+
+    fn with_home(self) -> Result<Self, EnvError> {
+        if self.known_folders.contains_key(&KnownFolder::Home) {
+            Ok(self)
+        } else {
+            Err(EnvError::MissingHome)
         }
-        Ok(env)
     }
 
     /// A Windows-like environment with all known folders under `root`

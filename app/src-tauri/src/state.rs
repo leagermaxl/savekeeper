@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 
 use serde::Serialize;
 use sk_core::config::{Config, ConfigWarning, DataDir, LoadedConfig};
@@ -228,8 +228,15 @@ impl ConfigFileState {
     }
 }
 
-/// The data folder next to the program or in `%LOCALAPPDATA%` (SPEC-01 §4.8.1).
+/// The data folder next to the program or in `%LOCALAPPDATA%` (SPEC-01 §4.8.1). Looked for
+/// once: the log, the config and the scans stay together even if the folder of the program
+/// stops being writable.
 pub fn data_dir() -> Result<DataDir, CmdError> {
+    static FOUND: OnceLock<Result<DataDir, CmdError>> = OnceLock::new();
+    FOUND.get_or_init(find_data_dir).clone()
+}
+
+fn find_data_dir() -> Result<DataDir, CmdError> {
     let failed = |error: String| CmdError::new("no_data_dir").with_arg("error", error);
     let exe = std::env::current_exe().map_err(|error| failed(error.to_string()))?;
     let exe_dir = exe

@@ -69,7 +69,7 @@ pub fn show<R: Runtime>(window: &WebviewWindow<R>) {
         .is_visible()
         .and_then(|visible| if visible { Ok(()) } else { window.show() });
     if let Err(error) = shown {
-        eprintln!("error: cannot show the window: {error}");
+        tracing::error!(%error, "cannot show the window");
     }
 }
 
@@ -79,7 +79,7 @@ pub fn on_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     if let WindowEvent::ThemeChanged(theme) = event {
         if let Some(window) = window.get_webview_window(window.label()) {
             if let Err(error) = window.set_background_color(Some(background(*theme))) {
-                eprintln!("error: cannot set the window background: {error}");
+                tracing::error!(%error, "cannot set the window background");
             }
         }
     }

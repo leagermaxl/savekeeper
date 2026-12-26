@@ -340,3 +340,12 @@ mod windows {
         );
     }
 }
+
+/// What the log and the dialogs before the window need, without the questions to the disks.
+#[test]
+fn the_user_is_known_without_the_disks() {
+    let user = Environment::detect_user().unwrap();
+    assert!(user.known_folder(KnownFolder::Home).is_some());
+    assert!(!user.os.ui_language.is_empty());
+    assert!(user.drives.is_empty() && user.running_processes.is_empty());
+}

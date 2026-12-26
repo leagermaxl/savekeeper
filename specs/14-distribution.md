@@ -8,7 +8,7 @@
 | Крейт(ы) | `app/src-tauri`, `sk-core::win::elevation`, `xtask` (dist), `.github/workflows/release.yml` |
 | Зависит от | SPEC-00, SPEC-01, SPEC-06, SPEC-11, SPEC-12 |
 | Используется в | SPEC-10 (экспорты с правами), SPEC-13 (драйверы) |
-| Последнее изменение | 2026-12-26 (§4.2: уточнения манифеста, VERSIONINFO и проверки `mt.exe` — T-14-02); 2026-12-26 (§4.1: уточнения окна, папки WebView и CRT — T-14-01); 2026-12-26 (§5: уточнения детекта запуска из zip — T-14-06); 2026-12-26 (T-14-03: `logging::init` — SPEC-11 T-11-03); 2026-12-26 (§4.1: версия без поля `version`, фича `custom-protocol` — SPEC-11 T-11-01); 2026-12-25 (§4.6: `repository`; §4.10: кнопка проверки — в «О программе»; T-14-08, T-14-10 — SPEC-11 §4.19); 2026-12-25 (T-14-10: настройка на вкладке «Общие», зависит от T-11-14 — SPEC-11 §4.16); 2026-12-25 (§4.5.3: код выхода хелпера и запрет запуска задачи при гибели вызывающего — T-14-13); 2026-12-25 (§4.6: место `build.rs`, когда он перезапускается, сборка без git, `with_date()`, `AppInfo`, что меняет `xtask bump` — T-14-04); 2026-12-25 (§4.7: место и кодировка `README.txt`, имена `<arch>`, адрес релизов; §4.9: где публикуются хэши — T-14-12); 2026-12-25 (§5, T-14-06: `DataDirWarning`, текст предупреждения — SPEC-11 §4.15); 2026-12-24 (§4.5: проверка вызывающего и папок, выгрузка через админскую папку, `exit_code`, `Cancelled`, формат канала, сторож, лог хелпера, `Timeout`; §5 — T-14-05); 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
+| Последнее изменение | 2026-12-26 (§4.3–§4.5: уточнения режимов, проверки WebView2, диалогов и лога окна — T-14-03); 2026-12-26 (§4.2: уточнения манифеста, VERSIONINFO и проверки `mt.exe` — T-14-02); 2026-12-26 (§4.1: уточнения окна, папки WebView и CRT — T-14-01); 2026-12-26 (§5: уточнения детекта запуска из zip — T-14-06); 2026-12-26 (T-14-03: `logging::init` — SPEC-11 T-11-03); 2026-12-26 (§4.1: версия без поля `version`, фича `custom-protocol` — SPEC-11 T-11-01); 2026-12-25 (§4.6: `repository`; §4.10: кнопка проверки — в «О программе»; T-14-08, T-14-10 — SPEC-11 §4.19); 2026-12-25 (T-14-10: настройка на вкладке «Общие», зависит от T-11-14 — SPEC-11 §4.16); 2026-12-25 (§4.5.3: код выхода хелпера и запрет запуска задачи при гибели вызывающего — T-14-13); 2026-12-25 (§4.6: место `build.rs`, когда он перезапускается, сборка без git, `with_date()`, `AppInfo`, что меняет `xtask bump` — T-14-04); 2026-12-25 (§4.7: место и кодировка `README.txt`, имена `<arch>`, адрес релизов; §4.9: где публикуются хэши — T-14-12); 2026-12-25 (§5, T-14-06: `DataDirWarning`, текст предупреждения — SPEC-11 §4.15); 2026-12-24 (§4.5: проверка вызывающего и папок, выгрузка через админскую папку, `exit_code`, `Cancelled`, формат канала, сторож, лог хелпера, `Timeout`; §5 — T-14-05); 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
 
 ## 1. Цель
 
@@ -133,13 +133,27 @@ fn main() -> ExitCode {
         Mode::Version => { println!("{}", version::full()); ExitCode::SUCCESS }
         Mode::ElevatedHelper { task_file, pipe } => elevation::helper_main(task_file, pipe), // без окна
         Mode::Gui => {
-            if let Err(e) = webview2::ensure_available() { webview2::show_missing_dialog(e); return ExitCode::from(1); }
-            app::run()
+            // до проверки: папка данных, язык Windows, logging::init (уточнения T-14-03)
+            match webview2::ensure_available() {          // ничего не показывает
+                Ok(Webview::Current) => {}
+                Ok(Webview::Old { version }) => webview2::show_old_dialog(&version, lang),
+                Err(_) => { webview2::show_missing_dialog(lang); return ExitCode::from(1); }
+            }
+            app::run()                                    // возвращает код: App::run_return
         }
     }
 }
 ```
 В release `#![windows_subsystem = "windows"]` (нет консоли). Хелпер ничего не пишет в консоль, только в свой лог и в канал.
+
+Уточнения (T-14-03) к §4.3 и §4.4:
+- Версию WebView2 даёт `tauri::webview_version()`: внутри та же `GetAvailableCoreWebView2BrowserVersionString(None)`, но без `unsafe` в `app/`. Версия, которая не начинается с числа, считается подходящей. На других ОС проверки нет.
+- Диалоги — `sk_core::win::dialog` (`message`, `question`, `open_page`). У `MessageBoxW` не бывает кнопок со своим текстом, поэтому вместо кнопки «Открыть страницу загрузки» текст кончается вопросом «Открыть страницу загрузки?» с кнопками «Да» и «Нет». `TaskDialogIndirect` не используется: без манифеста с Common-Controls 6 exe с ним (например, тестовый) не запускается. Страницу открывает `ShellExecuteExW` с `SEE_MASK_NOASYNC`: программа сразу завершается, а `ShellExecuteW` этого не допускает. `open_page` принимает только `https://`.
+- Старая версия (< 110) — диалог с кнопкой «ОК» и адресом в тексте, затем запуск продолжается. Русский текст — для языка Windows `ru`, для остальных английский. Оба диалога называют `savekeeper-cli.exe`.
+- `--elevated-helper` в любом месте командной строки окна (в том числе `--elevated-helper=…`) — всегда режим хелпера. Всё, кроме точной формы, которую пишет брокер, — отказ с кодом 3 без окна, в том числе лишние аргументы WebView2: процесс может иметь права администратора. Разбор общий для обоих exe — `HelperRequest` (§4.5). `--version` тоже ищется среди всех аргументов, но хелпер важнее. Остальные аргументы игнорируются.
+- `--version` пишет `version::full()` в stdout. У релизного `savekeeper.exe` нет консоли, поэтому вывод виден только при перенаправлении (`savekeeper.exe --version | more`, проверка в release job), а в самой консоли ничего не появится: к чужой консоли программа не подключается. Для людей — `savekeeper-cli.exe --version`, свойства файла и «О программе».
+- Лог окна открывается до проверки WebView2, поэтому её результат в нём есть. Папка данных ищется один раз за запуск: лог, `AppState` и `app_info` берут один ответ. Для обезличивания лога и языка диалогов служит `Environment::detect_user()` (SPEC-02 §3.3): полный `detect()` опрашивает диски, а уснувший диск отвечает через несколько секунд (NFR-01-01). Нет папки данных, неверный `SK_LOG` или другая ошибка лога — программа работает без лога.
+- `App::run` завершает процесс сам, и последние строки лога теряются, поэтому используется `App::run_return`. Ошибка запуска или создания окна пишется в лог, код выхода не 0.
 
 ### 4.5 Elevation-хелпер
 
@@ -212,6 +226,7 @@ pub struct ShellRunasBroker { /* data_dir */ }       // реализация §4
 pub struct AlreadyElevatedBroker;                     // если основной процесс уже с правами — выполняет задачу напрямую тем же кодом
 ```
 - `helper_main` — в `sk-core::win::elevation`. Её вызывают оба exe: `savekeeper.exe` (§4.4, подключается в T-14-03) и `savekeeper-cli.exe` через скрытый, не показанный в `--help` режим `--elevated-helper <task.json> --pipe <name>`. `ShellRunasBroker` запускает `current_exe`, поэтому CLI-бэкап работает без GUI. Проверки §4.5.2–§4.5.3 одинаковы.
+- Командную строку хелпера разбирает `HelperRequest::parse(args) -> Option<HelperRequest>` (`Run { task_file, pipe }` или `Malformed`), `run()` вызывает `helper_main` или возвращает код 3 (T-14-03).
 - `sk-backup` (SPEC-10 T-10-09) и `sk-restore` (SPEC-13 T-13-07) получают `&dyn ElevationBroker`. В тестах — `MockBroker`.
 - Если основной процесс уже запущен от администратора (`Environment.is_elevated`), используется `AlreadyElevatedBroker` без повторного UAC.
 
@@ -309,7 +324,7 @@ jobs:
 
 - [x] **T-14-01** — Конфиг Tauri §4.1 (`bundle.active=false`, версия из workspace, WebView data dir в `savekeeper-data/webview`), release-профиль, `crt-static`. *Зависит:* T-11-01.
 - [x] **T-14-02** — Windows manifest + VERSIONINFO для обоих exe. *Зависит:* T-14-01. *Готово, когда:* проверка `mt.exe` в CI.
-- [ ] **T-14-03** — Точка входа `main.rs` (режимы, `windows_subsystem`), проверка WebView2 + нативный диалог ru/en. Включая: `sk_core::logging::init` в режиме окна, до создания приложения. *Зависит:* T-14-01.
+- [x] **T-14-03** — Точка входа `main.rs` (режимы, `windows_subsystem`), проверка WebView2 + нативный диалог ru/en. Включая: `sk_core::logging::init` в режиме окна, до создания приложения. *Зависит:* T-14-01.
 - [x] **T-14-04** — Версионирование: `build.rs` (git hash, дата), `version::full()`, `xtask bump`, `app_info`. *Зависит:* T-12-01.
 - [x] **T-14-05** — Elevation: `ElevatedTask`, `ElevationBroker`, `ShellRunasBroker`, `AlreadyElevatedBroker`, `MockBroker`, `helper_main`, канал с ACL, nonce, job object, отмена. *Зависит:* T-02-05. *Готово, когда:* unit-тесты валидации и Windows-тест протокола с `noop`.
 - [x] **T-14-06** — Детект запуска из zip/только-для-чтения папки: `DataDirWarning` (показывает T-11-06; совместно с SPEC-01 FR-01-05). *Зависит:* T-01-04, T-11-05.

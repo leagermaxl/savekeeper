@@ -26,7 +26,6 @@ use windows::Win32::Storage::FileSystem::{
     CreateDirectoryW, CreateFileW, GetFileType, GetFinalPathNameByHandleW, CREATE_NEW,
     FILE_ATTRIBUTE_NORMAL, FILE_NAME_NORMALIZED, FILE_SHARE_NONE, FILE_TYPE_DISK,
 };
-use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::Pipes::{GetNamedPipeClientProcessId, GetNamedPipeServerProcessId};
 use windows::Win32::System::SystemInformation::{GetSystemDirectoryW, GetSystemWindowsDirectoryW};
 use windows::Win32::System::Threading::{
@@ -41,6 +40,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
 use crate::env::KnownFolder;
+use crate::win::com::Com;
 use crate::win::process::oem_code_page;
 use crate::win::{from_wide, known_folders, system, wide};
 
@@ -409,17 +409,7 @@ pub(super) enum RunasError {
 
 /// Starts `exe` through UAC without a window. Blocks until the user answers.
 pub(super) fn runas(exe: &Path, params: &[OsString]) -> Result<OwnedHandle, RunasError> {
-    struct Com;
-    impl Drop for Com {
-        fn drop(&mut self) {
-            // SAFETY: balances the successful CoInitializeEx below on the same thread.
-            unsafe { CoUninitialize() };
-        }
-    }
-    // SAFETY: no reserved argument; ShellExecuteExW may use COM on this thread.
-    let _com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
-        .is_ok()
-        .then_some(Com);
+    let _com = Com::start();
 
     let verb = wide("runas");
     let file = wide(exe);

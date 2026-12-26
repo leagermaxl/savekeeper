@@ -1,17 +1,20 @@
 //! The Tauri application: plugins, commands, events and the main window.
 
+use std::process::ExitCode;
+
 use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime};
 use tauri_specta::{collect_commands, collect_events};
 
 use crate::state::AppState;
 use crate::{commands, events, progress, window};
 
-/// Opens the main window and runs until it is closed.
-pub fn run() -> tauri::Result<()> {
-    configure(Builder::default(), AppState::load())
+/// Opens the main window and runs until it is closed. Returns, unlike `App::run`: the log
+/// must still get its last lines.
+pub fn run() -> tauri::Result<ExitCode> {
+    let code = configure(Builder::default(), AppState::load())
         .build(context())?
-        .run(on_run_event);
-    Ok(())
+        .run_return(on_run_event);
+    Ok(u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from))
 }
 
 /// The program ends, however it was closed: the last changes of the selection are not in
@@ -60,7 +63,9 @@ fn configure<R: Runtime>(builder: Builder<R>, state: AppState) -> Builder<R> {
         .setup(move |app| {
             // Without this `Event::emit` panics.
             api.mount_events(app);
-            window::prepare(app)?;
+            // Tauri answers with a panic, and its text goes to the console, not to the log.
+            window::prepare(app)
+                .inspect_err(|error| tracing::error!(%error, "the window was not created"))?;
             Ok(())
         })
         .on_window_event(window::on_event)
