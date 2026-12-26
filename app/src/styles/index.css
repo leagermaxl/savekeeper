@@ -1,0 +1,6 @@
+@import "tailwindcss" source("..");
+
+/* System colors until the color roles of SPEC-11 §4.11 (tokens.css, T-11-05). */
+:root {
+  color-scheme: light dark;
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Everything the main window may call (SPEC-11 §4.8). Never add shell, fs, http or opener.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:event:default",
+    "core:window:allow-close",
+    "dialog:allow-open",
+    "allow-app-info"
+  ]
+}

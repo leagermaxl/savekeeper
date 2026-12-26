@@ -1,0 +1,18 @@
+//! SaveKeeper GUI: a thin layer over `sk-engine` (SPEC-11).
+
+mod app;
+mod commands;
+mod error;
+mod links;
+
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    match app::run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
