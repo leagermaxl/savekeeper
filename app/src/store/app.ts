@@ -1,5 +1,7 @@
 import { create } from "zustand";
 
+import type { JobKind } from "../bindings";
+
 export type Screen =
   | "welcome"
   | "scanning"
@@ -16,7 +18,7 @@ export type SettingsTab = "general" | "search" | "ai" | "games" | "data";
 
 export interface ActiveJob {
   id: string;
-  kind: "scan" | "backup" | "add_folder" | "manifest";
+  kind: JobKind;
 }
 
 /** Which screen is open and how to leave it (SPEC-11 §4.6). */
@@ -34,6 +36,8 @@ export interface AppStore {
   openSettings: (tab?: SettingsTab) => void;
   openJournal: (recordId?: string) => void;
   goBack: () => void;
+  /** `from` is over and `to` comes instead of it, on the way back too. */
+  replace: (from: Screen, to: Screen) => void;
 }
 
 type Place = Pick<AppStore, "screen" | "back">;
@@ -67,6 +71,12 @@ export const useAppStore = create<AppStore>()((set) => ({
       const screen = back.at(-1);
       return screen === undefined ? {} : { screen, back: back.slice(0, -1) };
     });
+  },
+  replace: (from, to) => {
+    set(({ screen, back }) => ({
+      screen: screen === from ? to : screen,
+      back: back.map((it) => (it === from ? to : it)),
+    }));
   },
 }));
 

@@ -5,7 +5,9 @@ use std::thread;
 use std::time::Duration;
 
 use tauri::window::Color;
-use tauri::{App, Manager, Runtime, Theme, WebviewWindow, Window, WindowEvent};
+use tauri::{
+    App, AppHandle, Manager, Runtime, Theme, UserAttentionType, WebviewWindow, Window, WindowEvent,
+};
 
 /// Label of the only window in `tauri.conf.json`.
 pub const MAIN: &str = "main";
@@ -36,6 +38,22 @@ pub fn show<R: Runtime>(window: &WebviewWindow<R>) {
         .and_then(|visible| if visible { Ok(()) } else { window.show() });
     if let Err(error) = shown {
         eprintln!("error: cannot show the window: {error}");
+    }
+}
+
+/// Flashes the taskbar icon until the user opens the window; nothing if they are in it.
+pub fn attract_attention<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    let asked = window.is_focused().and_then(|focused| {
+        if focused {
+            return Ok(());
+        }
+        window.request_user_attention(Some(UserAttentionType::Informational))
+    });
+    if let Err(error) = asked {
+        tracing::warn!(%error, "cannot flash the taskbar icon");
     }
 }
 

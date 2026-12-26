@@ -85,6 +85,20 @@ describe("Settings, Journal and About", () => {
   });
 });
 
+test("a screen that is over is replaced, on the way back too", () => {
+  const { replace } = store.getState();
+  go("scanning");
+  replace("scanning", "results");
+  expect(place()).toBe("results");
+
+  go("scanning");
+  openJournal();
+  replace("scanning", "results");
+  expect(place()).toBe("results > journal");
+  replace("scanning", "welcome");
+  expect(place()).toBe("results > journal");
+});
+
 test("Settings open at the asked tab and never remember the last one", () => {
   openSettings("ai");
   expect(store.getState().settingsTab).toBe("ai");

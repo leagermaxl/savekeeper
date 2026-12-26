@@ -1,12 +1,15 @@
 //! Commands about scans and the start screen (SPEC-11 §4.1, §4.15).
 
 use std::io;
+use std::path::Path;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use sk_core::config::Config;
+use sk_core::env::KnownFolder;
 use sk_core::model::{CollectorToggles, LlmMode, ScanReport};
 use sk_engine::{ScanOptions, ScanSummary};
+use sk_llm::API_KEY_NAME;
 use specta::Type;
 use tauri::async_runtime::spawn_blocking;
 use tauri::{AppHandle, Runtime, State};
@@ -75,8 +78,12 @@ pub struct StartInfoDto {
     pub user_name: String,
     /// The program has administrator rights.
     pub is_elevated: bool,
+    /// Letter of the drive with Windows: it is searched in any case.
+    pub system_drive: Option<char>,
     /// Number of folders in `scan.extra_roots`.
     pub extra_roots: u32,
+    /// There is a key for the cloud AI.
+    pub cloud_key: bool,
     /// Why settings and reports will not stay next to the program.
     pub data_dir_warning: Option<DataDirWarning>,
 }
@@ -150,14 +157,16 @@ pub async fn list_recent_scans(
 }
 
 /// Opens a saved scan with the selection of the user. If it is open already, it stays as it
-/// is: its selection may be newer than the file.
+/// is: its selection may be newer than the file. Answers `busy` during a scan, and also if a
+/// scan has started or another report has been opened while it was reading.
 #[tauri::command]
 #[specta::specta]
 pub async fn load_scan(state: State<'_, AppState>, scan_id: Uuid) -> Result<(), CmdError> {
     // Otherwise the slower of two clicks on one scan could bring back the selection it has read
     // before the user changed it.
     let _one_at_a_time = state.loading.lock().await;
-    if state.report().is_some_and(|open| open.scan_id == scan_id) {
+    let before = state.before_reading()?;
+    if (before.report.as_ref()).is_some_and(|open| open.scan_id == scan_id) {
         state.jobs.forget_failed_scan();
         return Ok(());
     }
@@ -169,8 +178,7 @@ pub async fn load_scan(state: State<'_, AppState>, scan_id: Uuid) -> Result<(), 
     })
     .await
     .map_err(|error| unreadable(scan_id, &io::Error::other(error)))?;
-    state.open_report(report, selection);
-    Ok(())
+    state.open_saved(report, selection, &before)
 }
 
 /// What the start screen needs to know.
@@ -178,14 +186,31 @@ pub async fn load_scan(state: State<'_, AppState>, scan_id: Uuid) -> Result<(), 
 #[specta::specta]
 pub async fn get_start_info(state: State<'_, AppState>) -> Result<StartInfoDto, CmdError> {
     let env = state.env().await?;
-    let extra_roots = state.config().scan.extra_roots.len();
+    let config = state.config();
+    let extra_roots = config.scan.extra_roots.len();
+    let secrets = state.secrets;
+    let cloud_key =
+        spawn_blocking(move || secrets(&config.llm.cloud).get(API_KEY_NAME).is_some()).await;
     Ok(StartInfoDto {
         machine_name: env.machine_name.clone(),
         user_name: env.user_name.clone(),
         is_elevated: env.is_elevated,
+        system_drive: env.known_folder(KnownFolder::WinDir).and_then(drive_letter),
+        cloud_key: cloud_key.unwrap_or_else(|error| {
+            tracing::error!(%error, "the search for the cloud key crashed");
+            false
+        }),
         extra_roots: u32::try_from(extra_roots).unwrap_or(u32::MAX),
         data_dir_warning: None,
     })
+}
+
+/// `C` for `C:\Windows`.
+fn drive_letter(path: &Path) -> Option<char> {
+    let path = path.to_string_lossy();
+    let mut chars = path.strip_prefix(r"\\?\").unwrap_or(&path).chars();
+    let letter = chars.next().filter(char::is_ascii_alphabetic)?;
+    (chars.next() == Some(':')).then(|| letter.to_ascii_uppercase())
 }
 
 /// A saved report of this user. The file name comes from a [`Uuid`], so it cannot lead out of

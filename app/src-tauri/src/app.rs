@@ -30,6 +30,8 @@ fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
 pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
     tauri_specta::Builder::new()
         .commands(collect_commands![
+            commands::config::get_config,
+            commands::config::llm_health_check,
             commands::jobs::cancel_job,
             commands::jobs::get_scan_progress,
             commands::scan::get_report,
@@ -41,6 +43,7 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             commands::selection::reset_selection,
             commands::selection::update_selection,
             commands::system::app_info,
+            commands::system::list_drives,
             commands::window::show_window::<tauri::Wry>,
         ])
         .events(collect_events![

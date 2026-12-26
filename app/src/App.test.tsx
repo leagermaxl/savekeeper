@@ -1,12 +1,12 @@
-import { mockIPC } from "@tauri-apps/api/mocks";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, test } from "vitest";
 
 import { App } from "./App";
-import type { AppInfoDto, CmdError } from "./bindings";
+import type { AppInfoDto } from "./bindings";
 import { applyLanguage } from "./i18n";
 import { SCREENS } from "./screens";
 import { useAppStore, type Screen } from "./store/app";
+import { backend, refuse } from "./test-backend";
 
 const answer: AppInfoDto = {
   info: {
@@ -26,8 +26,7 @@ const press = (name: string) => {
 
 beforeEach(() => {
   applyLanguage("en");
-  useAppStore.setState(useAppStore.getInitialState(), true);
-  mockIPC(() => answer);
+  backend({ app_info: answer });
 });
 
 test("every screen takes the focus to its title", () => {
@@ -99,17 +98,7 @@ test("About shows the version from app_info", async () => {
 });
 
 test("a failed command is shown as text", async () => {
-  const failure: CmdError = {
-    code: "no_data_dir",
-    message_key: "error.no_data_dir",
-    args: {},
-    journal_id: null,
-  };
-  mockIPC(() => {
-    // The backend rejects with this object, not with an Error.
-    // eslint-disable-next-line @typescript-eslint/only-throw-error
-    throw failure;
-  });
+  backend({ app_info: refuse("no_data_dir") });
   render(<App />);
   press("About");
   expect((await screen.findByRole("alert")).textContent).toMatch(/^There is no folder/);

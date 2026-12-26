@@ -7,7 +7,7 @@ use specta::Type;
 use tauri_specta::Event;
 
 use crate::error::CmdError;
-use crate::jobs::JobId;
+use crate::jobs::{JobId, JobKind};
 
 /// `sk://event`: an event of the engine with the job it belongs to.
 #[derive(Debug, Clone, PartialEq, Serialize, Type, Event)]
@@ -25,6 +25,8 @@ pub struct JobEvent {
 pub struct JobFinished {
     /// The job.
     pub job: JobId,
+    /// What it did. A page that was reloaded does not know its job by the id.
+    pub kind: JobKind,
     /// How it ended.
     pub outcome: JobOutcome,
     /// Why it failed; only with [`JobOutcome::Error`].

@@ -28,6 +28,8 @@ serde = { workspace = true, features = ["rc"] }
 sk-backup.workspace = true
 sk-core.workspace = true
 sk-engine.workspace = true
+# `llm_health_check` and whether there is a cloud key.
+sk-llm.workspace = true
 specta.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true

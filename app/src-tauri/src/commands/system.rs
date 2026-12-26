@@ -3,8 +3,10 @@
 use std::collections::BTreeMap;
 
 use serde::Serialize;
+use sk_core::env::DriveInfo;
 use sk_core::version::AppInfo;
 use specta::Type;
+use tauri::async_runtime::spawn_blocking;
 
 use crate::error::CmdError;
 use crate::links::AppLink;
@@ -27,4 +29,16 @@ pub async fn app_info() -> Result<AppInfoDto, CmdError> {
         info: AppInfo::new(&data_dir()?),
         links: AppLink::addresses(env!("CARGO_PKG_REPOSITORY")),
     })
+}
+
+/// The drives as they are now (SPEC-11 §4.1): the page asks again when the user comes back to
+/// the window, an external disk may have been plugged in.
+#[tauri::command]
+#[specta::specta]
+pub async fn list_drives() -> Result<Vec<DriveInfo>, CmdError> {
+    let drives = spawn_blocking(sk_core::env::list_drives).await;
+    Ok(drives.unwrap_or_else(|error| {
+        tracing::error!(%error, "the list of drives crashed");
+        Vec::new()
+    }))
 }

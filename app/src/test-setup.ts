@@ -1,8 +1,22 @@
 import { clearMocks } from "@tauri-apps/api/mocks";
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach } from "vitest";
 
-afterEach(() => {
+import { queryClient } from "./api/queries";
+import { useAppStore } from "./store/app";
+import { useJobStore } from "./store/job";
+import { useScanChoice } from "./store/scan-choice";
+
+beforeEach(() => {
+  useAppStore.setState(useAppStore.getInitialState(), true);
+  useJobStore.setState(useJobStore.getInitialState(), true);
+  useScanChoice.setState(useScanChoice.getInitialState(), true);
+});
+
+afterEach(async () => {
   cleanup();
+  queryClient.clear();
+  // The page stops listening to events a moment later, that needs the mock.
+  await new Promise((resolve) => setImmediate(resolve));
   clearMocks();
 });

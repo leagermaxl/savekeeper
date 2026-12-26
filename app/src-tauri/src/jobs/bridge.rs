@@ -76,6 +76,7 @@ where
         cancel: begun.cancel.clone(),
         changed: begun.changed,
         crashed: spec.crashed,
+        kind: spec.kind,
     };
     let work = async move {
         for ended in begun.wait_for {
@@ -103,6 +104,7 @@ struct Bridge<R: Runtime> {
     cancel: CancellationToken,
     changed: Arc<Notify>,
     crashed: CmdError,
+    kind: JobKind,
 }
 
 impl<R: Runtime> Bridge<R> {
@@ -137,11 +139,21 @@ impl<R: Runtime> Bridge<R> {
         if error.is_some() {
             self.show_progress(&mut feed);
         }
+        self.finished(outcome, error);
+    }
+
+    /// The last event of the job. The user who has left for another window learns that a scan
+    /// is over from the taskbar (SPEC-11 §4.18).
+    fn finished(&self, outcome: JobOutcome, error: Option<CmdError>) {
         self.emit(&JobFinished {
             job: self.id,
+            kind: self.kind,
             outcome,
             error,
         });
+        if self.kind == JobKind::Scan && outcome != JobOutcome::Cancelled {
+            crate::window::attract_attention(&self.app);
+        }
     }
 
     /// Ends the job after a panic of [`Self::run`], unless the panic came after the end.
@@ -150,11 +162,7 @@ impl<R: Runtime> Bridge<R> {
         self.cancel.cancel();
         let error = Some(self.crashed.clone());
         if self.jobs(|jobs| jobs.end(self.id, error.as_ref(), Instant::now())) {
-            self.emit(&JobFinished {
-                job: self.id,
-                outcome: JobOutcome::Error,
-                error,
-            });
+            self.finished(JobOutcome::Error, error);
         }
     }
 

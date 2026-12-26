@@ -6,6 +6,13 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
+	/**  The config in use. It has no secrets: the cloud key is kept elsewhere. */
+	getConfig: () => __TAURI_INVOKE<Config>("get_config"),
+	/**
+	 *  Whether the AI of `mode` answers and has its model. Nothing is sent to it but the question;
+	 *  a server that does not answer is a result, not an error.
+	 */
+	llmHealthCheck: (mode: LlmMode) => __TAURI_INVOKE<LlmHealth>("llm_health_check", { mode }),
 	/**
 	 *  Asks a job to stop. It ends with `sk://job-finished`, usually with the outcome
 	 *  `cancelled`. A job that has already ended needs nothing: that is not an error.
@@ -42,7 +49,8 @@ export const commands = {
 	listRecentScans: () => __TAURI_INVOKE<ScanSummaryDto[]>("list_recent_scans"),
 	/**
 	 *  Opens a saved scan with the selection of the user. If it is open already, it stays as it
-	 *  is: its selection may be newer than the file.
+	 *  is: its selection may be newer than the file. Answers `busy` during a scan, and also if a
+	 *  scan has started or another report has been opened while it was reading.
 	 */
 	loadScan: (scanId: string) => __TAURI_INVOKE<null>("load_scan", { scanId }),
 	/**  Starts a scan. Until it succeeds the open report stays open. */
@@ -61,6 +69,11 @@ export const commands = {
 	updateSelection: (changes: SelectionChange[]) => __TAURI_INVOKE<SelectionTotals>("update_selection", { changes }),
 	/**  What the program is: version, build, data folder and links («About», SPEC-11 §4.19). */
 	appInfo: () => __TAURI_INVOKE<AppInfoDto>("app_info"),
+	/**
+	 *  The drives as they are now (SPEC-11 §4.1): the page asks again when the user comes back to
+	 *  the window, an external disk may have been plugged in.
+	 */
+	listDrives: () => __TAURI_INVOKE<DriveInfo[]>("list_drives"),
 	/**
 	 *  Shows the window, which starts hidden: the page calls it after its first paint
 	 *  (SPEC-11 §4.11). A failure is only logged: a hidden page has nobody to tell about it.
@@ -768,11 +781,24 @@ export type JobEvent = {
 export type JobFinished = {
 	/**  The job. */
 	job: string,
+	/**  What it did. A page that was reloaded does not know its job by the id. */
+	kind: JobKind,
 	/**  How it ended. */
 	outcome: JobOutcome,
 	/**  Why it failed; only with [`JobOutcome::Error`]. */
 	error: CmdError | null,
 };
+
+/**  What a job does. */
+export type JobKind = 
+/**  Scan of the computer. */
+"scan" | 
+/**  Backup of the selection. */
+"backup" | 
+/**  Measuring a folder of the user. */
+"add_folder" | 
+/**  Download of the game database. */
+"manifest";
 
 /**  How a job ended. */
 export type JobOutcome = 
@@ -864,6 +890,54 @@ export type LlmConfig = {
 	/**  Minimum confidence to apply a classification. */
 	min_confidence_to_apply: number,
 };
+
+/**  Health of the provider of one `llm.mode`, for the settings screen. */
+export type LlmHealth = {
+	/**  The checked mode. */
+	mode: LlmMode,
+	/**  Outcome. */
+	status: LlmHealthStatus,
+	/**
+	 *  `"ollama" | "openai_compat" | "anthropic" | "mock"`; `None` when no
+	 *  classifier was built (`off`, no key, invalid config).
+	 */
+	provider: string | null,
+	/**  Model id; `None` when no classifier was built. */
+	model: string | null,
+	/**  Data stays on this machine; `None` when no classifier was built. */
+	is_local: boolean | null,
+	/**  Duration of the check, when the provider answered. */
+	latency_ms: number | null,
+	/**  Server version (Ollama `/api/version`). */
+	server_version: string | null,
+	/**  `ollama pull <model>` for [`LlmHealthStatus::ModelMissing`] on Ollama. */
+	pull_command: string | null,
+	/**
+	 *  Error message for `unreachable`, `auth_failed` and `error`; never holds
+	 *  a URL or a key.
+	 */
+	error: string | null,
+};
+
+/**  Outcome of [`llm_health`]; the UI text is `llm.health.<status>`. */
+export type LlmHealthStatus = 
+/**  `mode = off`: nothing was checked, no request was made. */
+"off" | 
+/**  The provider answered and the model is available. */
+"ok" | 
+/**
+ *  The provider answered but the model is not installed / not found
+ *  ([`LlmHealth::pull_command`] for Ollama).
+ */
+"model_missing" | 
+/**  No connection, timeout, invalid endpoint or not a server of this kind. */
+"unreachable" | 
+/**  `mode = cloud` without a stored API key (issue `llm.no_api_key`). */
+"no_api_key" | 
+/**  The provider rejected the key (401/403). */
+"auth_failed" | 
+/**  Any other failure (429, 5xx, bad answer); see [`LlmHealth::error`]. */
+"error";
 
 /**
  *  LLM classification mode: `llm.mode` in the config (SPEC-01 §4.8.2) and
@@ -1265,8 +1339,12 @@ export type StartInfoDto = {
 	user_name: string,
 	/**  The program has administrator rights. */
 	is_elevated: boolean,
+	/**  Letter of the drive with Windows: it is searched in any case. */
+	system_drive: string | null,
 	/**  Number of folders in `scan.extra_roots`. */
 	extra_roots: number,
+	/**  There is a key for the cloud AI. */
+	cloud_key: boolean,
 	/**  Why settings and reports will not stay next to the program. */
 	data_dir_warning: DataDirWarning | null,
 };

@@ -1,0 +1,34 @@
+import { expect, test } from "vitest";
+
+import { age, formatDuration, formatList } from "./format";
+
+/** Intl puts narrow and no-break spaces in places that differ between versions. */
+const plain = (text: string) => text.replace(/\s/g, " ");
+
+test.each([
+  [0, "0 с", "0 sec"],
+  [999, "0 с", "0 sec"],
+  [59_999, "59 с", "59 sec"],
+  [134_000, "2 мин 14 с", "2 min 14 sec"],
+  [3_600_000, "1 ч 0 мин 0 с", "1 hr 0 min 0 sec"],
+  [-5, "0 с", "0 sec"],
+])("%d ms", (ms, ru, en) => {
+  expect(plain(formatDuration(ms, "ru"))).toBe(ru);
+  expect(plain(formatDuration(ms, "en"))).toBe(en);
+});
+
+test("lists", () => {
+  expect(formatList(["C:"], "ru")).toBe("C:");
+  expect(formatList(["C:", "D:"], "ru")).toBe("C: и D:");
+  expect(formatList(["C:", "D:", "E:"], "ru")).toBe("C:, D: и E:");
+  expect(formatList(["C:", "D:"], "en")).toBe("C: and D:");
+});
+
+test("the age of a scan: 24 hours, then by the calendar", () => {
+  const now = new Date(2026, 5, 10, 12, 0);
+  expect(age(new Date(2026, 5, 10, 0, 0), now)).toBe("today");
+  expect(age(new Date(2026, 5, 9, 12, 0), now)).toBe("yesterday");
+  expect(age(new Date(2026, 5, 9, 11, 59), now)).toBe("old");
+  expect(age(new Date(2026, 5, 10, 13, 0), now)).toBe("today");
+  expect(age(new Date(2026, 5, 11, 1, 0), now)).toBe("old");
+});

@@ -10,11 +10,14 @@ pub mod scan;
 pub mod test_page;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use serde::Serialize;
 use sk_core::events::Event;
 use sk_core::CancellationToken;
+use specta::Type;
 use tokio::sync::Notify;
 use uuid::Uuid;
 
@@ -27,7 +30,8 @@ pub use bridge::{start, JobError, JobSpec};
 pub type JobId = Uuid;
 
 /// What a job does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
 pub enum JobKind {
     /// Scan of the computer.
     Scan,
@@ -82,7 +86,11 @@ struct Begun {
 
 /// Jobs that are running, and the last scan if it failed.
 #[derive(Default)]
-pub struct Jobs(Mutex<HashMap<JobId, JobHandle>>);
+pub struct Jobs {
+    jobs: Mutex<HashMap<JobId, JobHandle>>,
+    /// Number of scans started so far. It is used only under the lock of `jobs`.
+    scans: AtomicU64,
+}
 
 impl Jobs {
     /// Registers a new job, or answers `busy`.
@@ -121,6 +129,9 @@ impl Jobs {
             progress,
         };
         jobs.insert(begun.id, handle);
+        if kind == JobKind::Scan {
+            self.scans.fetch_add(1, Ordering::Relaxed);
+        }
         Ok(begun)
     }
 
@@ -159,8 +170,29 @@ impl Jobs {
 
     /// Forgets the failed scan: its error is no longer of interest.
     pub fn forget_failed_scan(&self) {
-        self.lock()
-            .retain(|_, job| !(job.kind == JobKind::Scan && job.ended.is_cancelled()));
+        forget_failed_scan(&mut self.lock());
+    }
+
+    /// Number of scans started so far, or `busy` while one is running.
+    pub fn scans(&self) -> Result<u64, CmdError> {
+        let jobs = self.lock();
+        let is_running = |job: &JobHandle| job.kind == JobKind::Scan && !job.ended.is_cancelled();
+        if jobs.values().any(is_running) {
+            return Err(CmdError::new("busy"));
+        }
+        Ok(self.scans.load(Ordering::Relaxed))
+    }
+
+    /// Opens a report with `open`, or answers `busy` if a scan has started since
+    /// [`Jobs::scans`] gave `scans`. No scan starts meanwhile. Forgets the failed scan.
+    pub fn open_after_scans(&self, scans: u64, open: impl FnOnce()) -> Result<(), CmdError> {
+        let mut jobs = self.lock();
+        if self.scans.load(Ordering::Relaxed) != scans {
+            return Err(CmdError::new("busy"));
+        }
+        forget_failed_scan(&mut jobs);
+        open();
+        Ok(())
     }
 
     /// Takes an event of the job into its progress.
@@ -199,8 +231,12 @@ impl Jobs {
 
     fn lock(&self) -> MutexGuard<'_, HashMap<JobId, JobHandle>> {
         // Every change is complete before anything that could panic.
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.jobs.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+fn forget_failed_scan(jobs: &mut HashMap<JobId, JobHandle>) {
+    jobs.retain(|_, job| !(job.kind == JobKind::Scan && job.ended.is_cancelled()));
 }
 
 #[cfg(test)]

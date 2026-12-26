@@ -3,13 +3,14 @@
 //! value the UI can show without interpreting [`LlmError`].
 
 use serde::Serialize;
+use specta::Type;
 
 use crate::recommended::ollama_pull_command;
 use crate::runner::setup;
 use crate::{Classifier, LlmConfig, LlmError, LlmMode, SecretStore, OLLAMA_PROVIDER};
 
 /// Outcome of [`llm_health`]; the UI text is `llm.health.<status>`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum LlmHealthStatus {
     /// `mode = off`: nothing was checked, no request was made.
@@ -30,7 +31,7 @@ pub enum LlmHealthStatus {
 }
 
 /// Health of the provider of one `llm.mode`, for the settings screen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub struct LlmHealth {
     /// The checked mode.

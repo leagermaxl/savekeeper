@@ -33,6 +33,8 @@ rustls.workspace = true
 # Parsing the model response (SPEC-08 §4.6).
 serde_json.workspace = true
 sk-core.workspace = true
+# TypeScript types of what the UI shows (SPEC-11 §4.1).
+specta.workspace = true
 # `LlmError` (SPEC-08 §4.1).
 thiserror.workspace = true
 # Truncating summary timestamps to the day (SPEC-08 §4.3, §4.7).

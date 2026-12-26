@@ -1,22 +1,26 @@
 //! What the program holds while it runs (SPEC-11 §4.3).
 //!
 //! The locks are never held across an `await` or while an event is being sent; only
-//! [`AppState::loading`] is made for that. Whoever needs both the report and the selection
-//! takes the report first.
+//! [`AppState::loading`] is made for that. Whoever needs several takes the report first, then
+//! the selection, then the jobs.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, PoisonError, RwLock};
 
-use sk_core::config::{Config, ConfigWarning, DataDir, LoadedConfig};
+use sk_core::config::{CloudLlmConfig, Config, ConfigWarning, DataDir, LoadedConfig};
 use sk_core::env::Environment;
 use sk_core::model::{FindingId, ScanReport};
+use sk_llm::{FallbackStore, SecretStore};
 use tauri::async_runtime::spawn_blocking;
 use tokio::sync::{Mutex, OnceCell};
 
 use crate::error::CmdError;
 use crate::jobs::Jobs;
 use crate::selection::{SelectionFiles, SelectionTotals};
+
+/// Where the cloud key of a config is looked for.
+pub type Secrets = fn(&CloudLlmConfig) -> Box<dyn SecretStore>;
 
 /// State shared by all commands and jobs.
 pub struct AppState {
@@ -27,6 +31,8 @@ pub struct AppState {
     /// What happened to the config file.
     #[cfg_attr(not(test), expect(dead_code, reason = "Settings, T-11-14"))]
     pub config_file: ConfigFileState,
+    /// The key of the cloud AI; tests replace the Credential Manager of the real user.
+    pub secrets: Secrets,
     /// The environment for what is not a scan: every scan detects its own. See
     /// [`AppState::env`].
     pub env: OnceCell<Arc<Environment>>,
@@ -40,6 +46,14 @@ pub struct AppState {
     pub loading: Mutex<()>,
     /// Running jobs, and the last failed scan.
     pub jobs: Jobs,
+}
+
+/// What was open when the reading of a saved scan began. See [`AppState::open_saved`].
+pub struct Before {
+    /// The open report.
+    pub report: Option<Arc<ScanReport>>,
+    /// Number of scans started so far.
+    scans: u64,
 }
 
 /// What happened to the config file when the program started (SPEC-11 §4.1).
@@ -86,6 +100,7 @@ impl AppState {
             data_dir,
             config: RwLock::new(Arc::new(config)),
             config_file,
+            secrets: |cloud| Box::new(FallbackStore::for_cloud(cloud)),
             env: OnceCell::new(),
             current_report: RwLock::default(),
             selection: RwLock::default(),
@@ -182,6 +197,40 @@ impl AppState {
             .write()
             .unwrap_or_else(PoisonError::into_inner) = selection;
         *current = Some(Arc::new(report));
+    }
+
+    /// To be called before a saved scan is read, or answers `busy` while a scan is running.
+    pub fn before_reading(&self) -> Result<Before, CmdError> {
+        let scans = self.jobs.scans()?;
+        let report = self.report();
+        Ok(Before { report, scans })
+    }
+
+    /// [`AppState::open_report`] with what was read from the disk since `before`. Answers
+    /// `busy` and changes nothing if a scan has started or another report has been opened
+    /// meanwhile: a backup must not run with a selection that the user does not see
+    /// (SPEC-11 §4.1).
+    pub fn open_saved(
+        &self,
+        report: ScanReport,
+        selection: BTreeSet<FindingId>,
+        before: &Before,
+    ) -> Result<(), CmdError> {
+        let mut current = self
+            .current_report
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        if current.as_ref().map(Arc::as_ptr) != before.report.as_ref().map(Arc::as_ptr) {
+            return Err(CmdError::new("busy"));
+        }
+        let mut current_selection = self
+            .selection
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.jobs.open_after_scans(before.scans, || {
+            *current_selection = selection;
+            *current = Some(Arc::new(report));
+        })
     }
 }
 

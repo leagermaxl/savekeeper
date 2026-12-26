@@ -3,10 +3,108 @@
     "back": "Back"
   },
   "welcome": {
-    "title": "Find what matters before reinstalling Windows"
+    "title": "Find what matters before reinstalling Windows",
+    "scope": "Game saves, app settings, your files.",
+    "read_only": "The scan only reads files and changes nothing.",
+    "profile": "Computer {{machine}}, user {{user}}",
+    "other_users": "Other Windows users are not checked.",
+    "more": "Learn more",
+    "other_users_how": "To check another user, sign in to Windows as that user and run SaveKeeper there.",
+    "elevated": "Running as administrator. Make sure this is the right user.",
+    "start": "Start scan",
+    "nothing": "Choose what to search for",
+    "change": "Change",
+    "collapse": "Collapse",
+    "data_dir": {
+      "inside_zip": "SaveKeeper is running from a ZIP file. Extract it, or settings and reports won't stay next to it.",
+      "not_writable": "This folder is read-only. Settings and reports will be kept in the Windows profile and lost when Windows is reinstalled."
+    },
+    "summary": {
+      "all": "Searching for everything.",
+      "without": "Not searching for: {{list}}.",
+      "drive": "Your files: on drive {{drives}}.",
+      "drives": "Your files: on drives {{drives}}.",
+      "extra_roots": "Plus folders from settings: {{count, number}}.",
+      "llm": {
+        "off": "AI is off.",
+        "local": "AI on this PC.",
+        "cloud": "Cloud AI."
+      }
+    },
+    "without": {
+      "games": "game saves and settings",
+      "rules": "app settings",
+      "system": "Windows settings and the app list",
+      "heuristics": "your files, projects and unknown folders"
+    },
+    "what": {
+      "title": "What to search for",
+      "games": "Game saves and settings",
+      "rules": "App settings",
+      "system": "Windows settings and the app list",
+      "heuristics": "Your files, projects and unknown folders"
+    },
+    "where": {
+      "title": "Where to search:",
+      "system": "Windows is here",
+      "removable": "removable",
+      "hint": "Games and known apps are searched for on all drives"
+    },
+    "ai": {
+      "title": "AI analysis",
+      "off": "Off",
+      "local": "On this PC",
+      "cloud": "Cloud",
+      "cloud_no_key": "Cloud: a key is needed,",
+      "checking": "Checking the connection…",
+      "unavailable": "Unavailable. {{reason}}. The scan will run without AI."
+    },
+    "previous": {
+      "today": "Previous scan: today at {{time}}",
+      "yesterday": "Previous scan: yesterday at {{time}}",
+      "old": "Scan from {{date}}. Files may have changed since then",
+      "findings_one": "{{count, number}} finding",
+      "findings_other": "{{count, number}} findings",
+      "open": "Open"
+    }
   },
   "scan": {
-    "title": "Scanning"
+    "title": "Scanning",
+    "hint": "You can minimize this window. The taskbar icon will flash when the scan is done.",
+    "stage": {
+      "known": {
+        "apps": "Apps",
+        "games": "Games",
+        "windows": "Windows settings",
+        "apps_games": "Apps and games",
+        "apps_windows": "Apps and Windows settings",
+        "games_windows": "Games and Windows settings",
+        "all": "Apps, games and Windows settings"
+      },
+      "folders": "Your files and unknown folders",
+      "sizes": "Measuring sizes",
+      "ai": "AI analysis"
+    },
+    "state": {
+      "done": "done",
+      "running": "in progress",
+      "pending": "waiting",
+      "skipped": "Skipped"
+    },
+    "checked": "Files and folders checked: {{count, number}}",
+    "of": "{{done, number}} of {{total, number}}",
+    "found": "Found: {{count, number}}",
+    "elapsed": "Elapsed: {{time}}",
+    "slow": "This step is taking longer than usual. The scan is still running.",
+    "waiting_cloud": "Waiting for your decision",
+    "finishing": "Preparing results…",
+    "stop": "Stop",
+    "stop_question": "Stop the scan? What was found will not be saved.",
+    "keep_going": "Keep scanning",
+    "stopping": "Stopping…",
+    "failed": "The scan did not finish",
+    "retry": "Try again",
+    "to_start": "Back to start"
   },
   "results": {
     "title": "Results"
