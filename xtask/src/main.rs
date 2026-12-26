@@ -5,6 +5,7 @@ mod bump;
 mod check_deps;
 mod deps_rules;
 mod fixtures;
+mod i18n_check;
 
 use anyhow::bail;
 use clap::{Parser, Subcommand};
@@ -55,7 +56,7 @@ impl Command {
             Command::Fixtures(_) => None,
             Command::CheckDeps => None,
             Command::Bindings => None,
-            Command::I18nCheck => Some("T-12-09"),
+            Command::I18nCheck => None,
             Command::LlmEval => Some("T-12-12"),
             Command::Dist => Some("SPEC-14"),
             Command::Bump(_) => None,
@@ -68,6 +69,7 @@ fn run(command: &Command) -> anyhow::Result<()> {
         Command::Bindings => bindings::run(),
         Command::CheckDeps => check_deps::run(),
         Command::Fixtures(args) => fixtures::run(args),
+        Command::I18nCheck => i18n_check::run(),
         Command::Bump(args) => bump::run(args),
         stub => bail!(
             "`cargo xtask {}` is not implemented yet ({})",

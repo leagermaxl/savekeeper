@@ -83,3 +83,25 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # `+1.93` overrides the `stable` channel from rust-toolchain.toml.
       - run: cargo +1.93 check --workspace --exclude savekeeper-app --locked
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      # The version of pnpm is `packageManager` in app/package.json.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - run: pnpm -C app install --frozen-lockfile
+      - run: pnpm -C app lint
+      - run: pnpm -C app typecheck
+      - run: pnpm -C app test -- --run
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask i18n-check

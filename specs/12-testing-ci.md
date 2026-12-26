@@ -285,7 +285,7 @@ jobs:
 - [x] **T-12-06** — Генератор фикстур (`cargo xtask fixtures`) + остальные ключи §4.3 (`launchers`, `git`, `sample`, `attrs`) в общем материализаторе + кэш `target/fixtures-cache` в `FakeProfile::load` + профили `empty`, `gamer`, `developer` + `samples/` + шаг `cargo xtask fixtures` в `ci.yml`. *Зависит:* T-12-05, T-12-02. *Готово, когда:* тест детерминизма §6 на `FakeProfile::load("gamer")`.
 - [x] **T-12-07** — Профили `office`, `messy`, `huge` + `expected/*.findings.yaml`. *Зависит:* T-12-06, фаза P1.
 - [x] **T-12-08** — Ручной чек-лист `specs/checklists/reference-machine.md`. *Зависит:* —.
-- [ ] **T-12-09** — CI job `frontend` + `xtask i18n-check`, включая таблицу видов Журнала. *Зависит:* T-11-02, T-01-10.
+- [x] **T-12-09** — CI job `frontend` + `xtask i18n-check`, включая таблицу видов Журнала. *Зависит:* T-11-02, T-01-10.
 - [ ] **T-12-10** — CI job `build-windows` (артефакт exe). *Зависит:* T-11-01.
 - [ ] **T-12-11** — E2E: feature `e2e` (`SK_E2E_PROFILE`, `SK_E2E_OUT`, `SK_LANG`), WebdriverIO + tauri-driver, smoke-сценарий §4.7, `nightly.yml`. *Зависит:* T-11-11, T-12-06.
 - [ ] **T-12-12** — LLM eval: датасет ≥ 150 примеров, `xtask llm-eval`, `ReplayProvider`-кассеты. *Зависит:* SPEC-08 (провайдеры), T-12-07.

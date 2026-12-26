@@ -8504,6 +8504,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sk-engine",
  "sk-testkit",
  "tempfile",
 ]

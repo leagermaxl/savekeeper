@@ -14,6 +14,8 @@ clap.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# `KNOWN_KEYS` and the kinds of `i18n-check`; without the embedded game manifest.
+sk-engine.workspace = true
 sk-testkit.workspace = true
 
 [dev-dependencies]
