@@ -7,6 +7,11 @@ import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 export const commands = {
 	/**  What the program is: version, build, data folder and links («About», SPEC-11 §4.19). */
 	appInfo: () => __TAURI_INVOKE<AppInfoDto>("app_info"),
+	/**
+	 *  Shows the window, which starts hidden: the page calls it after its first paint
+	 *  (SPEC-11 §4.11). A failure is only logged: a hidden page has nobody to tell about it.
+	 */
+	showWindow: () => __TAURI_INVOKE<null>("show_window"),
 };
 
 /* Types */

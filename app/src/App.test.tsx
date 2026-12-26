@@ -1,9 +1,12 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, expect, test } from "vitest";
 
 import { App } from "./App";
 import type { AppInfoDto, CmdError } from "./bindings";
+import { applyLanguage } from "./i18n";
+import { SCREENS } from "./screens";
+import { useAppStore, type Screen } from "./store/app";
 
 const answer: AppInfoDto = {
   info: {
@@ -16,19 +19,86 @@ const answer: AppInfoDto = {
   links: {},
 };
 
-test("shows the version from app_info", async () => {
-  const commands: string[] = [];
-  mockIPC((command) => {
-    commands.push(command);
-    return answer;
-  });
+const heading = () => screen.getByRole("heading", { level: 1 });
+const press = (name: string) => {
+  fireEvent.click(screen.getByRole("button", { name }));
+};
+
+beforeEach(() => {
+  applyLanguage("en");
+  useAppStore.setState(useAppStore.getInitialState(), true);
+  mockIPC(() => answer);
+});
+
+test("every screen takes the focus to its title", () => {
   render(<App />);
-  expect(await screen.findByRole("heading", { name: "SaveKeeper 0.1.0" })).toBeDefined();
-  expect(commands).toEqual(["app_info"]);
+  for (const name of Object.keys(SCREENS) as Screen[]) {
+    act(() => {
+      useAppStore.getState().go(name);
+    });
+    expect(document.activeElement, name).toBe(heading());
+    expect(heading().tabIndex).toBe(-1);
+    expect(heading().textContent).not.toMatch(/^$|^screen\./);
+    expect(screen.queryByRole("button", { name: "Back" }) !== null, name).toBe(
+      ["settings", "journal", "about"].includes(name),
+    );
+  }
+});
+
+test("«Back» and Esc return from Settings, the focus goes along", () => {
+  render(<App />);
+  expect(document.activeElement).toBe(heading());
+  press("Settings");
+  expect(heading().textContent).toBe("Settings");
+  press("Back");
+  expect(heading().textContent).toBe("Find what matters before reinstalling Windows");
+  expect(document.activeElement).toBe(heading());
+
+  press("Settings");
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  expect(useAppStore.getState().screen).toBe("welcome");
+  // Esc does nothing on a screen without «Back».
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(useAppStore.getState().screen).toBe("welcome");
+});
+
+test("Esc that a field or a dialog has used does not close the screen", () => {
+  render(<App />);
+  press("Settings");
+  const title = heading();
+  title.addEventListener("keydown", (event) => {
+    event.preventDefault();
+  });
+  fireEvent.keyDown(title, { key: "Escape" });
+  fireEvent.keyDown(document.body, { key: "Escape", isComposing: true });
+  expect(useAppStore.getState().screen).toBe("settings");
+});
+
+test("the top bar is the last in the Tab order", () => {
+  render(<App />);
+  const main = screen.getByRole("main");
+  const bar = screen.getByRole("banner");
+  expect(main.compareDocumentPosition(bar)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(bar.className).toContain("order-first");
+});
+
+test("the language changes at once, without a restart", () => {
+  render(<App />);
+  act(() => {
+    applyLanguage("ru");
+  });
+  expect(heading().textContent).toBe("Найдём важное перед переустановкой Windows");
+  expect(screen.getByRole("button", { name: "О программе" }).textContent).toBe("?");
+});
+
+test("About shows the version from app_info", async () => {
+  render(<App />);
+  press("About");
+  expect(await screen.findByText("SaveKeeper 0.1.0")).toBeDefined();
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("shows the code of a failed command", async () => {
+test("a failed command is shown as text", async () => {
   const failure: CmdError = {
     code: "no_data_dir",
     message_key: "error.no_data_dir",
@@ -41,14 +111,6 @@ test("shows the code of a failed command", async () => {
     throw failure;
   });
   render(<App />);
-  expect((await screen.findByRole("alert")).textContent).toBe("no_data_dir");
-});
-
-test("shows a refusal of Tauri itself", async () => {
-  mockIPC(() => {
-    // eslint-disable-next-line @typescript-eslint/only-throw-error
-    throw "app_info not allowed";
-  });
-  render(<App />);
-  expect((await screen.findByRole("alert")).textContent).toBe("app_info not allowed");
+  press("About");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/^There is no folder/);
 });

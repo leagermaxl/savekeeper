@@ -6,6 +6,7 @@ mod bindings;
 mod commands;
 mod error;
 mod links;
+mod window;
 
 use std::process::ExitCode;
 

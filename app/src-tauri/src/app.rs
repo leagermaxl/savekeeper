@@ -3,7 +3,7 @@
 use tauri::{Builder, Context, Runtime};
 use tauri_specta::{collect_commands, collect_events};
 
-use crate::commands;
+use crate::{commands, window};
 
 /// Opens the main window and runs until it is closed.
 pub fn run() -> tauri::Result<()> {
@@ -17,7 +17,10 @@ pub fn run() -> tauri::Result<()> {
 /// SPEC-11 §4.8.
 pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
     tauri_specta::Builder::new()
-        .commands(collect_commands![commands::system::app_info])
+        .commands(collect_commands![
+            commands::system::app_info,
+            commands::window::show_window::<tauri::Wry>,
+        ])
         .events(collect_events![])
 }
 
@@ -30,8 +33,10 @@ fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
         .setup(move |app| {
             // Without this `Event::emit` panics.
             api.mount_events(app);
+            window::prepare(app)?;
             Ok(())
         })
+        .on_window_event(window::on_event)
 }
 
 /// `tauri.conf.json`, the capabilities and, in a production build, the frontend.

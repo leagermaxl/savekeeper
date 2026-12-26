@@ -19,5 +19,7 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/test-setup.ts"],
+    // Without this `*.css?raw` is empty, and `styles/tokens.test.ts` reads the colors.
+    css: { include: [/\.css\?raw$/] },
   },
 });

@@ -1,6 +1,74 @@
 @import "tailwindcss" source("..");
+@import "./tokens.css";
 
-/* System colors until the color roles of SPEC-11 §4.11 (tokens.css, T-11-05). */
-:root {
-  color-scheme: light dark;
+/* The visual system of SPEC-11 §4.11. The colors of Tailwind itself are removed: only roles. */
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-hover: var(--hover);
+  --color-selected: var(--selected);
+  --color-border: var(--border);
+  --color-control: var(--control);
+  --color-text: var(--text);
+  --color-text-secondary: var(--text-secondary);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+
+  --font-*: initial;
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, monospace;
+
+  /* 12, 14, 16, 20 and 28 px. */
+  --text-*: initial;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  --text-panel: 1rem;
+  --text-panel--line-height: 1.5rem;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-hero: 1.75rem;
+  --text-hero--line-height: 2.25rem;
+
+  /* Controls; panels and dialogs. */
+  --radius-*: initial;
+  --radius-control: 4px;
+  --radius-panel: 8px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  /* Like a desktop program: text is not selectable, `select-text` allows it for paths,
+     errors and JSON. */
+  body {
+    @apply cursor-default overflow-hidden bg-bg font-sans text-body text-text select-none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }

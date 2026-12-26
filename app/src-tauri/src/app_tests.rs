@@ -47,6 +47,13 @@ fn app_info_returns_the_version() {
     assert!(answer["links"]["ludusavi_manifest"].is_string());
 }
 
+/// That the window really appears can only be seen: `MockRuntime` has no windows.
+#[test]
+fn the_page_may_show_the_window() {
+    let (_app, window) = window();
+    assert_eq!(invoke(&window, "show_window"), Ok(Value::Null));
+}
+
 #[test]
 fn commands_without_a_permission_are_denied() {
     let (_app, window) = window();
@@ -54,6 +61,7 @@ fn commands_without_a_permission_are_denied() {
         "plugin:dialog|save",
         "plugin:dialog|message",
         "plugin:window|set_title",
+        "plugin:window|show",
         // Not «not found»: the list of `build.rs` is in force for the app's own commands.
         "no_such_command",
     ] {
@@ -134,7 +142,11 @@ fn window_and_version_follow_the_spec() {
     let [window] = &config.app.windows[..] else {
         panic!("one window: {:?}", config.app.windows);
     };
-    assert_eq!(window.label, "main");
+    assert_eq!(window.label, crate::window::MAIN);
+    assert!(
+        !window.visible,
+        "shown after the first paint, `crate::window`"
+    );
     assert_eq!(
         (window.min_width, window.min_height),
         (Some(960.0), Some(600.0))

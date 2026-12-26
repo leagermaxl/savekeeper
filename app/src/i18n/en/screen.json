@@ -1,0 +1,32 @@
+{
+  "common": {
+    "back": "Back"
+  },
+  "welcome": {
+    "title": "Find what matters before reinstalling Windows"
+  },
+  "scan": {
+    "title": "Scanning"
+  },
+  "results": {
+    "title": "Results"
+  },
+  "backup": {
+    "title": "Backup"
+  },
+  "summary": {
+    "title": "Summary"
+  },
+  "settings": {
+    "title": "Settings"
+  },
+  "journal": {
+    "title": "Journal"
+  },
+  "about": {
+    "title": "About"
+  },
+  "restore": {
+    "title": "Restore"
+  }
+}
