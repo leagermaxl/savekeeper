@@ -15,6 +15,7 @@ use super::feed::Feed;
 use super::{JobId, JobKind, Jobs};
 use crate::error::CmdError;
 use crate::events::{JobEvent, JobFinished, JobOutcome};
+use crate::journal::Journal;
 use crate::progress::ScanProgress;
 use crate::state::AppState;
 
@@ -64,6 +65,7 @@ where
         .jobs
         .begin(spec.kind, spec.progress)?;
     let id = begun.id;
+    app.state::<AppState>().journal.job_started(id, spec.kind);
     let (events, received) = unbounded_channel();
     let context = JobContext {
         id,
@@ -139,6 +141,7 @@ impl<R: Runtime> Bridge<R> {
         if error.is_some() {
             self.show_progress(&mut feed);
         }
+        let error = self.journal().job_ended(self.kind, error);
         self.finished(outcome, error);
     }
 
@@ -162,6 +165,7 @@ impl<R: Runtime> Bridge<R> {
         self.cancel.cancel();
         let error = Some(self.crashed.clone());
         if self.jobs(|jobs| jobs.end(self.id, error.as_ref(), Instant::now())) {
+            let error = self.journal().job_ended(self.kind, error);
             self.finished(JobOutcome::Error, error);
         }
     }
@@ -189,9 +193,12 @@ impl<R: Runtime> Bridge<R> {
         (JobOutcome::Error, Some(error))
     }
 
-    /// Passes an event of the engine to the page.
+    /// Passes an event of the engine to the page, a message to the Journal too.
     fn relay(&self, event: Event) {
         self.jobs(|jobs| jobs.apply(self.id, &event, Instant::now()));
+        if let Event::Issue { issue } = &event {
+            self.journal().issue(self.id, self.kind, issue);
+        }
         self.emit(&JobEvent {
             job: self.id,
             event,
@@ -214,6 +221,10 @@ impl<R: Runtime> Bridge<R> {
 
     fn jobs<T>(&self, read: impl FnOnce(&Jobs) -> T) -> T {
         read(&self.app.state::<AppState>().jobs)
+    }
+
+    fn journal(&self) -> &Journal {
+        &self.app.state::<AppState>().inner().journal
     }
 
     fn emit<E: tauri_specta::Event + serde::Serialize + Clone>(&self, event: &E) {

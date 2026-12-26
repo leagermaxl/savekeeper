@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 
+import { useEscape } from "../lib/escape";
 import { Button } from "./Button";
 
 interface Props {
@@ -20,19 +21,7 @@ export function ConfirmInline({ question, cancel, confirm, onCancel, onConfirm }
     safe.current?.focus();
   }, []);
 
-  // On the window: a click on the text takes the focus away from the buttons.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) {
-        event.preventDefault();
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [onCancel]);
+  useEscape(onCancel);
 
   return (
     <div role="group" aria-labelledby={id}>

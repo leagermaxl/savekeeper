@@ -8,6 +8,12 @@ import {
   type Config,
   type DriveInfo,
   type JobFinished,
+  type JournalChanged,
+  type JournalDetailDto,
+  type JournalDto,
+  type JournalKind,
+  type JournalRecordDto,
+  type JournalScan,
   type LlmHealth,
   type ScanProgressDto,
   type StartInfoDto,
@@ -86,14 +92,60 @@ export function snapshot(more: Partial<ScanProgressDto> = {}): ScanProgressDto {
   };
 }
 
+export function detail(
+  message_key: string,
+  args: Record<string, string>,
+  path: string | null = null,
+): JournalDetailDto {
+  return { message_key, args, path, finding: null };
+}
+
+/** A record of the scan in the first section, with one message. */
+export function record(
+  kind: JournalKind | null,
+  more: Partial<JournalRecordDto> = {},
+): JournalRecordDto {
+  const details = more.details ?? [];
+  return {
+    id: `scan:${String(kind)}`,
+    section: "lost",
+    origin: "scan",
+    kind,
+    source: null,
+    at: null,
+    count: 1,
+    details,
+    details_total: details.length,
+    action: null,
+    ...more,
+  };
+}
+
+export function journal(scan: JournalScan, records: JournalRecordDto[] = []): JournalDto {
+  const attention = (wanted: JournalRecordDto["origin"]) =>
+    records.filter(({ origin, section }) => origin === wanted && section !== "minor").length;
+  return {
+    scan,
+    scan_attention: attention("scan"),
+    backup_attention: attention("backup"),
+    records,
+  };
+}
+
 /**
  * A backend with two internal drives and without scans. Returns the calls: the name of the
  * command and its arguments.
  */
 export function backend(answers: Answers = {}): [command: string, args: unknown][] {
   const all: Answers = {
-    app_info: { info: { version: "0.1.0" }, links: {} },
+    app_info: {
+      info: { version: "0.1.0+g1a2b3c4d", build_date: "2026-12-26", portable: true },
+      links: {},
+    },
     get_scan_progress: null,
+    get_journal: journal({ kind: "none" }),
+    get_environment: { os: { product: "Windows 10 Pro", build: "19045.5011" } },
+    get_selection: { changed: false },
     get_start_info: info,
     get_config: config(),
     list_drives: [drive("C", { label: "Windows" }), drive("D", { label: "Data" })],
@@ -131,6 +183,12 @@ export function refuse(code: string) {
 /** Rust sends a snapshot. */
 export async function send(progress: ScanProgressDto): Promise<void> {
   await act(() => events.skScanProgress.emit(progress));
+}
+
+/** Rust tells about a change of the Journal. */
+export async function changeJournal(change: JournalChanged): Promise<void> {
+  const { scan_attention, backup_attention } = change;
+  await act(() => events.skJournalChanged.emit({ scan_attention, backup_attention }));
 }
 
 /** Rust ends the job, a scan if nothing else is said. */

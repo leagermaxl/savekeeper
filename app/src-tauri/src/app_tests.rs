@@ -138,6 +138,26 @@ fn the_page_reaches_the_commands_of_scans_and_selections() {
     assert!(error.to_string().contains("invalid args"), "{error}");
 }
 
+/// SPEC-11 §4.1: a password or a key among the arguments of a command that has failed.
+#[test]
+fn arguments_of_commands_do_not_get_into_the_journal() {
+    let (app, window) = window();
+    let env = sk_core::env::Environment::fake(Path::new("/pc"));
+    let state = app.state::<AppState>();
+    assert!(state.env.set(std::sync::Arc::new(env)).is_ok());
+    let args = json!({ "scanId": jobs::JobId::nil(), "passphrase": "hunter2", "key": "sk-1" });
+    let error = invoke_with(&window, "load_scan", args).unwrap_err();
+    let journal = invoke(&window, "get_journal").unwrap();
+    let record = &journal["records"][0];
+    assert_eq!(record["id"], error["journal_id"]);
+    assert_eq!(record["details"][0]["message_key"], "error.unknown_scan");
+    assert!(!journal.to_string().contains("hunter2"));
+    assert!(!journal.to_string().contains("sk-1"));
+
+    let environment = invoke(&window, "get_environment").unwrap();
+    assert_eq!(environment["os"]["product"], "Windows 11 Pro");
+}
+
 /// A change right before the program is closed.
 #[test]
 fn the_end_of_the_program_saves_the_selection() {

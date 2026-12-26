@@ -31,6 +31,8 @@ sk-scan.workspace = true
 sk-score.workspace = true
 # `system` collector and `installed_programs` of the Environment phase (SPEC-06 T-06-14).
 sk-system.workspace = true
+# The kinds of Journal messages go to the UI (SPEC-11 §4.17).
+specta.workspace = true
 time = { workspace = true, features = ["parsing"] }
 tokio = { workspace = true, features = ["macros", "rt", "sync"] }
 # Failures of the detectors and leftovers of a backup.

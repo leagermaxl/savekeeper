@@ -5,11 +5,13 @@ import { afterEach, beforeEach } from "vitest";
 import { queryClient } from "./api/queries";
 import { useAppStore } from "./store/app";
 import { useJobStore } from "./store/job";
+import { useJournalStore } from "./store/journal";
 import { useScanChoice } from "./store/scan-choice";
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true);
   useJobStore.setState(useJobStore.getInitialState(), true);
+  useJournalStore.setState(useJournalStore.getInitialState(), true);
   useScanChoice.setState(useScanChoice.getInitialState(), true);
 });
 

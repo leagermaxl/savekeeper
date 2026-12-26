@@ -2,11 +2,13 @@
 //!
 //! The locks are never held across an `await` or while an event is being sent; only
 //! [`AppState::loading`] is made for that. Whoever needs several takes the report first, then
-//! the selection, then the jobs.
+//! the selection, then the jobs, then the journal.
 
 use std::collections::BTreeSet;
+use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Arc, PoisonError, RwLock};
+use std::time::Instant;
 
 use sk_core::config::{CloudLlmConfig, Config, ConfigWarning, DataDir, LoadedConfig};
 use sk_core::env::Environment;
@@ -17,6 +19,7 @@ use tokio::sync::{Mutex, OnceCell};
 
 use crate::error::CmdError;
 use crate::jobs::Jobs;
+use crate::journal::{Journal, View};
 use crate::selection::{SelectionFiles, SelectionTotals};
 
 /// Where the cloud key of a config is looked for.
@@ -46,6 +49,8 @@ pub struct AppState {
     pub loading: Mutex<()>,
     /// Running jobs, and the last failed scan.
     pub jobs: Jobs,
+    /// Messages of backups, commands and of the scan that has no report (SPEC-11 §4.17).
+    pub journal: Journal,
 }
 
 /// What was open when the reading of a saved scan began. See [`AppState::open_saved`].
@@ -107,7 +112,34 @@ impl AppState {
             selection_files: SelectionFiles::new(scans),
             loading: Mutex::default(),
             jobs: Jobs::default(),
+            journal: Journal::default(),
         }
+    }
+
+    /// The body of a command. An unexpected error gets into the Journal, with its text only:
+    /// the arguments of a command may hold a password (SPEC-11 §4.1).
+    pub async fn command<T>(
+        &self,
+        body: impl Future<Output = Result<T, CmdError>>,
+    ) -> Result<T, CmdError> {
+        body.await.map_err(|error| self.journal.record(error))
+    }
+
+    /// What the Journal shows now.
+    pub fn journal_view(&self) -> View {
+        // The guard stays: what the journal says about the report belongs to this one.
+        let report = self
+            .current_report
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        let scan = self.jobs.scan_progress(Instant::now());
+        self.journal.view(report.clone(), scan)
+    }
+
+    /// Forgets the failed scan with its messages: the open report counts again.
+    pub fn forget_failed_scan(&self) {
+        self.jobs.forget_failed_scan();
+        self.journal.scan_forgotten();
     }
 
     /// The config as it is now.
@@ -187,7 +219,7 @@ impl AppState {
     /// Shows `report` with `selection` instead of the open one. The error of the last scan
     /// goes away with it (SPEC-11 §4.1).
     pub fn open_report(&self, report: ScanReport, selection: BTreeSet<FindingId>) {
-        self.jobs.forget_failed_scan();
+        self.forget_failed_scan();
         let mut current = self
             .current_report
             .write()
@@ -197,6 +229,7 @@ impl AppState {
             .write()
             .unwrap_or_else(PoisonError::into_inner) = selection;
         *current = Some(Arc::new(report));
+        self.journal.report_opened(false);
     }
 
     /// To be called before a saved scan is read, or answers `busy` while a scan is running.
@@ -230,6 +263,7 @@ impl AppState {
         self.jobs.open_after_scans(before.scans, || {
             *current_selection = selection;
             *current = Some(Arc::new(report));
+            self.journal.report_opened(true);
         })
     }
 }

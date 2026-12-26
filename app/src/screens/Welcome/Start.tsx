@@ -2,31 +2,18 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { START_SCAN, startScan } from "../../api/mutations";
-import { configQuery, drivesQuery, queryClient, startInfoQuery } from "../../api/queries";
+import { chosenOptions, START_SCAN, startScan } from "../../api/mutations";
+import { configQuery, drivesQuery, startInfoQuery } from "../../api/queries";
 import { Button } from "../../components/Button";
 import { ErrorText } from "../../components/ErrorText";
 import { useScanChoice } from "../../store/scan-choice";
 import { Options } from "./Options";
-import { driveOptions, llmMode, scanOptions, searchesAnything, type Chosen } from "./scan-options";
+import { driveOptions, llmMode, searchesAnything, type Chosen } from "./scan-options";
 import { Summary } from "./Summary";
 
-/** Starts a scan of what is chosen now, even if the drives are still being read. */
+/** Starts a scan of what is chosen now. */
 async function startChosen(): Promise<void> {
-  const [drives, config] = await Promise.all([
-    queryClient.query({ ...drivesQuery, staleTime: "static" }),
-    queryClient.query({ ...configQuery, staleTime: "static" }),
-  ]);
-  // Not waited for: Rust adds the system drive and skips a cloud without a key by itself.
-  const info = queryClient.getQueryData(startInfoQuery.queryKey);
-  const choice = useScanChoice.getState();
-  await startScan(
-    scanOptions(
-      choice.collectors,
-      driveOptions(drives, info?.system_drive ?? null, config, choice.drives),
-      llmMode(config, choice.llm, info?.cloud_key ?? true),
-    ),
-  );
+  await startScan(await chosenOptions(useScanChoice.getState()));
 }
 
 /** «Start scan» and what will be searched: in one line, or as settings after «Change». */

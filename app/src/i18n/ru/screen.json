@@ -1,6 +1,8 @@
 {
   "common": {
-    "back": "Назад"
+    "back": "Назад",
+    "cancel": "Отмена",
+    "close": "Закрыть"
   },
   "welcome": {
     "title": "Найдём важное перед переустановкой Windows",
@@ -106,7 +108,9 @@
     "stopping": "Останавливаем…",
     "failed": "Скан не завершён",
     "retry": "Повторить",
-    "to_start": "На стартовый экран"
+    "to_start": "На стартовый экран",
+    "warnings": "Предупреждения: {{count, number}} (показать)",
+    "open_journal": "Открыть журнал"
   },
   "results": {
     "title": "Результаты"
@@ -135,6 +139,25 @@
     "show_finding": "Показать в результатах",
     "copy": "Скопировать для отчёта об ошибке…",
     "copy_hint": "В тексте есть названия папок. Проверьте его перед отправкой",
+    "scan_of": "Скан от {{date}}",
+    "old_scan_of": "Прошлый скан от {{date}}",
+    "load_failed": "Не удалось открыть журнал",
+    "unknown": "Неизвестное сообщение",
+    "messages_one": "{{count, number}} сообщение",
+    "messages_few": "{{count, number}} сообщения",
+    "messages_many": "{{count, number}} сообщений",
+    "messages_other": "{{count, number}} сообщения",
+    "total": "Сообщений в журнале: {{count, number}}",
+    "more": "и ещё {{count, number}}",
+    "backup": "Бэкап",
+    "today": "сегодня в {{time}}",
+    "yesterday": "вчера в {{time}}",
+    "rescan_question": "Результаты заменит новый скан. Ваши отметки останутся в прошлом скане",
+    "rescan_confirm": "Сканировать",
+    "copy_field": "Текст для отчёта об ошибке",
+    "copy_action": "Скопировать",
+    "copied": "Скопировано",
+    "copy_failed": "Не удалось скопировать. Выделите текст и нажмите Ctrl+C",
     "kind": {
       "backup_failed": {
         "title": "Бэкап не завершён",

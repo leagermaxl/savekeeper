@@ -10,7 +10,7 @@ import { useScanChoice } from "../../store/scan-choice";
 /** What to do after a scan that has failed. */
 export function Failed() {
   const { t } = useTranslation();
-  const { go } = useAppStore.getState();
+  const { go, openJournal } = useAppStore.getState();
   const options = useScanChoice((state) => state.lastOptions);
   const retry = useMutation({ mutationKey: START_SCAN, mutationFn: startScan });
   return (
@@ -28,6 +28,14 @@ export function Failed() {
             {t("screen.scan.retry")}
           </Button>
         )}
+        <Button
+          data-return-focus="journal"
+          onClick={() => {
+            openJournal();
+          }}
+        >
+          {t("screen.scan.open_journal")}
+        </Button>
         <Button
           onClick={() => {
             go("welcome");

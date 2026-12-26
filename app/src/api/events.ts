@@ -1,5 +1,7 @@
 import { commands, events } from "../bindings";
 import { useJobStore } from "../store/job";
+import { useJournalStore } from "../store/journal";
+import { journalQuery, queryClient } from "./queries";
 
 let listening: Promise<unknown> = Promise.resolve();
 
@@ -9,8 +11,8 @@ export function whenListening(): Promise<unknown> {
 }
 
 /**
- * Brings the events of jobs into the store and, after a reload of the page, the scan that is
- * running (SPEC-11 §4.2). Returns how to stop.
+ * Brings the events of jobs and of the Journal into the stores and, after a reload of the page,
+ * the scan that is running (SPEC-11 §4.2). Returns how to stop.
  */
 export function listenToJobs(): () => void {
   const { takeProgress, finish, restore } = useJobStore.getState();
@@ -21,9 +23,19 @@ export function listenToJobs(): () => void {
     events.skJobFinished.listen(({ payload }) => {
       finish(payload);
     }),
+    events.skJournalChanged.listen(({ payload }) => {
+      useJournalStore.getState().takeChange(payload);
+      // An answer that is on its way is not dropped: the query itself asks again.
+      const { queryKey } = journalQuery;
+      void queryClient.invalidateQueries({ queryKey }, { cancelRefetch: false });
+    }),
   ]);
   listening = listeners;
   let stopped = false;
+  listeners.then(restoreAttention).catch((error: unknown) => {
+    // The next change of the Journal brings the numbers.
+    console.error(error);
+  });
   listeners
     .then(() => commands.getScanProgress())
     .then((progress) => {
@@ -46,4 +58,10 @@ export function listenToJobs(): () => void {
       () => undefined,
     );
   };
+}
+
+/** The numbers of warnings for a page that has been reloaded. */
+async function restoreAttention(): Promise<void> {
+  const { changes, restore } = useJournalStore.getState();
+  restore(await commands.getJournal(), changes);
 }

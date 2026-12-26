@@ -11,6 +11,8 @@
     "allow-app-info",
     "allow-cancel-job",
     "allow-get-config",
+    "allow-get-environment",
+    "allow-get-journal",
     "allow-get-report",
     "allow-get-scan-progress",
     "allow-get-selection",

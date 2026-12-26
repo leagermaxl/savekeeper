@@ -3,9 +3,12 @@ import { useTranslation } from "react-i18next";
 
 import { errorText } from "../../api/errors";
 import type { ScanProgressDto } from "../../bindings";
+import { Button } from "../../components/Button";
 import { ScreenLayout } from "../../components/ScreenLayout";
 import { formatDuration } from "../../lib/format";
+import { useAppStore } from "../../store/app";
 import { useJobStore, type ScanSnapshot } from "../../store/job";
+import { useJournalStore } from "../../store/journal";
 import { Failed } from "./Failed";
 import { Stage } from "./Stage";
 import { stageLabel } from "./stage-label";
@@ -84,6 +87,7 @@ function Numbers({ scan: { progress, receivedAt } }: { scan: ScanSnapshot }) {
     };
   }, [waiting]);
 
+  const warnings = useJournalStore((state) => state.scanAttention);
   const elapsed = progress.elapsed_ms + (waiting ? 0 : Math.max(0, now - receivedAt));
   return (
     <div className="mt-6 tabular-nums">
@@ -91,7 +95,20 @@ function Numbers({ scan: { progress, receivedAt } }: { scan: ScanSnapshot }) {
         {progress.found !== null && `${t("screen.scan.found", { count: progress.found })} · `}
         {t("screen.scan.elapsed", { time: formatDuration(elapsed, i18n.language) })}
       </p>
-      {/* The line is always there, so that the button below does not jump at the end. */}
+      {/* The lines are always there, so that the button below does not jump. */}
+      <p className="mt-1 min-h-6">
+        {warnings > 0 && (
+          <Button
+            variant="link"
+            data-return-focus="warnings"
+            onClick={() => {
+              useAppStore.getState().openJournal();
+            }}
+          >
+            {t("screen.scan.warnings", { count: warnings })}
+          </Button>
+        )}
+      </p>
       <p className="mt-1 min-h-5">
         {progress.state.kind === "finishing" && t("screen.scan.finishing")}
       </p>

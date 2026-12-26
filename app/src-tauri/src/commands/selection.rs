@@ -32,6 +32,9 @@ pub struct SelectionDto {
     pub selected: BTreeSet<FindingId>,
     /// How much that is.
     pub totals: SelectionTotals,
+    /// It is not what the program recommends: before a new scan the user is asked
+    /// (SPEC-11 §4.17).
+    pub changed: bool,
 }
 
 /// The selection in the open report. The page needs it after a scan, after opening a saved one
@@ -39,11 +42,16 @@ pub struct SelectionDto {
 #[tauri::command]
 #[specta::specta]
 pub async fn get_selection(state: State<'_, AppState>) -> Result<SelectionDto, CmdError> {
-    state.with_selection(|report, selection| SelectionDto {
-        scan_id: report.scan_id,
-        selected: selection.clone(),
-        totals: SelectionTotals::of(report, selection),
-    })
+    state
+        .command(async {
+            state.with_selection(|report, selection| SelectionDto {
+                scan_id: report.scan_id,
+                selected: selection.clone(),
+                totals: SelectionTotals::of(report, selection),
+                changed: *selection != recommended(report),
+            })
+        })
+        .await
 }
 
 /// Applies `changes` in their order. Ids that the open report does not have are ignored, as in
@@ -54,23 +62,31 @@ pub async fn update_selection(
     state: State<'_, AppState>,
     changes: Vec<SelectionChange>,
 ) -> Result<SelectionTotals, CmdError> {
-    state.change_selection(|report, selection| {
-        let known: HashSet<_> = report.findings.iter().map(|finding| &finding.id).collect();
-        for SelectionChange { id, selected } in changes {
-            if !selected {
-                selection.remove(&id);
-            } else if known.contains(&id) {
-                selection.insert(id);
-            }
-        }
-    })
+    state
+        .command(async {
+            state.change_selection(|report, selection| {
+                let known: HashSet<_> = report.findings.iter().map(|finding| &finding.id).collect();
+                for SelectionChange { id, selected } in changes {
+                    if !selected {
+                        selection.remove(&id);
+                    } else if known.contains(&id) {
+                        selection.insert(id);
+                    }
+                }
+            })
+        })
+        .await
 }
 
 /// Selects what the program recommends, and nothing else.
 #[tauri::command]
 #[specta::specta]
 pub async fn reset_selection(state: State<'_, AppState>) -> Result<SelectionTotals, CmdError> {
-    state.change_selection(|report, selection| *selection = recommended(report))
+    state
+        .command(async {
+            state.change_selection(|report, selection| *selection = recommended(report))
+        })
+        .await
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import type { JobKind } from "../bindings";
+import type { JobKind, SettingsTab } from "../bindings";
 
 export type Screen =
   | "welcome"
@@ -14,8 +14,6 @@ export type Screen =
   | "about"
   | "restore";
 
-export type SettingsTab = "general" | "search" | "ai" | "games" | "data";
-
 export interface ActiveJob {
   id: string;
   kind: JobKind;
@@ -28,7 +26,7 @@ export interface AppStore {
   back: Screen[];
   /** Tab of the open Settings. */
   settingsTab: SettingsTab;
-  /** Record the Journal was opened at. */
+  /** Record the Journal is to show, until it does; `backup` is the first one of a backup. */
   journalRecord: string | undefined;
   activeJob: ActiveJob | undefined;
 

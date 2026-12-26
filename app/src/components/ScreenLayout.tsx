@@ -1,10 +1,14 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useEscape } from "../lib/escape";
+import { takeReturnFocus } from "../lib/return-focus";
 import { Button } from "./Button";
 
 interface Props {
   title: string;
+  /** Below the title of a screen with «Back». */
+  subtitle?: ReactNode;
   /** The large title: only Welcome and the summary of a backup (SPEC-11 §4.11). */
   hero?: boolean;
   /** For screens with «Back»; Esc does the same. */
@@ -17,7 +21,15 @@ interface Props {
 }
 
 /** Common layout of the screens: a title, which gets the focus, and one scrolling column. */
-export function ScreenLayout({ title, hero = false, onBack, banner, topBar, children }: Props) {
+export function ScreenLayout({
+  title,
+  subtitle,
+  hero = false,
+  onBack,
+  banner,
+  topBar,
+  children,
+}: Props) {
   const { t } = useTranslation();
   const heading = useRef<HTMLHeadingElement>(null);
   const bannerId = useId();
@@ -25,25 +37,12 @@ export function ScreenLayout({ title, hero = false, onBack, banner, topBar, chil
   const hasBanner = Boolean(banner);
 
   // A screen reader starts reading from the new screen, Tab leads to its first control.
+  // After «Back» the focus is where the user left the screen, if there is such a place.
   useEffect(() => {
-    heading.current?.focus();
+    (takeReturnFocus() ?? heading.current)?.focus();
   }, []);
 
-  useEffect(() => {
-    if (!onBack) {
-      return;
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      // A field or a dialog that has used Esc prevents the default.
-      if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) {
-        onBack();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [onBack]);
+  useEscape(onBack, { screen: true });
 
   const size = hero ? "text-hero" : "text-title";
   const h1 = (
@@ -62,7 +61,11 @@ export function ScreenLayout({ title, hero = false, onBack, banner, topBar, chil
         {onBack && (
           <div className="flex items-center gap-4 border-b border-border px-6 py-3">
             <Button onClick={onBack}>{t("screen.common.back")}</Button>
-            {h1}
+            <div>
+              {h1}
+              {/* `null` and `false` draw nothing either. */}
+              {Boolean(subtitle) && <p className="text-text-secondary">{subtitle}</p>}
+            </div>
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto">

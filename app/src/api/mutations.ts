@@ -1,9 +1,11 @@
 import { commands, type ScanOptionsDto } from "../bindings";
 import { useAppStore } from "../store/app";
 import { useJobStore } from "../store/job";
-import { useScanChoice } from "../store/scan-choice";
+import { driveOptions, llmMode, scanOptions } from "../screens/Welcome/scan-options";
+import { DEFAULT_CHOICE, useScanChoice, type ScanChoice } from "../store/scan-choice";
+import { isCmdError } from "./errors";
 import { whenListening } from "./events";
-import { queryClient } from "./queries";
+import { configQuery, drivesQuery, queryClient, startInfoQuery } from "./queries";
 
 /** Key of every mutation that starts a scan. */
 export const START_SCAN = ["start-scan"];
@@ -14,6 +16,39 @@ export async function startScan(options: ScanOptionsDto): Promise<void> {
   const job = await commands.startScan(options);
   useScanChoice.setState({ lastOptions: options });
   useJobStore.getState().begin(job);
+}
+
+/** Options of a scan of `choice`, even if the drives are still being read. */
+export async function chosenOptions(choice: ScanChoice): Promise<ScanOptionsDto> {
+  const [drives, config] = await Promise.all([
+    queryClient.query({ ...drivesQuery, staleTime: "static" }),
+    queryClient.query({ ...configQuery, staleTime: "static" }),
+  ]);
+  // Not waited for: Rust adds the system drive and skips a cloud without a key by itself.
+  const info = queryClient.getQueryData(startInfoQuery.queryKey);
+  return scanOptions(
+    choice.collectors,
+    driveOptions(drives, info?.system_drive ?? null, config, choice.drives),
+    llmMode(config, choice.llm, info?.cloud_key ?? true),
+  );
+}
+
+/** Scans again like the last time or, if there was none, everything (SPEC-11 §4.17). */
+export async function rescan(): Promise<void> {
+  const { lastOptions } = useScanChoice.getState();
+  await startScan(lastOptions ?? (await chosenOptions(DEFAULT_CHOICE)));
+}
+
+/** Whether the open report has a selection of the user, which a new scan would replace. */
+export async function hasOwnSelection(): Promise<boolean> {
+  try {
+    return (await commands.getSelection()).changed;
+  } catch (error) {
+    if (isCmdError(error) && error.code === "no_report") {
+      return false;
+    }
+    throw error;
+  }
 }
 
 /**

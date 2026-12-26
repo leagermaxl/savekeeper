@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 
 import type { Screen } from "../store/app";
 import { About } from "./About";
+import { Journal } from "./Journal";
 import { Placeholder } from "./Placeholder";
 import { ScanProgress } from "./ScanProgress";
 import { Welcome } from "./Welcome";
@@ -15,7 +16,7 @@ export const SCREENS: Record<Screen, ComponentType> = {
   "backup-progress": () => <Placeholder titleKey="screen.backup.title" />,
   summary: () => <Placeholder titleKey="screen.summary.title" />,
   settings: () => <Placeholder titleKey="screen.settings.title" back />,
-  journal: () => <Placeholder titleKey="screen.journal.title" back />,
+  journal: Journal,
   about: About,
   restore: () => <Placeholder titleKey="screen.restore.title" />,
 };

@@ -25,7 +25,8 @@ export interface ScanChoiceStore extends ScanChoice {
   reset: () => void;
 }
 
-const DEFAULT: ScanChoice = {
+/** What is searched if the user has changed nothing. */
+export const DEFAULT_CHOICE: ScanChoice = {
   collectors: { rules: true, games: true, system: true, heuristics: true },
   drives: {},
   llm: undefined,
@@ -43,7 +44,7 @@ export function driveKey({ letter, volume_serial }: DriveInfo): string {
 export const useScanChoice = create<ScanChoiceStore>()(
   persist(
     (set) => ({
-      ...DEFAULT,
+      ...DEFAULT_CHOICE,
       lastOptions: undefined,
 
       setCollector: (name, on) => {
@@ -62,7 +63,7 @@ export const useScanChoice = create<ScanChoiceStore>()(
         }));
       },
       reset: () => {
-        set(DEFAULT);
+        set(DEFAULT_CHOICE);
       },
     }),
     { name: "scan-choice", version: 1, storage: createJSONStorage(() => sessionStorage) },

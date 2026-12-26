@@ -4,7 +4,7 @@ use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime};
 use tauri_specta::{collect_commands, collect_events};
 
 use crate::state::AppState;
-use crate::{commands, events, progress, window};
+use crate::{commands, events, journal, progress, window};
 
 /// Opens the main window and runs until it is closed.
 pub fn run() -> tauri::Result<()> {
@@ -34,6 +34,7 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             commands::config::llm_health_check,
             commands::jobs::cancel_job,
             commands::jobs::get_scan_progress,
+            commands::journal::get_journal,
             commands::scan::get_report,
             commands::scan::get_start_info,
             commands::scan::list_recent_scans,
@@ -43,6 +44,7 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             commands::selection::reset_selection,
             commands::selection::update_selection,
             commands::system::app_info,
+            commands::system::get_environment,
             commands::system::list_drives,
             commands::window::show_window::<tauri::Wry>,
         ])
@@ -50,6 +52,7 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             events::JobFinished,
             progress::ScanProgressDto,
             events::JobEvent,
+            events::JournalChanged,
         ])
 }
 
@@ -63,6 +66,7 @@ fn configure<R: Runtime>(builder: Builder<R>, state: AppState) -> Builder<R> {
         .setup(move |app| {
             // Without this `Event::emit` panics.
             api.mount_events(app);
+            journal::announce(app.handle());
             window::prepare(app)?;
             Ok(())
         })

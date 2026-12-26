@@ -107,16 +107,20 @@ pub async fn start_scan<R: Runtime>(
     state: State<'_, AppState>,
     opts: ScanOptionsDto,
 ) -> Result<JobId, CmdError> {
-    let CollectorToggles {
-        rules,
-        games,
-        system,
-        heuristics,
-    } = opts.collectors;
-    if !(rules || games || system || heuristics) {
-        return Err(CmdError::new("nothing_to_scan"));
-    }
-    jobs::scan::start(&app, opts.into_options(&state.config()))
+    state
+        .command(async {
+            let CollectorToggles {
+                rules,
+                games,
+                system,
+                heuristics,
+            } = opts.collectors;
+            if !(rules || games || system || heuristics) {
+                return Err(CmdError::new("nothing_to_scan"));
+            }
+            jobs::scan::start(&app, opts.into_options(&state.config()))
+        })
+        .await
 }
 
 /// The open report, or a saved one of this user, which does not become the open one.
@@ -126,12 +130,16 @@ pub async fn get_report(
     state: State<'_, AppState>,
     scan_id: Option<Uuid>,
 ) -> Result<Arc<ScanReport>, CmdError> {
-    match (state.report(), scan_id) {
-        (Some(open), None) => Ok(open),
-        (None, None) => Err(CmdError::new("no_report")),
-        (Some(open), Some(id)) if open.scan_id == id => Ok(open),
-        (_, Some(id)) => read_scan(&state, id).await.map(Arc::new),
-    }
+    state
+        .command(async {
+            match (state.report(), scan_id) {
+                (Some(open), None) => Ok(open),
+                (None, None) => Err(CmdError::new("no_report")),
+                (Some(open), Some(id)) if open.scan_id == id => Ok(open),
+                (_, Some(id)) => read_scan(&state, id).await.map(Arc::new),
+            }
+        })
+        .await
 }
 
 /// Saved scans of this user on this computer, newest first. None if it is not known who the
@@ -141,19 +149,23 @@ pub async fn get_report(
 pub async fn list_recent_scans(
     state: State<'_, AppState>,
 ) -> Result<Vec<ScanSummaryDto>, CmdError> {
-    let Ok(data) = &state.data_dir else {
-        return Ok(Vec::new());
-    };
-    let Some(owner) = state.owner().await else {
-        return Ok(Vec::new());
-    };
-    let dir = data.scans();
-    let scans = spawn_blocking(move || sk_engine::list_scans(&dir, &owner)).await;
-    let scans = scans.unwrap_or_else(|error| {
-        tracing::error!(%error, "the list of scans crashed");
-        Vec::new()
-    });
-    Ok(scans.into_iter().map(ScanSummaryDto::from).collect())
+    state
+        .command(async {
+            let Ok(data) = &state.data_dir else {
+                return Ok(Vec::new());
+            };
+            let Some(owner) = state.owner().await else {
+                return Ok(Vec::new());
+            };
+            let dir = data.scans();
+            let scans = spawn_blocking(move || sk_engine::list_scans(&dir, &owner)).await;
+            let scans = scans.unwrap_or_else(|error| {
+                tracing::error!(%error, "the list of scans crashed");
+                Vec::new()
+            });
+            Ok(scans.into_iter().map(ScanSummaryDto::from).collect())
+        })
+        .await
 }
 
 /// Opens a saved scan with the selection of the user. If it is open already, it stays as it
@@ -162,47 +174,56 @@ pub async fn list_recent_scans(
 #[tauri::command]
 #[specta::specta]
 pub async fn load_scan(state: State<'_, AppState>, scan_id: Uuid) -> Result<(), CmdError> {
-    // Otherwise the slower of two clicks on one scan could bring back the selection it has read
-    // before the user changed it.
-    let _one_at_a_time = state.loading.lock().await;
-    let before = state.before_reading()?;
-    if (before.report.as_ref()).is_some_and(|open| open.scan_id == scan_id) {
-        state.jobs.forget_failed_scan();
-        return Ok(());
-    }
-    let report = read_scan(&state, scan_id).await?;
-    let files = state.selection_files.clone();
-    let (report, selection) = spawn_blocking(move || {
-        let selection = files.read(&report);
-        (report, selection)
-    })
-    .await
-    .map_err(|error| unreadable(scan_id, &io::Error::other(error)))?;
-    state.open_saved(report, selection, &before)
+    state
+        .command(async {
+            // Otherwise the slower of two clicks on one scan could bring back the selection it has read
+            // before the user changed it.
+            let _one_at_a_time = state.loading.lock().await;
+            let before = state.before_reading()?;
+            if (before.report.as_ref()).is_some_and(|open| open.scan_id == scan_id) {
+                state.forget_failed_scan();
+                return Ok(());
+            }
+            let report = read_scan(&state, scan_id).await?;
+            let files = state.selection_files.clone();
+            let (report, selection) = spawn_blocking(move || {
+                let selection = files.read(&report);
+                (report, selection)
+            })
+            .await
+            .map_err(|error| unreadable(scan_id, &io::Error::other(error)))?;
+            state.open_saved(report, selection, &before)
+        })
+        .await
 }
 
 /// What the start screen needs to know.
 #[tauri::command]
 #[specta::specta]
 pub async fn get_start_info(state: State<'_, AppState>) -> Result<StartInfoDto, CmdError> {
-    let env = state.env().await?;
-    let config = state.config();
-    let extra_roots = config.scan.extra_roots.len();
-    let secrets = state.secrets;
-    let cloud_key =
-        spawn_blocking(move || secrets(&config.llm.cloud).get(API_KEY_NAME).is_some()).await;
-    Ok(StartInfoDto {
-        machine_name: env.machine_name.clone(),
-        user_name: env.user_name.clone(),
-        is_elevated: env.is_elevated,
-        system_drive: env.known_folder(KnownFolder::WinDir).and_then(drive_letter),
-        cloud_key: cloud_key.unwrap_or_else(|error| {
-            tracing::error!(%error, "the search for the cloud key crashed");
-            false
-        }),
-        extra_roots: u32::try_from(extra_roots).unwrap_or(u32::MAX),
-        data_dir_warning: None,
-    })
+    state
+        .command(async {
+            let env = state.env().await?;
+            let config = state.config();
+            let extra_roots = config.scan.extra_roots.len();
+            let secrets = state.secrets;
+            let cloud_key =
+                spawn_blocking(move || secrets(&config.llm.cloud).get(API_KEY_NAME).is_some())
+                    .await;
+            Ok(StartInfoDto {
+                machine_name: env.machine_name.clone(),
+                user_name: env.user_name.clone(),
+                is_elevated: env.is_elevated,
+                system_drive: env.known_folder(KnownFolder::WinDir).and_then(drive_letter),
+                cloud_key: cloud_key.unwrap_or_else(|error| {
+                    tracing::error!(%error, "the search for the cloud key crashed");
+                    false
+                }),
+                extra_roots: u32::try_from(extra_roots).unwrap_or(u32::MAX),
+                data_dir_warning: None,
+            })
+        })
+        .await
 }
 
 /// `C` for `C:\Windows`.

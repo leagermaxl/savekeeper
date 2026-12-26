@@ -38,6 +38,13 @@ export const commands = {
 	/**  The running stage has not moved for 30 seconds. */
 	slow: boolean,
 } | null>("get_scan_progress"),
+	/**
+	 *  The records of the Journal without personal data. If it is not known who the user is, there
+	 *  is nothing to clean them with, and the page gets none.
+	 * 
+	 *  Its own failure is not recorded: the page asks again after every change of the Journal.
+	 */
+	getJournal: () => __TAURI_INVOKE<JournalDto>("get_journal"),
 	/**  The open report, or a saved one of this user, which does not become the open one. */
 	getReport: (scanId: string | null) => __TAURI_INVOKE<ScanReport>("get_report", { scanId }),
 	/**  What the start screen needs to know. */
@@ -70,6 +77,11 @@ export const commands = {
 	/**  What the program is: version, build, data folder and links («About», SPEC-11 §4.19). */
 	appInfo: () => __TAURI_INVOKE<AppInfoDto>("app_info"),
 	/**
+	 *  The computer without personal data: the Journal puts the version of Windows into the text
+	 *  for a bug report (SPEC-11 §4.17).
+	 */
+	getEnvironment: () => __TAURI_INVOKE<EnvironmentSnapshot>("get_environment"),
+	/**
 	 *  The drives as they are now (SPEC-11 §4.1): the page asks again when the user comes back to
 	 *  the window, an external disk may have been plugged in.
 	 */
@@ -85,6 +97,7 @@ export const commands = {
 export const events = {
 	skEvent: makeEvent<JobEvent>("sk://event"),
 	skJobFinished: makeEvent<JobFinished>("sk://job-finished"),
+	skJournalChanged: makeEvent<JournalChanged>("sk://journal-changed"),
 	skScanProgress: makeEvent<ScanProgressDto>("sk://scan-progress"),
 };
 
@@ -809,6 +822,190 @@ export type JobOutcome =
 /**  It failed. */
 "error";
 
+/**  The button of a record. */
+export type JournalAction = 
+/**  Scan again. */
+{ kind: "rescan" } | 
+/**  Show the only finding of the record. */
+{ kind: "show_finding"; 
+/**  The finding. */
+id: FindingId } | 
+/**  Open the settings. */
+{ kind: "settings"; 
+/**  The tab. */
+tab: SettingsTab } | 
+/**  Open the report of a backup. */
+{ kind: "open_report"; 
+/**  The backup. */
+job: string };
+
+/**
+ *  `sk://journal-changed`: there is something new in the Journal, at most twice a second. The
+ *  page asks for the rest with `get_journal` if it shows it.
+ */
+export type JournalChanged = {
+	/**  Records of the scan in the first two sections (SPEC-11 §4.17). */
+	scan_attention: number,
+	/**  The same for the last backup. */
+	backup_attention: number,
+};
+
+/**  One message. */
+export type JournalDetailDto = {
+	/**  i18n key. */
+	message_key: string,
+	/**  Arguments of the text. */
+	args: { [key in string]: string },
+	/**  The folder or file as a template. */
+	path: string | null,
+	/**  The finding of the open report that contains it. */
+	finding: FindingId | null,
+};
+
+/**  The Journal as it is now. */
+export type JournalDto = {
+	/**  The scan the messages belong to. */
+	scan: JournalScan,
+	/**  Records of the scan in the first two sections. */
+	scan_attention: number,
+	/**  The same for the last backup. */
+	backup_attention: number,
+	/**  In the order of the screen. */
+	records: JournalRecordDto[],
+};
+
+/**
+ *  Kind of a Journal record, in the order of the tables of SPEC-11 §4.17,
+ *  which is the order of the records of a scan inside a section. The
+ *  serialized name is the `<kind>` of the i18n keys.
+ */
+export type JournalKind = 
+/**  The backup ended with an error. Has no message keys. */
+"backup_failed" | 
+/**  Some findings were not fully backed up. Has no message keys. */
+"backup_not_saved" | 
+/**  A collector failed. */
+"search_failed" | 
+/**  A drive is not connected. */
+"drive_missing" | 
+/**  Folders that could not be read. */
+"folders_unread" | 
+/**  User folders on drives that were not searched. */
+"folders_not_searched" | 
+/**  The folder of a finding or of the search is a link. */
+"link_skipped" | 
+/**  Data of a launcher could not be read. */
+"games_unread" | 
+/**  The config of a program does not lead to its data. */
+"app_folders_unread" | 
+/**  More was found than is shown. */
+"too_many" | 
+/**  The built-in rules did not load. */
+"builtin_rules_broken" | 
+/**  A git repository was not fully read or saved. */
+"git_partial" | 
+/**  Not all Wi-Fi passwords were saved. */
+"wifi_partial" | 
+/**  Some Windows settings were not saved. */
+"windows_partial" | 
+/**  The list of programs is incomplete. */
+"programs_partial" | 
+/**  A command of the application failed. Has no message keys. */
+"action_failed" | 
+/**  The AI did not analyze every folder. */
+"ai_incomplete" | 
+/**  The exclusions of the user are not applied. */
+"exclusions_off" | 
+/**  The scan report was not written to disk. */
+"report_not_kept" | 
+/**  The size of a finding is unknown. */
+"size_unknown" | 
+/**  The game manifest was not updated. */
+"games_db_old" | 
+/**  A search rule was skipped. */
+"rule_error" | 
+/**  A wrong value in the config file. */
+"bad_setting" | 
+/**  Folders that were not sent to the AI on purpose. */
+"ai_not_sent" | 
+/**  A cache was not used. */
+"cache_reset" | 
+/**  Notes the other screens show too. */
+"already_shown" | 
+/**  Registry keys that were skipped. */
+"registry_skipped" | 
+/**  Details of the computer that could not be read. */
+"pc_info_partial" | 
+/**  Notes on the search rules. */
+"rule_note" | 
+/**  Notes for the developer. */
+"internal";
+
+/**  Where a message comes from. */
+export type JournalOrigin = 
+/**  A scan. */
+"scan" | 
+/**  A backup. */
+"backup" | 
+/**  A command that failed. */
+"action";
+
+/**  Messages of one kind from one origin. */
+export type JournalRecordDto = {
+	/**  Stays the same as long as the record exists, e.g. `scan:folders_unread`, `action:17`. */
+	id: string,
+	/**  Its place on the screen. */
+	section: JournalSection,
+	/**  Where it comes from. */
+	origin: JournalOrigin,
+	/**  `None` for a message the program does not know. */
+	kind: JournalKind | null,
+	/**  The collector, if all messages come from the same one. */
+	source: string | null,
+	/**  Time of the last message; only for backups and actions. */
+	at: string | null,
+	/**  Number of messages; of findings for [`JournalKind::BackupNotSaved`]. */
+	count: number,
+	/**  Different messages, at most [`MAX_DETAILS`](super::records::MAX_DETAILS). */
+	details: JournalDetailDto[],
+	/**  How many there are. */
+	details_total: number,
+	/**  What the user can do. */
+	action: JournalAction | null,
+};
+
+/**  Whose messages the records of [`JournalOrigin::Scan`] are. */
+export type JournalScan = 
+/**  There was no scan. */
+{ kind: "none" } | 
+/**  Of the running scan. */
+{ kind: "running"; 
+/**  The scan. */
+job: string } | 
+/**  Of the last scan, which failed. */
+{ kind: "failed"; 
+/**  Why. */
+error: CmdError } | 
+/**  Of the open report. */
+{ kind: "report"; 
+/**  The scan. */
+scan_id: string; 
+/**  When it ended. */
+finished_at: string; 
+/**  Number of findings. */
+findings: number; 
+/**  It is a saved scan the user has opened. */
+reopened: boolean };
+
+/**  Section of the Journal, in the order of the screen. */
+export type JournalSection = 
+/**  Something may be missing from the results or from the backup. */
+"lost" | 
+/**  Something did not work, but no data is lost because of it. */
+"know" | 
+/**  Notes that need no action. */
+"minor";
+
 /**
  *  Known folders from SPEC-02 §3.1 that come from the Known Folders API.
  * 
@@ -1294,6 +1491,11 @@ export type SelectionDto = {
 	selected: FindingId[],
 	/**  How much that is. */
 	totals: SelectionTotals,
+	/**
+	 *  It is not what the program recommends: before a new scan the user is asked
+	 *  (SPEC-11 §4.17).
+	 */
+	changed: boolean,
 };
 
 /**
@@ -1319,6 +1521,19 @@ export type Sensitivity =
 "low" | 
 /**  Passwords, keys, tokens: warning in the UI, encryption recommended. */
 "high";
+
+/**  A tab of the settings (SPEC-11 §4.16). */
+export type SettingsTab = 
+/**  Language and theme. */
+"general" | 
+/**  Where to search. */
+"search" | 
+/**  AI. */
+"ai" | 
+/**  The game database. */
+"games" | 
+/**  Files of the program. */
+"data";
 
 /**  Status of a stage. */
 export type StageStatus = 

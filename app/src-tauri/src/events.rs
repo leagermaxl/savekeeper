@@ -33,6 +33,17 @@ pub struct JobFinished {
     pub error: Option<CmdError>,
 }
 
+/// `sk://journal-changed`: there is something new in the Journal, at most twice a second. The
+/// page asks for the rest with `get_journal` if it shows it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type, Event)]
+#[tauri_specta(event_name = "sk://journal-changed")]
+pub struct JournalChanged {
+    /// Records of the scan in the first two sections (SPEC-11 §4.17).
+    pub scan_attention: u32,
+    /// The same for the last backup.
+    pub backup_attention: u32,
+}
+
 /// How a job ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]

@@ -1,6 +1,8 @@
 {
   "common": {
-    "back": "Back"
+    "back": "Back",
+    "cancel": "Cancel",
+    "close": "Close"
   },
   "welcome": {
     "title": "Find what matters before reinstalling Windows",
@@ -104,7 +106,9 @@
     "stopping": "Stopping…",
     "failed": "The scan did not finish",
     "retry": "Try again",
-    "to_start": "Back to start"
+    "to_start": "Back to start",
+    "warnings": "Warnings: {{count, number}} (show)",
+    "open_journal": "Open journal"
   },
   "results": {
     "title": "Results"
@@ -133,6 +137,23 @@
     "show_finding": "Show in results",
     "copy": "Copy for a bug report…",
     "copy_hint": "The text contains folder names. Check it before you send it",
+    "scan_of": "Scan of {{date}}",
+    "old_scan_of": "Previous scan of {{date}}",
+    "load_failed": "The journal could not be opened",
+    "unknown": "Unknown message",
+    "messages_one": "{{count, number}} message",
+    "messages_other": "{{count, number}} messages",
+    "total": "Messages in the journal: {{count, number}}",
+    "more": "and {{count, number}} more",
+    "backup": "Backup",
+    "today": "today at {{time}}",
+    "yesterday": "yesterday at {{time}}",
+    "rescan_question": "A new scan will replace the results. Your selection will stay in the previous scan",
+    "rescan_confirm": "Scan",
+    "copy_field": "Text for the bug report",
+    "copy_action": "Copy",
+    "copied": "Copied",
+    "copy_failed": "Could not copy. Select the text and press Ctrl+C",
     "kind": {
       "backup_failed": {
         "title": "The backup was not completed",

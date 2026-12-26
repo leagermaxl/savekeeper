@@ -6137,6 +6137,7 @@ dependencies = [
  "sk-score",
  "sk-system",
  "sk-testkit",
+ "specta",
  "tempfile",
  "time",
  "tokio",

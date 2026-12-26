@@ -7,6 +7,7 @@ mod commands;
 mod error;
 mod events;
 mod jobs;
+mod journal;
 mod links;
 mod progress;
 mod selection;

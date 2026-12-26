@@ -114,11 +114,10 @@ describe("resources", () => {
   });
 
   test("every error code of the backend has a text", () => {
-    const sources = import.meta.glob<string>("../../src-tauri/src/**/*.rs", {
-      eager: true,
-      query: "?raw",
-      import: "default",
-    });
+    const sources = import.meta.glob<string>(
+      ["../../src-tauri/src/**/*.rs", "!../../src-tauri/src/**/*_tests.rs"],
+      { eager: true, query: "?raw", import: "default" },
+    );
     const codes = Object.values(sources).flatMap((code) =>
       [...code.matchAll(/CmdError::new\(\s*"(\w+)"/g)].map(([, name = ""]) => name),
     );
