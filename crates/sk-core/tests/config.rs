@@ -160,6 +160,48 @@ fn broken_file_goes_to_bak() {
 }
 
 #[test]
+fn broken_file_replaces_an_old_bak() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), "{ not json");
+    let bak = dir.path().join("savekeeper.config.json.bak");
+    std::fs::write(&bak, "older").unwrap();
+    let loaded = Config::load_or_default(&path);
+    assert!(
+        matches!(loaded.warnings.as_slice(), [ConfigWarning::Corrupt { backup: Some(b), .. }] if *b == bak),
+        "{:?}",
+        loaded.warnings
+    );
+    assert_eq!(std::fs::read_to_string(&bak).unwrap(), "{ not json");
+    assert_eq!(Config::load_or_default(&path).warnings, []);
+}
+
+#[test]
+fn broken_file_is_kept_when_bak_is_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = "{ \"ui\": { \"theme\": \"dark\" },\r\n  not json";
+    let path = write(dir.path(), text);
+    let bak = dir.path().join("savekeeper.config.json.bak");
+    std::fs::create_dir(&bak).unwrap();
+    // The second start must not lose the file either.
+    for _ in 0..2 {
+        let loaded = Config::load_or_default(&path);
+        assert!(
+            matches!(
+                loaded.warnings.as_slice(),
+                [ConfigWarning::Corrupt { backup: None, error }] if !error.is_empty()
+            ),
+            "{:?}",
+            loaded.warnings
+        );
+        assert_eq!(loaded.config, Config::default());
+        assert_eq!(std::fs::read(&path).unwrap(), text.as_bytes());
+        assert!(bak.is_dir());
+        // Only the config and the folder: no temporary file is left.
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+}
+
+#[test]
 fn newer_schema_keeps_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let text = r#"{ "schema_version": 2, "ui": { "theme": "dark" } }"#;

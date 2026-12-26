@@ -25,7 +25,8 @@ use sk_core::CancellationToken;
 pub use exec::{BACKOFF_BASE, MAX_RETRIES, MAX_RETRY_AFTER};
 pub use issues::{no_api_key_issue, ISSUE_SOURCE};
 pub use plan::{
-    selection_priority, MAX_BATCH_INPUT_CHARS, MAX_PRIORITY_BYTES, RECENCY_HALF_LIFE_DAYS,
+    first_items, selection_priority, MAX_BATCH_INPUT_CHARS, MAX_PRIORITY_BYTES,
+    RECENCY_HALF_LIFE_DAYS,
 };
 
 use self::issues::{issue, FailureIssues};

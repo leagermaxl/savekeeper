@@ -10,6 +10,7 @@ mod cache;
 mod classifier;
 mod detect;
 mod error;
+mod example;
 mod health;
 mod http;
 #[cfg(any(test, feature = "mock"))]
@@ -37,10 +38,11 @@ pub use cache::{
 };
 pub use classifier::Classifier;
 pub use detect::{
-    detect_local_providers, detect_local_providers_at, DetectedProvider, DETECT_TIMEOUT,
-    LOCAL_CANDIDATES,
+    detect_local_providers, detect_local_providers_at, endpoint_is_local, probe_server,
+    DetectedProvider, DETECT_TIMEOUT, LOCAL_CANDIDATES,
 };
 pub use error::LlmError;
+pub use example::example_items;
 pub use health::{classifier_health, llm_health, LlmHealth, LlmHealthStatus};
 pub use ollama::{OllamaClassifier, HEALTH_TIMEOUT, OLLAMA_PROVIDER};
 pub use openai_compat::{
@@ -61,13 +63,13 @@ pub use request::{
     MAX_SUMMARY_CHARS, PREVIEW_SAMPLE_ITEMS,
 };
 pub use runner::{
-    no_api_key_issue, selection_priority, ClassifyRunner, RunOutput, BACKOFF_BASE, ISSUE_SOURCE,
-    MAX_BATCH_INPUT_CHARS, MAX_PRIORITY_BYTES, MAX_PROVIDER_FAILURES, MAX_RETRIES, MAX_RETRY_AFTER,
-    MIN_PHASE_BUDGET, RECENCY_HALF_LIFE_DAYS,
+    first_items, no_api_key_issue, selection_priority, ClassifyRunner, RunOutput, BACKOFF_BASE,
+    ISSUE_SOURCE, MAX_BATCH_INPUT_CHARS, MAX_PRIORITY_BYTES, MAX_PROVIDER_FAILURES, MAX_RETRIES,
+    MAX_RETRY_AFTER, MIN_PHASE_BUDGET, RECENCY_HALF_LIFE_DAYS,
 };
 pub use secret::{
-    CredentialManagerStore, EnvStore, FallbackStore, SecretError, SecretStore, API_KEY_NAME,
-    CREDENTIAL_SERVICE, CREDENTIAL_TARGET_PREFIX,
+    api_key_state, ApiKeyState, CredentialManagerStore, EnvStore, FallbackStore, SecretError,
+    SecretStore, API_KEY_NAME, CREDENTIAL_SERVICE, CREDENTIAL_TARGET_PREFIX,
 };
 pub use types::{Classification, ClassifierInfo, ClassifyItem, ContentPeek, HealthReport};
 pub use usage::{

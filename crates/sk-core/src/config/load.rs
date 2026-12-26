@@ -22,9 +22,10 @@ pub enum ConfigWarning {
     Created,
     /// A field the program does not know, by path: `"llm.locl"`.
     UnknownField(String),
-    /// The file could not be read; it was renamed to `backup` and replaced by defaults.
+    /// The file could not be read. With a `backup` it was renamed and replaced by defaults;
+    /// without one it was left as it is and the defaults are only in memory.
     Corrupt {
-        /// Where the old file went, if it could be renamed.
+        /// Where the old file went; `None` if it is still in its place.
         backup: Option<PathBuf>,
         /// Why the file was rejected.
         error: String,
@@ -127,8 +128,22 @@ fn load(path: &Path, current: u32, migrations: &[Migration]) -> LoadedConfig {
         }
         Err(error) => {
             let backup = sibling(path, "bak");
-            let backup = std::fs::rename(path, &backup).ok().map(|()| backup);
-            warnings.push(ConfigWarning::Corrupt { backup, error });
+            if let Err(e) = std::fs::rename(path, &backup) {
+                // Writing defaults now would destroy the only copy of the user's settings.
+                tracing::warn!(error = %e, backup = %backup.display(), "cannot rename the invalid config");
+                warnings.push(ConfigWarning::Corrupt {
+                    backup: None,
+                    error,
+                });
+                return LoadedConfig {
+                    config: Config::default(),
+                    warnings,
+                };
+            }
+            warnings.push(ConfigWarning::Corrupt {
+                backup: Some(backup),
+                error,
+            });
             with_defaults_saved(path, warnings)
         }
     }

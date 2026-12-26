@@ -7,6 +7,7 @@
 //! [`summarize`] builds a `FolderSummary` with markers.
 
 mod exclude;
+mod exclude_glob;
 mod measure;
 mod mem;
 mod real;
@@ -14,6 +15,9 @@ mod summary;
 mod win;
 
 pub use exclude::ExcludeSet;
+pub use exclude_glob::{
+    check_exclude_glob, folder_exclude_glob, folder_of_exclude_glob, ExcludeGlobError,
+};
 pub use measure::{measure, measure_all, DirStatsCache, MeasureOptions};
 pub use mem::{MemFs, MemFsCalls};
 pub use real::RealFs;

@@ -7,7 +7,7 @@ mod rules;
 mod user_finding;
 
 pub use backup::BackupJob;
-pub use pipeline::{CloudConfirmation, ScanOptions, ScanPipeline};
+pub use pipeline::{preview_items, CloudConfirmation, ScanOptions, ScanPipeline};
 pub use reports::{list_scans, ScanSummary};
 pub use sk_core::error::EngineError;
 pub use sk_llm::RequestPreview;

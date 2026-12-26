@@ -22,15 +22,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sk_core::collector::CollectContext;
+use sk_core::env::Environment;
 use sk_core::events::EventSink;
+use sk_core::fs::FsScanner;
 use sk_core::model::{Category, Finding, FolderSummary, IssueSeverity, LlmMode, ScanIssue, Target};
 use sk_core::privacy::redact;
 use sk_core::template::PathTemplate;
 use sk_core::CancellationToken;
 use sk_llm::{
     apply_classification, content_peek, no_api_key_issue, Classifier, ClassifierInfo, ClassifyItem,
-    ClassifyRunner, CloudLlmKind, FallbackStore, LlmCache, LlmConfig, LlmError, LocalLlmKind,
-    RunOutput, SecretStore, ANTHROPIC_PROVIDER, ISSUE_SOURCE, OLLAMA_PROVIDER,
+    ClassifyRunner, CloudLlmKind, ContentPeek, FallbackStore, LlmCache, LlmConfig, LlmError,
+    LocalLlmKind, RunOutput, SecretStore, ANTHROPIC_PROVIDER, ISSUE_SOURCE, OLLAMA_PROVIDER,
     OPENAI_COMPAT_PROVIDER,
 };
 use tokio::task::JoinSet;
@@ -62,10 +64,37 @@ pub(super) enum CloudQuestion {
 }
 
 /// An `Unknown` folder to classify.
-struct UnknownFolder {
-    id: String,
+pub(super) struct UnknownFolder {
+    pub(super) id: String,
     summary: FolderSummary,
-    folder: PathBuf,
+    pub(super) folder: PathBuf,
+}
+
+impl UnknownFolder {
+    /// The item of this folder, without content peek.
+    pub(super) fn item(&self) -> ClassifyItem {
+        ClassifyItem {
+            id: self.id.clone(),
+            summary: self.summary.clone(),
+            peek: Vec::new(),
+            hint: None,
+        }
+    }
+}
+
+/// Content peek (SPEC-08 §4.9) is allowed for the destination.
+pub(super) fn peek_allowed(cfg: &LlmConfig, is_local: bool) -> bool {
+    if is_local {
+        cfg.allow_content_peek
+    } else {
+        cfg.allow_content_peek_cloud
+    }
+}
+
+/// The content peek of an `Unknown` folder. Its candidate category is
+/// `Unknown`; files with credential extensions are never read anyway.
+pub(super) fn peek(scanner: &dyn FsScanner, folder: &Path, env: &Environment) -> Vec<ContentPeek> {
+    content_peek(scanner, folder, Category::Unknown, env)
 }
 
 impl ScanPipeline {
@@ -110,12 +139,7 @@ impl ScanPipeline {
             return;
         }
         let info = runner.info();
-        let allow_peek = if info.is_local {
-            cfg.allow_content_peek
-        } else {
-            cfg.allow_content_peek_cloud
-        };
-        let items = items(ctx, targets, allow_peek).await;
+        let items = items(ctx, targets, peek_allowed(&cfg, info.is_local)).await;
         if runner.needs_cloud_confirmation() {
             let (limited, preview) = runner.with_preview(&items);
             runner = limited;
@@ -190,7 +214,7 @@ impl ScanPipeline {
 
 /// `Unknown` findings of a folder (`Target::FileSet`) whose root has a
 /// summary, in the order of the findings; the first summary of a path wins.
-fn targets(findings: &[Finding], summaries: &[FolderSummary]) -> Vec<UnknownFolder> {
+pub(super) fn targets(findings: &[Finding], summaries: &[FolderSummary]) -> Vec<UnknownFolder> {
     let mut by_path: HashMap<&PathTemplate, &FolderSummary> = HashMap::new();
     for summary in summaries {
         by_path.entry(&summary.path).or_insert(summary);
@@ -216,15 +240,7 @@ async fn items(
     targets: Vec<UnknownFolder>,
     allow_peek: bool,
 ) -> Vec<ClassifyItem> {
-    let mut items: Vec<ClassifyItem> = targets
-        .iter()
-        .map(|t| ClassifyItem {
-            id: t.id.clone(),
-            summary: t.summary.clone(),
-            peek: Vec::new(),
-            hint: None,
-        })
-        .collect();
+    let mut items: Vec<ClassifyItem> = targets.iter().map(UnknownFolder::item).collect();
     if !allow_peek {
         return items;
     }
@@ -239,9 +255,7 @@ async fn items(
                 if cancel.is_cancelled() {
                     return Vec::new();
                 }
-                // The candidate of an `Unknown` folder is `Unknown`; files
-                // with credential extensions are never read anyway.
-                content_peek(&*scanner, folder, Category::Unknown, &env)
+                peek(&*scanner, folder, &env)
             })
             .collect::<Vec<_>>()
     });

@@ -10,8 +10,11 @@ use std::fmt;
 use secrecy::{ExposeSecret, SecretString};
 use sk_core::config::{ApiKeySource, CloudLlmConfig};
 
+mod state;
 #[cfg(windows)]
 mod win;
+
+pub use state::{api_key_state, ApiKeyState};
 
 /// Stubs of the Credential Manager backend off Windows: nothing is stored.
 #[cfg(not(windows))]
@@ -47,6 +50,11 @@ pub const CREDENTIAL_TARGET_PREFIX: &str = "SaveKeeper/";
 /// Service name of the stored credentials (`keyring`; Windows identifies a
 /// credential by its target name only).
 pub const CREDENTIAL_SERVICE: &str = "SaveKeeper";
+
+/// Label of the Credential Manager in a [`FallbackStore`].
+const CREDENTIAL_MANAGER_LABEL: &str = "credential_manager";
+/// Label of the environment variables in a [`FallbackStore`].
+const ENV_LABEL: &str = "env";
 
 /// Longest accepted secret name.
 const MAX_NAME_LEN: usize = 128;
@@ -251,17 +259,26 @@ impl FallbackStore {
         let chain = Self::new();
         match source {
             ApiKeySource::CredentialManager => chain
-                .with("credential_manager", credential_manager)
-                .with("env", env),
+                .with(CREDENTIAL_MANAGER_LABEL, credential_manager)
+                .with(ENV_LABEL, env),
             ApiKeySource::Env => chain
-                .with("env", env)
-                .with("credential_manager", credential_manager),
+                .with(ENV_LABEL, env)
+                .with(CREDENTIAL_MANAGER_LABEL, credential_manager),
         }
     }
 
     /// Labels of the stores in priority order.
     pub fn labels(&self) -> Vec<&'static str> {
         self.stores.iter().map(|(label, _)| *label).collect()
+    }
+
+    /// The secret `name` and the label of the store it is in.
+    fn find(&self, name: &str) -> Option<(&'static str, SecretString)> {
+        self.stores.iter().find_map(|(label, store)| {
+            let value = store.get(name)?;
+            tracing::debug!(name, source = *label, "secret found");
+            Some((*label, value))
+        })
     }
 
     /// Runs `op` on the first writable store.
@@ -296,11 +313,7 @@ impl fmt::Debug for FallbackStore {
 
 impl SecretStore for FallbackStore {
     fn get(&self, name: &str) -> Option<SecretString> {
-        self.stores.iter().find_map(|(label, store)| {
-            let value = store.get(name)?;
-            tracing::debug!(name, source = *label, "secret found");
-            Some(value)
-        })
+        self.find(name).map(|(_, value)| value)
     }
 
     fn set(&self, name: &str, value: SecretString) -> Result<(), SecretError> {

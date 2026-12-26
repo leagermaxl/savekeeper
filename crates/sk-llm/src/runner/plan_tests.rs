@@ -38,6 +38,43 @@ fn item(id: &str, name: &str, sample_len: usize) -> ClassifyItem {
     }
 }
 
+/// Names of the folders of [`first_items`] for an environment with the user
+/// name "user".
+fn first(items: Vec<ClassifyItem>, max_items: usize, count: usize) -> Vec<String> {
+    let env = Environment::fake(std::path::Path::new(r"C:\fake"));
+    first_items(items, &env, max_items, count)
+        .into_iter()
+        .map(|i| i.id)
+        .collect()
+}
+
+#[test]
+fn first_items_are_those_a_run_sends_first() {
+    let recent = |id: &str, bytes: u64| {
+        let mut item = item(id, id, 0);
+        item.summary.newest_mtime = Some(OffsetDateTime::now_utc());
+        item.summary.total_bytes = bytes;
+        item
+    };
+    let mut blocked = recent("0", 100);
+    blocked.summary.sample_names = vec!["user notes.txt".to_owned()];
+    let items = vec![
+        recent("d", 40),
+        recent("b", 20),
+        blocked,
+        recent("a", 10),
+        recent("b", 20),
+        recent("c", 30),
+    ];
+    assert_eq!(first(items.clone(), 300, 3), ["a", "b", "c"], "by path");
+    assert_eq!(
+        first(items.clone(), 2, 3),
+        ["c", "d"],
+        "the limit of a scan"
+    );
+    assert!(first(items, 0, 3).is_empty());
+}
+
 #[test]
 fn groups_by_cache_key_in_first_occurrence_order() {
     let groups = group(

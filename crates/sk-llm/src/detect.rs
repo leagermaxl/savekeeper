@@ -1,4 +1,5 @@
-//! Auto-detection of local LLM servers (SPEC-08 FR-08-09).
+//! Auto-detection of local LLM servers (SPEC-08 FR-08-09) and of the kind of
+//! a server at an address the user entered (SPEC-11 §4.16).
 
 use std::time::Duration;
 
@@ -70,6 +71,37 @@ pub async fn detect_local_providers_at(
         "llm auto-detect"
     );
     found
+}
+
+/// Finds out what answers at `endpoint`: Ollama is probed first, then an
+/// OpenAI-compatible server (Ollama also serves `/v1/models`), as in
+/// [`detect_local_providers_at`] with [`DETECT_TIMEOUT`] per request.
+///
+/// `Ok(None)`: nothing answered, or it is neither of the two. The only error
+/// is an invalid URL ([`LlmError::Unreachable`]); then no request is made.
+/// The endpoint of the result is `endpoint` without surrounding whitespace.
+pub async fn probe_server(endpoint: &str) -> Result<Option<DetectedProvider>, LlmError> {
+    let endpoint = endpoint.trim();
+    http::parse_endpoint(endpoint)?;
+    let candidates = [
+        (LocalLlmKind::Ollama, endpoint),
+        (LocalLlmKind::OpenaiCompat, endpoint),
+    ];
+    for candidate in candidates {
+        let found = detect_local_providers_at(&[candidate], DETECT_TIMEOUT).await;
+        if let Some(provider) = found.into_iter().next() {
+            return Ok(Some(provider));
+        }
+    }
+    Ok(None)
+}
+
+/// The server at `endpoint` is on this machine (`127.0.0.0/8`, `::1`,
+/// `localhost`): the rule of
+/// [`ClassifierInfo::is_local`](crate::ClassifierInfo::is_local) for both
+/// local providers (§4.2.2). An invalid URL is [`LlmError::Unreachable`].
+pub fn endpoint_is_local(endpoint: &str) -> Result<bool, LlmError> {
+    http::parse_endpoint(endpoint).map(|url| http::is_loopback(&url))
 }
 
 async fn get(

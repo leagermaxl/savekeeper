@@ -64,7 +64,7 @@ fn describe(warning: &ConfigWarning) -> Option<String> {
                 "invalid file ({error}), moved to {}, defaults are used",
                 backup.display()
             ),
-            None => format!("invalid file ({error}), defaults are used"),
+            None => format!("invalid file ({error}), it is left unchanged, defaults are used"),
         },
         ConfigWarning::NewerSchema(version) => {
             format!("schema {version} is from a newer version, defaults are used")
@@ -90,6 +90,11 @@ mod tests {
             error: "eof".to_owned(),
         })
         .is_some_and(|t| t.contains("c.json.bak") && t.contains("eof")));
+        assert!(describe(&ConfigWarning::Corrupt {
+            backup: None,
+            error: "eof".to_owned(),
+        })
+        .is_some_and(|t| t.contains("left unchanged") && t.contains("eof")));
         assert!(describe(&ConfigWarning::NewerSchema(7)).is_some_and(|t| t.contains('7')));
     }
 }

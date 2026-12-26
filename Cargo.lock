@@ -4160,6 +4160,7 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+ "wiremock",
  "zip",
 ]
 
@@ -4270,6 +4271,7 @@ dependencies = [
  "sk-core",
  "sk-testkit",
  "tempfile",
+ "thiserror 2.0.21",
  "time",
  "tokio",
  "windows",
