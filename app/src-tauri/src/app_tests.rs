@@ -10,13 +10,17 @@ use tauri::{WebviewWindow, WebviewWindowBuilder};
 
 use super::*;
 use crate::bindings::command_names;
+use crate::error::CmdError;
+use crate::jobs::{self, JobError, JobKind, JobSpec};
+use crate::progress::ScanProgress;
 
 /// The window of an app configured like the real one. `App` must outlive the window.
 ///
 /// Without a data directory Tauri creates `%LOCALAPPDATA%\org.savekeeper.app` in the real
 /// profile, even with `MockRuntime`. The one here stays empty, so all tests share it.
 fn window() -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
-    let app = configure(mock_builder()).build(context()).unwrap();
+    let state = AppState::new(Err(CmdError::new("no_data_dir")), None);
+    let app = configure(mock_builder(), state).build(context()).unwrap();
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp/app-webview");
     let window = WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default())
         .data_directory(std::path::absolute(data).unwrap())
@@ -26,12 +30,20 @@ fn window() -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
 }
 
 fn invoke(window: &WebviewWindow<MockRuntime>, cmd: &str) -> Result<Value, Value> {
+    invoke_with(window, cmd, json!({}))
+}
+
+fn invoke_with(
+    window: &WebviewWindow<MockRuntime>,
+    cmd: &str,
+    args: Value,
+) -> Result<Value, Value> {
     let request = InvokeRequest {
         cmd: cmd.to_owned(),
         callback: CallbackFn(0),
         error: CallbackFn(1),
         url: "http://tauri.localhost".parse().unwrap(),
-        body: InvokeBody::default(),
+        body: InvokeBody::Json(args),
         headers: Default::default(),
         invoke_key: INVOKE_KEY.to_owned(),
     };
@@ -52,6 +64,46 @@ fn app_info_returns_the_version() {
 fn the_page_may_show_the_window() {
     let (_app, window) = window();
     assert_eq!(invoke(&window, "show_window"), Ok(Value::Null));
+}
+
+#[test]
+fn the_page_sees_a_scan_and_stops_it() {
+    let (app, window) = window();
+    api::<MockRuntime>().mount_events(&app);
+    assert_eq!(invoke(&window, "get_scan_progress"), Ok(Value::Null));
+    let options = sk_engine::ScanOptions::default();
+    let spec = JobSpec {
+        kind: JobKind::Scan,
+        progress: Some(ScanProgress::new(&options, std::time::Instant::now())),
+        crashed: CmdError::new("scan_internal"),
+    };
+    let (tx, stopped) = std::sync::mpsc::channel();
+    let job = jobs::start(app.handle(), spec, |job| async move {
+        job.cancel.cancelled().await;
+        tx.send(()).unwrap();
+        // The job is still there: nothing can remove it before the test has looked.
+        std::future::pending::<()>().await;
+        Err(JobError::Cancelled)
+    })
+    .unwrap();
+
+    let progress = invoke(&window, "get_scan_progress").unwrap();
+    assert_eq!(progress["job"], json!(job));
+    assert_eq!(progress["state"], json!({ "kind": "running" }));
+
+    // Unknown: not an error, and the scan goes on.
+    let nobody = json!({ "job": jobs::JobId::nil() });
+    assert_eq!(invoke_with(&window, "cancel_job", nobody), Ok(Value::Null));
+    let progress = invoke(&window, "get_scan_progress").unwrap();
+    assert_eq!(progress["state"], json!({ "kind": "running" }));
+
+    let args = json!({ "job": job });
+    assert_eq!(invoke_with(&window, "cancel_job", args), Ok(Value::Null));
+    stopped
+        .recv_timeout(std::time::Duration::from_secs(60))
+        .unwrap();
+    let progress = invoke(&window, "get_scan_progress").unwrap();
+    assert_eq!(progress["state"], json!({ "kind": "stopping" }));
 }
 
 #[test]

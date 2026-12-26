@@ -5,7 +5,11 @@ mod app;
 mod bindings;
 mod commands;
 mod error;
+mod events;
+mod jobs;
 mod links;
+mod progress;
+mod state;
 mod window;
 
 use std::process::ExitCode;

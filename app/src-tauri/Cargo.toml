@@ -29,12 +29,18 @@ specta.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-specta.workspace = true
+# Jobs: the event channel, the bridge to the page, its timers.
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tracing.workspace = true
+uuid = { workspace = true, features = ["serde", "v4"] }
 
 [build-dependencies]
 serde_json.workspace = true
 tauri-build.workspace = true
 
 [dev-dependencies]
+# Fake collectors.
+async-trait.workspace = true
 insta.workspace = true
 serde_json.workspace = true
 # The generator of `app/src/bindings.ts` is a test (`cargo xtask bindings`), so the program

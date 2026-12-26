@@ -3,11 +3,12 @@
 use tauri::{Builder, Context, Runtime};
 use tauri_specta::{collect_commands, collect_events};
 
-use crate::{commands, window};
+use crate::state::AppState;
+use crate::{commands, events, progress, window};
 
 /// Opens the main window and runs until it is closed.
 pub fn run() -> tauri::Result<()> {
-    configure(Builder::default()).run(context())
+    configure(Builder::default(), AppState::load()).run(context())
 }
 
 /// Every command and event of the UI (SPEC-11 §4.1, §4.2): what is missing here neither works
@@ -18,16 +19,23 @@ pub fn run() -> tauri::Result<()> {
 pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
     tauri_specta::Builder::new()
         .commands(collect_commands![
+            commands::jobs::cancel_job,
+            commands::jobs::get_scan_progress,
             commands::system::app_info,
             commands::window::show_window::<tauri::Wry>,
         ])
-        .events(collect_events![])
+        .events(collect_events![
+            events::JobFinished,
+            progress::ScanProgressDto,
+            events::JobEvent,
+        ])
 }
 
-/// Plugins, commands and events.
-fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
+/// Plugins, state, commands and events.
+fn configure<R: Runtime>(builder: Builder<R>, state: AppState) -> Builder<R> {
     let api = api();
     builder
+        .manage(state)
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(api.invoke_handler())
         .setup(move |app| {

@@ -1,3 +1,6 @@
 {
-  "no_data_dir": "There is no folder where the app can write its data. Move SaveKeeper to a folder you can write to and start it again."
+  "busy": "Another operation is in progress. Wait for it to finish or stop it.",
+  "no_data_dir": "There is no folder where the app can write its data. Move SaveKeeper to a folder you can write to and start it again.",
+  "scan_environment": "Windows folders could not be found.",
+  "scan_internal": "Internal error."
 }

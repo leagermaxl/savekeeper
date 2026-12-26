@@ -9,6 +9,8 @@
     "core:window:allow-close",
     "dialog:allow-open",
     "allow-app-info",
+    "allow-cancel-job",
+    "allow-get-scan-progress",
     "allow-show-window"
   ]
 }
