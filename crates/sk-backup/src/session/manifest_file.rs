@@ -11,10 +11,10 @@ use std::path::PathBuf;
 use serde::de::IgnoredAny;
 use sk_core::env::Environment;
 use sk_core::model::{Finding, FindingId, Target};
+use sk_core::privacy::MessageCleaner;
 use sk_core::template::PathTemplate;
 use uuid::Uuid;
 
-use super::message::Messages;
 use crate::archive_path::finding_dir;
 use crate::files::{root_source, FilesError, FilesState, FindingOutcome, Lines, LockedFile};
 use crate::{
@@ -23,7 +23,7 @@ use crate::{
 
 /// `errors[]` with clean messages.
 pub(super) fn errors(state: &FilesState, env: &Environment) -> Vec<ManifestError> {
-    let messages = Messages::new(env);
+    let messages = MessageCleaner::new(env);
     let clean = |e: &ManifestError| ManifestError {
         message: messages.clean(&e.message),
         ..e.clone()

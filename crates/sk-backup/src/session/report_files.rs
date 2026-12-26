@@ -6,10 +6,10 @@ use std::collections::BTreeSet;
 use std::io;
 
 use sk_core::model::{Finding, FindingId};
+use sk_core::privacy::MessageCleaner;
 use time::{OffsetDateTime, UtcOffset};
 
 use super::end::write_error;
-use super::message::Messages;
 use super::{closed, manifest_file, BackupContext, BackupSession};
 use crate::estimate::without_nested;
 use crate::files::{ExportWarning, FilesError};
@@ -80,7 +80,7 @@ impl BackupSession {
     /// The warnings of the exports after the same step as `errors[].message`. Paths are
     /// templates already, like `errors[].source`.
     pub(super) fn clean_warnings(&self) -> Vec<ExportWarning> {
-        let messages = Messages::new(&self.env);
+        let messages = MessageCleaner::new(&self.env);
         let mut warnings = self.state.export_warnings.clone();
         for warning in &mut warnings {
             for (name, value) in &mut warning.issue.message_args {
