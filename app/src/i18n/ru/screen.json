@@ -1,4 +1,25 @@
 {
+  "common": {
+    "back": "Назад"
+  },
+  "welcome": {
+    "title": "Найдём важное перед переустановкой Windows"
+  },
+  "scan": {
+    "title": "Идёт скан"
+  },
+  "results": {
+    "title": "Результаты"
+  },
+  "backup": {
+    "title": "Бэкап"
+  },
+  "summary": {
+    "title": "Итог"
+  },
+  "settings": {
+    "title": "Настройки"
+  },
   "journal": {
     "title": "Журнал",
     "section": {
@@ -139,5 +160,11 @@
       "system": "настройки Windows и список программ",
       "heuristics": "ваши файлы и проекты"
     }
+  },
+  "about": {
+    "title": "О программе"
+  },
+  "restore": {
+    "title": "Восстановление"
   }
 }

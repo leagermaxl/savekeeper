@@ -1,0 +1,70 @@
+/*
+ * Color roles of both themes (SPEC-11 §4.11): the only place with color values. Components use
+ * the roles through the Tailwind theme in index.css. `lib/theme.ts` sets `data-theme`.
+ *
+ * `--bg` is also the background of the native window: `src-tauri/src/window.rs`.
+ */
+:root {
+  color-scheme: light;
+
+  --bg: #f6f7f8;
+  --surface: #ffffff;
+  --hover: #eef0f2;
+  --selected: #e1eef0;
+  --border: #d9dde1;
+  --control: #7c858e;
+  --text: #1b2024;
+  --text-secondary: #525b64;
+  --accent: #0b6570;
+  --on-accent: #ffffff;
+  --danger: #b3261e;
+  --danger-bg: #fcecea;
+  --warning: #855300;
+  --warning-bg: #fbf1dd;
+  --success: #1e6b3a;
+  --success-bg: #e6f3ea;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #171a1d;
+  --surface: #1f2327;
+  --hover: #282d32;
+  --selected: #1d3a3f;
+  --border: #363c42;
+  --control: #7f8993;
+  --text: #e8ebed;
+  --text-secondary: #a9b2ba;
+  --accent: #5cc3cf;
+  --on-accent: #0b2327;
+  --danger: #ff9a91;
+  --danger-bg: #3b2220;
+  --warning: #edb95e;
+  --warning-bg: #372b16;
+  --success: #7ccb95;
+  --success-bg: #1c3324;
+}
+
+/* High contrast mode of Windows: only system colors, whichever theme is chosen. */
+@media (forced-colors: active) {
+  :root,
+  :root[data-theme] {
+    --bg: Canvas;
+    --surface: Canvas;
+    --hover: Canvas;
+    --selected: Canvas;
+    --border: CanvasText;
+    --control: ButtonBorder;
+    --text: CanvasText;
+    --text-secondary: CanvasText;
+    --accent: Highlight;
+    --on-accent: HighlightText;
+    --danger: CanvasText;
+    --danger-bg: Canvas;
+    --warning: CanvasText;
+    --warning-bg: Canvas;
+    --success: CanvasText;
+    --success-bg: Canvas;
+  }
+}

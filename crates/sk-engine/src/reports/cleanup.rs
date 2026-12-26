@@ -86,7 +86,11 @@ fn read_header(dir: &Path, id: Uuid) -> Option<Header> {
 /// Removes a report and its companions. The report goes last: after a failure or a crash
 /// half way it is still there for the next cleanup, and no companion is left without it.
 /// The summary goes first, so that the scan is not offered any more.
-fn remove(dir: &Path, id: Uuid) -> io::Result<()> {
+///
+/// [`super::save_selection`] may write the selection again before the report is gone, so that
+/// is removed once more at the end; if it comes even later, `save_selection` sees that there
+/// is no report.
+pub(super) fn remove(dir: &Path, id: Uuid) -> io::Result<()> {
     let files = [SUMMARY, SELECTION, REPORT].map(|suffix| file(dir, id, suffix));
     // Nothing is removed if one of the names is taken by something else.
     for path in &files {
@@ -99,11 +103,19 @@ fn remove(dir: &Path, id: Uuid) -> io::Result<()> {
         }
     }
     for path in &files {
-        match std::fs::remove_file(path) {
-            // Never was there, or another SaveKeeper removed it.
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            result => result?,
-        }
+        remove_file(path)?;
+    }
+    let selection = file(dir, id, SELECTION);
+    if is_regular_file(&selection) {
+        remove_file(&selection)?;
     }
     Ok(())
+}
+
+/// Removes a file that may be gone already: never was there, or somebody else removed it.
+pub(super) fn remove_file(path: &Path) -> io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
 }

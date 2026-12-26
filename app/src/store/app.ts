@@ -1,0 +1,93 @@
+import { create } from "zustand";
+
+export type Screen =
+  | "welcome"
+  | "scanning"
+  | "results"
+  | "backup-setup"
+  | "backup-progress"
+  | "summary"
+  | "settings"
+  | "journal"
+  | "about"
+  | "restore";
+
+export type SettingsTab = "general" | "search" | "ai" | "games" | "data";
+
+export interface ActiveJob {
+  id: string;
+  kind: "scan" | "backup" | "add_folder" | "manifest";
+}
+
+/** Which screen is open and how to leave it (SPEC-11 §4.6). */
+export interface AppStore {
+  screen: Screen;
+  /** Path of «Back» for the screens that have it: Settings, Journal and About. */
+  back: Screen[];
+  /** Tab of the open Settings. */
+  settingsTab: SettingsTab;
+  /** Record the Journal was opened at. */
+  journalRecord: string | undefined;
+  activeJob: ActiveJob | undefined;
+
+  go: (screen: Screen) => void;
+  openSettings: (tab?: SettingsTab) => void;
+  openJournal: (recordId?: string) => void;
+  goBack: () => void;
+}
+
+type Place = Pick<AppStore, "screen" | "back">;
+
+export const useAppStore = create<AppStore>()((set) => ({
+  screen: "welcome",
+  back: [],
+  settingsTab: "general",
+  journalRecord: undefined,
+  activeJob: undefined,
+
+  go: (screen) => {
+    if (screen === "settings") {
+      set((state) => openSettings(state, "general"));
+    } else if (screen === "journal") {
+      set((state) => openJournal(state, undefined));
+    } else if (screen === "about") {
+      set((state) => (isBusy(state) ? {} : openOver(state, "about")));
+    } else {
+      set({ screen, back: [] });
+    }
+  },
+  openSettings: (tab = "general") => {
+    set((state) => openSettings(state, tab));
+  },
+  openJournal: (recordId) => {
+    set((state) => openJournal(state, recordId));
+  },
+  goBack: () => {
+    set(({ back }) => {
+      const screen = back.at(-1);
+      return screen === undefined ? {} : { screen, back: back.slice(0, -1) };
+    });
+  },
+}));
+
+function openSettings(state: AppStore, settingsTab: SettingsTab): Partial<AppStore> {
+  return isBusy(state) ? {} : { ...openOver(state, "settings"), settingsTab };
+}
+
+function openJournal(state: AppStore, journalRecord: string | undefined): Partial<AppStore> {
+  return { ...openOver(state, "journal"), journalRecord };
+}
+
+/** Settings and About cannot be opened during a scan or a backup (SPEC-11 §4.16, §4.19). */
+function isBusy({ activeJob }: AppStore): boolean {
+  return activeJob?.kind === "scan" || activeJob?.kind === "backup";
+}
+
+/** Opens `screen` so that «Back» returns here; a screen is never on the path twice. */
+function openOver({ screen: from, back }: AppStore, screen: Screen): Place {
+  if (from === screen) {
+    return { screen, back };
+  }
+  const known = back.indexOf(screen);
+  return { screen, back: known === -1 ? [...back, from] : back.slice(0, known) };
+}

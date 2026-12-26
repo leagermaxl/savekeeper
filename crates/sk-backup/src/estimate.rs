@@ -75,6 +75,18 @@ pub fn estimate_size(
     }
 }
 
+/// The selected findings that [`estimate_size`] counts, in report order, with the bytes each
+/// adds: 0 if the size is unknown.
+pub fn counted_findings<'a>(
+    report: &'a ScanReport,
+    selection: &BTreeSet<FindingId>,
+) -> Vec<(&'a Finding, u64)> {
+    without_nested(&selected_findings(report, selection))
+        .into_iter()
+        .map(|finding| (finding, size_of(finding).map_or(0, |size| size.bytes)))
+        .collect()
+}
+
 /// What [`estimate`] learns about the target folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TargetProbe {

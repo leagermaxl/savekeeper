@@ -1,0 +1,76 @@
+//! The Tauri application: plugins, commands, events and the main window.
+
+use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime};
+use tauri_specta::{collect_commands, collect_events};
+
+use crate::state::AppState;
+use crate::{commands, events, progress, window};
+
+/// Opens the main window and runs until it is closed.
+pub fn run() -> tauri::Result<()> {
+    configure(Builder::default(), AppState::load())
+        .build(context())?
+        .run(on_run_event);
+    Ok(())
+}
+
+/// The program ends, however it was closed: the last changes of the selection are not in
+/// their file yet.
+fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
+    if let RunEvent::Exit = event {
+        app.state::<AppState>().selection_files.write_all();
+    }
+}
+
+/// Every command and event of the UI (SPEC-11 §4.1, §4.2): what is missing here neither works
+/// nor gets into `app/src/bindings.ts`. After a change run `cargo xtask bindings`.
+///
+/// A command also needs `allow-<command>` in `capabilities/main.json`, the closed list of
+/// SPEC-11 §4.8.
+pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
+    tauri_specta::Builder::new()
+        .commands(collect_commands![
+            commands::jobs::cancel_job,
+            commands::jobs::get_scan_progress,
+            commands::scan::get_report,
+            commands::scan::get_start_info,
+            commands::scan::list_recent_scans,
+            commands::scan::load_scan,
+            commands::scan::start_scan::<tauri::Wry>,
+            commands::selection::get_selection,
+            commands::selection::reset_selection,
+            commands::selection::update_selection,
+            commands::system::app_info,
+            commands::window::show_window::<tauri::Wry>,
+        ])
+        .events(collect_events![
+            events::JobFinished,
+            progress::ScanProgressDto,
+            events::JobEvent,
+        ])
+}
+
+/// Plugins, state, commands and events.
+fn configure<R: Runtime>(builder: Builder<R>, state: AppState) -> Builder<R> {
+    let api = api();
+    builder
+        .manage(state)
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(api.invoke_handler())
+        .setup(move |app| {
+            // Without this `Event::emit` panics.
+            api.mount_events(app);
+            window::prepare(app)?;
+            Ok(())
+        })
+        .on_window_event(window::on_event)
+}
+
+/// `tauri.conf.json`, the capabilities and, in a production build, the frontend.
+fn context<R: Runtime>() -> Context<R> {
+    tauri::generate_context!()
+}
+
+#[cfg(test)]
+#[path = "app_tests.rs"]
+mod tests;

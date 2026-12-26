@@ -1,0 +1,58 @@
+[package]
+name = "savekeeper-app"
+description = "SaveKeeper GUI: Tauri commands over sk-engine (SPEC-11)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+default-run = "savekeeper"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "savekeeper"
+path = "src/main.rs"
+
+[features]
+default = ["embedded-manifest"]
+# The Ludusavi manifest snapshot in the binary (SPEC-05 FR-05-11).
+embedded-manifest = ["sk-engine/embedded-manifest"]
+
+[dependencies]
+# `rc`: the open report goes to the page without a copy. Tauri uses the feature too.
+serde = { workspace = true, features = ["rc"] }
+# Which findings count and their sizes, the same as in the estimate (SPEC-10 §4.6).
+sk-backup.workspace = true
+sk-core.workspace = true
+sk-engine.workspace = true
+specta.workspace = true
+tauri.workspace = true
+tauri-plugin-dialog.workspace = true
+tauri-specta.workspace = true
+time.workspace = true
+# Jobs: the event channel, the bridge to the page, its timers.
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tracing.workspace = true
+uuid = { workspace = true, features = ["serde", "v4"] }
+
+[build-dependencies]
+serde_json.workspace = true
+tauri-build.workspace = true
+
+[dev-dependencies]
+# Fake collectors.
+async-trait.workspace = true
+insta.workspace = true
+serde_json.workspace = true
+# The generator of `app/src/bindings.ts` is a test (`cargo xtask bindings`), so the program
+# itself has no TypeScript exporter.
+specta-serde.workspace = true
+specta-typescript.workspace = true
+specta-util.workspace = true
+tauri-specta = { workspace = true, features = ["typescript"] }
+tempfile.workspace = true
+# `MockRuntime`: commands over IPC without a window.
+tauri = { workspace = true, features = ["test"] }

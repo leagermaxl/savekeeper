@@ -1,0 +1,10 @@
+{
+  "busy": "Another operation is in progress. Wait for it to finish or stop it.",
+  "no_data_dir": "There is no folder where the app can write its data. Move SaveKeeper to a folder you can write to and start it again.",
+  "no_report": "No scan is open. Start a new one or open the previous one.",
+  "nothing_to_scan": "Choose what to search for.",
+  "scan_environment": "Windows folders could not be found.",
+  "scan_internal": "Internal error.",
+  "scan_unreadable": "The previous scan could not be opened.",
+  "unknown_scan": "This scan is not among the saved ones."
+}

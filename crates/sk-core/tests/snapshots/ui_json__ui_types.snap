@@ -1,0 +1,273 @@
+---
+source: crates/sk-core/tests/ui_json.rs
+expression: "json!({\n    \"ApiKeySource\": [ApiKeySource::CredentialManager, ApiKeySource::Env],\n    \"AppInfo\": [app_info], \"BackupFormat\":\n    [BackupFormat::Zip, BackupFormat::Dir], \"BackupPhase\":\n    [BackupPhase::Exports, BackupPhase::Registry, BackupPhase::Files,\n    BackupPhase::Verify, BackupPhase::Encrypt, BackupPhase::CheckEncrypted,\n    BackupPhase::Finish,], \"CloudLlmKind\":\n    [CloudLlmKind::Anthropic, CloudLlmKind::OpenaiCompat], \"CloudProvider\":\n    [CloudProvider::OneDrive, CloudProvider::OneDriveBusiness,\n    CloudProvider::Dropbox, CloudProvider::GoogleDrive,\n    CloudProvider::YandexDisk, CloudProvider::ICloud,\n    CloudProvider::Other(\"Mega\".to_owned()),], \"DriveBus\":\n    [DriveBus::Usb, DriveBus::Internal, DriveBus::Unknown], \"DriveKind\":\n    [DriveKind::Fixed, DriveKind::Removable, DriveKind::Network,\n    DriveKind::CdRom, DriveKind::Unknown,], \"DriveMedia\":\n    [DriveMedia::Ssd, DriveMedia::Hdd, DriveMedia::Unknown], \"Environment\":\n    [environment()], \"Event\": events(), \"KnownFolder\": KnownFolder::ALL,\n    \"LocalLlmKind\": [LocalLlmKind::Ollama, LocalLlmKind::OpenaiCompat],\n    \"LogLevel\":\n    [LogLevel::Debug, LogLevel::Info, LogLevel::Warn, LogLevel::Error],\n    \"ProgramSource\":\n    [ProgramSource::Hklm, ProgramSource::Hklm32, ProgramSource::Hkcu,\n    ProgramSource::Msix,], \"ScanPhase\":\n    [ScanPhase::Environment, ScanPhase::Collect, ScanPhase::Heuristics,\n    ScanPhase::Measure, ScanPhase::Classify, ScanPhase::Score,\n    ScanPhase::Done,], \"Theme\": [Theme::System, Theme::Light, Theme::Dark],\n    \"UiLanguage\": [UiLanguage::Auto, UiLanguage::Ru, UiLanguage::En],\n})"
+---
+{
+  "ApiKeySource": [
+    "credential_manager",
+    "env"
+  ],
+  "AppInfo": [
+    {
+      "build_date": "2026-12-26",
+      "data_dir": "D:\\tools\\savekeeper-data",
+      "git_hash": "1a2b3c4d",
+      "portable": true,
+      "version": "0.1.0+g1a2b3c4d"
+    }
+  ],
+  "BackupFormat": [
+    "zip",
+    "dir"
+  ],
+  "BackupPhase": [
+    "exports",
+    "registry",
+    "files",
+    "verify",
+    "encrypt",
+    "check_encrypted",
+    "finish"
+  ],
+  "CloudLlmKind": [
+    "anthropic",
+    "openai_compat"
+  ],
+  "CloudProvider": [
+    "one_drive",
+    "one_drive_business",
+    "dropbox",
+    "google_drive",
+    "yandex_disk",
+    "i_cloud",
+    {
+      "other": "Mega"
+    }
+  ],
+  "DriveBus": [
+    "usb",
+    "internal",
+    "unknown"
+  ],
+  "DriveKind": [
+    "fixed",
+    "removable",
+    "network",
+    "cd_rom",
+    "unknown"
+  ],
+  "DriveMedia": [
+    "ssd",
+    "hdd",
+    "unknown"
+  ],
+  "Environment": [
+    {
+      "cloud_roots": [
+        {
+          "path": "C:\\Users\\max\\OneDrive",
+          "provider": "one_drive"
+        }
+      ],
+      "drives": [
+        {
+          "bus": "internal",
+          "disk_numbers": [
+            0
+          ],
+          "free_bytes": 500000000000,
+          "fs": "NTFS",
+          "kind": "fixed",
+          "label": "System",
+          "letter": "C",
+          "media": "ssd",
+          "total_bytes": 2000398934016,
+          "volume_serial": 4294967295
+        },
+        {
+          "bus": "unknown",
+          "disk_numbers": [],
+          "free_bytes": 0,
+          "fs": null,
+          "kind": "network",
+          "label": null,
+          "letter": "Z",
+          "media": "unknown",
+          "total_bytes": 0,
+          "volume_serial": null
+        }
+      ],
+      "installed_programs": [
+        {
+          "estimated_size_kb": 5632,
+          "install_date": "20240131",
+          "install_location": null,
+          "name": "7-Zip",
+          "publisher": "Igor Pavlov",
+          "source": "hklm",
+          "uninstall_key": "7-Zip",
+          "version": null
+        }
+      ],
+      "is_elevated": false,
+      "known_folders": {
+        "HOME": "C:\\Users\\max"
+      },
+      "launchers": [
+        {
+          "games": [
+            {
+              "install_dir": "D:\\Steam\\steamapps\\common\\ELDEN RING",
+              "manifest_key": null,
+              "name": "ELDEN RING",
+              "size_bytes": 60000000000,
+              "store_game_id": "1245620"
+            }
+          ],
+          "id": "steam",
+          "root": "D:\\Steam",
+          "user_ids": [
+            {
+              "alt_id": "76561197972611406",
+              "id": "12345678",
+              "name": null
+            }
+          ]
+        },
+        {
+          "games": [],
+          "id": "epic",
+          "root": null,
+          "user_ids": []
+        }
+      ],
+      "machine_name": "DESKTOP-01",
+      "os": {
+        "arch": "x86_64",
+        "build": "26100.2033",
+        "display_version": null,
+        "product": "Windows 11 Pro",
+        "ui_language": "ru-RU"
+      },
+      "running_processes": [
+        "steam.exe"
+      ],
+      "store_packages": [
+        "Microsoft.WindowsNotepad_8wekyb3d8bbwe"
+      ],
+      "user_name": "max",
+      "user_sid": "S-1-5-21-1-2-3-1001"
+    }
+  ],
+  "Event": [
+    {
+      "phase": "measure",
+      "type": "phase_started"
+    },
+    {
+      "elapsed_ms": 1250,
+      "phase": "measure",
+      "type": "phase_finished"
+    },
+    {
+      "current": "{APPDATA}\\Code",
+      "done": 5,
+      "phase": "measure",
+      "total": 10,
+      "type": "progress"
+    },
+    {
+      "current": null,
+      "done": 5,
+      "phase": "measure",
+      "total": null,
+      "type": "progress"
+    },
+    {
+      "count": 3,
+      "type": "findings_added"
+    },
+    {
+      "issue": {
+        "message_args": {
+          "count": "3"
+        },
+        "message_key": "issue.locked",
+        "path": null,
+        "severity": "warning",
+        "source": "rules"
+      },
+      "type": "issue"
+    },
+    {
+      "bytes_done": 1,
+      "bytes_total": 2,
+      "current": null,
+      "files_done": 3,
+      "files_total": 4,
+      "type": "backup_progress"
+    },
+    {
+      "phase": "files",
+      "type": "backup_phase_started"
+    },
+    {
+      "level": "info",
+      "message": "done",
+      "type": "log"
+    }
+  ],
+  "KnownFolder": [
+    "HOME",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "LOCALLOW",
+    "DOCUMENTS",
+    "DESKTOP",
+    "PICTURES",
+    "MUSIC",
+    "VIDEOS",
+    "DOWNLOADS",
+    "SAVED_GAMES",
+    "PROGRAMDATA",
+    "PUBLIC",
+    "WINDIR",
+    "PROGRAMFILES",
+    "PROGRAMFILES_X86"
+  ],
+  "LocalLlmKind": [
+    "ollama",
+    "openai_compat"
+  ],
+  "LogLevel": [
+    "debug",
+    "info",
+    "warn",
+    "error"
+  ],
+  "ProgramSource": [
+    "hklm",
+    "hklm32",
+    "hkcu",
+    "msix"
+  ],
+  "ScanPhase": [
+    "environment",
+    "collect",
+    "heuristics",
+    "measure",
+    "classify",
+    "score",
+    "done"
+  ],
+  "Theme": [
+    "system",
+    "light",
+    "dark"
+  ],
+  "UiLanguage": [
+    "auto",
+    "ru",
+    "en"
+  ]
+}

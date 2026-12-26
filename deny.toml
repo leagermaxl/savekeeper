@@ -34,6 +34,8 @@ allow = [
     "Unicode-3.0",
     "MPL-2.0",
 ]
+# Build dependency of the GTK crates of Tauri: only in Linux builds, never in a release.
+exceptions = [{ crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"] }]
 confidence-threshold = 0.8
 # The allow-list is fixed by SPEC-12; not every license is in use yet.
 unused-allowed-license = "allow"
