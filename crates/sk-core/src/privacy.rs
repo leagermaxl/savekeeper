@@ -6,6 +6,10 @@ use std::path::Path;
 use crate::env::Environment;
 use crate::template::PathTemplate;
 
+mod message;
+
+pub use message::MessageCleaner;
+
 /// Replacement for removed data.
 pub const REDACTED: &str = "<redacted>";
 

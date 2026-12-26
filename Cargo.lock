@@ -4240,6 +4240,22 @@ dependencies = [
 [[package]]
 name = "sk-restore"
 version = "0.1.0"
+dependencies = [
+ "age",
+ "async-trait",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "sk-backup",
+ "sk-core",
+ "sk-system",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "uuid",
+ "zip",
+]
 
 [[package]]
 name = "sk-rules"

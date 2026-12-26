@@ -9,10 +9,10 @@ use std::borrow::Cow;
 use std::io;
 
 use serde::Serialize;
+use sk_core::privacy::MessageCleaner;
 use time::format_description::well_known::Rfc3339;
 use time::OffsetDateTime;
 
-use super::message::Messages;
 use super::{manifest_file, BackupSession};
 use crate::files::without_user_name;
 use crate::{BackupEstimate, BackupStatus};
@@ -136,7 +136,7 @@ impl BackupSession {
 
     /// The computer could not be kept awake. That is no reason to stop or to warn.
     pub(super) fn log_no_awake(&mut self, e: &io::Error) {
-        let e = Messages::new(&self.env).clean(&e.to_string());
+        let e = MessageCleaner::new(&self.env).clean(&e.to_string());
         let text = format!("the computer may go to sleep during the backup: {e}");
         self.timeline.add(&text);
     }
@@ -152,7 +152,7 @@ impl BackupSession {
 
     /// The whole text.
     pub(super) fn backup_log(&self, status: BackupStatus) -> String {
-        let messages = Messages::new(&self.env);
+        let messages = MessageCleaner::new(&self.env);
         let path = |template: &str| without_user_name(template, &self.env);
         let state = &self.state;
         let mut text = Text::default();

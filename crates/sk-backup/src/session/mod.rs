@@ -15,6 +15,7 @@ mod create;
 mod encrypted;
 mod end;
 mod manifest_file;
+#[cfg(test)]
 mod message;
 mod names;
 mod owned;

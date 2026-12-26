@@ -735,7 +735,7 @@ impl LauncherSnapshot { pub fn from_launcher(launcher: &LauncherInfo, env: &Envi
 - [x] **T-02-13** — `DriveInfo.bus`, `disk_numbers`, `VolumeInfo.system_disk`, публичные `list_drives` и `running_processes`, `win::power::KeepAwake`. *Зависит:* T-02-05. *Готово, когда:* Windows-тест: системный том имеет непустой `disk_numbers` и `system_disk = true` без прав администратора; запрос сна создаётся и снимается.
 - [x] **T-02-14** — `Environment::owner_tag`, `ScanReport.owner`, `ScanSummary`, `list_scans` и очистка отчётов (SPEC-01 §4.4). *Зависит:* T-02-08, T-01-06. *Готово, когда:* тесты: разные SID или имя компьютера дают разные метки; чужой отчёт и отчёт без метки не в списке; очистка оставляет 10 отчётов и не оставляет их сводок и выбора; SID в отчёте и сводке нет, имени пользователя нет в сводке и в отчёте вне `resolved`-путей находок.
 - [x] **T-02-15** — `ScanConfig::exclude_digest`, `ScanOptionsSnapshot.exclude_digest`, заполнение в `ScanPipeline`. *Зависит:* T-02-08. *Готово, когда:* порядок, пробелы и повторы не меняют отпечаток, старый отчёт читается.
-- [ ] **T-02-16** — `sk_core::privacy::MessageCleaner`, `clean_names`; `sk-backup` переходит на него. *Зависит:* T-02-04, T-10-10. *Готово, когда:* тесты очистки `sk-backup` проходят без изменения ожидаемых строк, тесты `clean_names` зелёные.
+- [x] **T-02-16** — `sk_core::privacy::MessageCleaner`, `clean_names`; `sk-backup` переходит на него. *Зависит:* T-02-04, T-10-10. *Готово, когда:* тесты очистки `sk-backup` проходят без изменения ожидаемых строк, тесты `clean_names` зелёные.
 
 ## 10. Критерии приёмки
 
