@@ -9,7 +9,10 @@ mod events;
 mod jobs;
 mod links;
 mod progress;
+mod selection;
 mod state;
+#[cfg(test)]
+mod test_report;
 mod window;
 
 use std::process::ExitCode;

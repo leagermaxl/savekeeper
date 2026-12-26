@@ -9,11 +9,11 @@ use tempfile::TempDir;
 use super::cleanup::KEEP_REPORTS;
 use super::*;
 
-const OWN: &str = "00000000000000aa";
-const OTHER: &str = "00000000000000bb";
+pub(super) const OWN: &str = "00000000000000aa";
+pub(super) const OTHER: &str = "00000000000000bb";
 
 /// Report number `n`, finished at second `n`.
-fn report(n: u128, owner: Option<&str>) -> ScanReport {
+pub(super) fn report(n: u128, owner: Option<&str>) -> ScanReport {
     let at = OffsetDateTime::from_unix_timestamp(i64::try_from(n).unwrap()).unwrap();
     ScanReport {
         schema_version: ScanReport::SCHEMA_VERSION,
@@ -38,36 +38,36 @@ fn report(n: u128, owner: Option<&str>) -> ScanReport {
     }
 }
 
-struct Scans(TempDir);
+pub(super) struct Scans(TempDir);
 
 impl Scans {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self(tempfile::tempdir().unwrap())
     }
 
-    fn dir(&self) -> &Path {
+    pub(super) fn dir(&self) -> &Path {
         self.0.path()
     }
 
-    fn path(&self, n: u128, suffix: &str) -> PathBuf {
+    pub(super) fn path(&self, n: u128, suffix: &str) -> PathBuf {
         file(self.dir(), Uuid::from_u128(n), suffix)
     }
 
     /// Writes the report, its summary and a selection, without a cleanup.
-    fn put(&self, report: &ScanReport) {
+    pub(super) fn put(&self, report: &ScanReport) {
         write_json(&file(self.dir(), report.scan_id, REPORT), report).unwrap();
         let summary = file(self.dir(), report.scan_id, SUMMARY);
         write_json(&summary, &ScanSummary::of(report)).unwrap();
         std::fs::write(file(self.dir(), report.scan_id, SELECTION), "[]").unwrap();
     }
 
-    fn put_own(&self, numbers: impl IntoIterator<Item = u128>) {
+    pub(super) fn put_own(&self, numbers: impl IntoIterator<Item = u128>) {
         for n in numbers {
             self.put(&report(n, Some(OWN)));
         }
     }
 
-    fn names(&self) -> BTreeSet<String> {
+    pub(super) fn names(&self) -> BTreeSet<String> {
         std::fs::read_dir(self.dir())
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())

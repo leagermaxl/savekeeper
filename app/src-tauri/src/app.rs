@@ -1,6 +1,6 @@
 //! The Tauri application: plugins, commands, events and the main window.
 
-use tauri::{Builder, Context, Runtime};
+use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime};
 use tauri_specta::{collect_commands, collect_events};
 
 use crate::state::AppState;
@@ -8,7 +8,18 @@ use crate::{commands, events, progress, window};
 
 /// Opens the main window and runs until it is closed.
 pub fn run() -> tauri::Result<()> {
-    configure(Builder::default(), AppState::load()).run(context())
+    configure(Builder::default(), AppState::load())
+        .build(context())?
+        .run(on_run_event);
+    Ok(())
+}
+
+/// The program ends, however it was closed: the last changes of the selection are not in
+/// their file yet.
+fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
+    if let RunEvent::Exit = event {
+        app.state::<AppState>().selection_files.write_all();
+    }
 }
 
 /// Every command and event of the UI (SPEC-11 §4.1, §4.2): what is missing here neither works
@@ -21,6 +32,14 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
         .commands(collect_commands![
             commands::jobs::cancel_job,
             commands::jobs::get_scan_progress,
+            commands::scan::get_report,
+            commands::scan::get_start_info,
+            commands::scan::list_recent_scans,
+            commands::scan::load_scan,
+            commands::scan::start_scan::<tauri::Wry>,
+            commands::selection::get_selection,
+            commands::selection::reset_selection,
+            commands::selection::update_selection,
             commands::system::app_info,
             commands::window::show_window::<tauri::Wry>,
         ])

@@ -364,6 +364,8 @@ fn nested_children_are_counted_once_alternatives_are_not_dropped() {
     let est = evaluate(&req, &probe("NTFS", PLENTY));
     assert_eq!(est.total_bytes, 1200);
     assert_eq!(est.file_count, 11);
+    let counted = counted_findings(&req.report, &req.selection);
+    assert!(counted.iter().map(|c| c.1).eq([1000, 200]));
 
     // Without its parent the nested finding is counted.
     let req = request(vec![nested], BackupFormat::Zip, &target_dir());
@@ -378,6 +380,8 @@ fn exports_without_stats_get_a_default_size_file_sets_are_unknown() {
     let est = evaluate(&req, &probe("NTFS", PLENTY));
     assert_eq!(est.total_bytes, EXPORT_ESTIMATE_BYTES);
     assert_eq!(est.file_count, 1);
+    let counted = counted_findings(&req.report, &req.selection);
+    assert!(counted.iter().map(|c| c.1).eq([EXPORT_ESTIMATE_BYTES, 0]));
     assert_eq!(
         est.warnings,
         [EstimateWarning::UnknownSize {

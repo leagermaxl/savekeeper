@@ -10,7 +10,15 @@
     "dialog:allow-open",
     "allow-app-info",
     "allow-cancel-job",
+    "allow-get-report",
     "allow-get-scan-progress",
-    "allow-show-window"
+    "allow-get-selection",
+    "allow-get-start-info",
+    "allow-list-recent-scans",
+    "allow-load-scan",
+    "allow-reset-selection",
+    "allow-show-window",
+    "allow-start-scan",
+    "allow-update-selection"
   ]
 }

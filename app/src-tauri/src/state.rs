@@ -1,7 +1,8 @@
 //! What the program holds while it runs (SPEC-11 §4.3).
 //!
-//! The locks are never held across an `await` or while an event is being sent. Whoever needs
-//! both the report and the selection takes the report first.
+//! The locks are never held across an `await` or while an event is being sent; only
+//! [`AppState::loading`] is made for that. Whoever needs both the report and the selection
+//! takes the report first.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -10,10 +11,12 @@ use std::sync::{Arc, PoisonError, RwLock};
 use sk_core::config::{Config, ConfigWarning, DataDir, LoadedConfig};
 use sk_core::env::Environment;
 use sk_core::model::{FindingId, ScanReport};
-use tokio::sync::OnceCell;
+use tauri::async_runtime::spawn_blocking;
+use tokio::sync::{Mutex, OnceCell};
 
 use crate::error::CmdError;
 use crate::jobs::Jobs;
+use crate::selection::{SelectionFiles, SelectionTotals};
 
 /// State shared by all commands and jobs.
 pub struct AppState {
@@ -24,13 +27,17 @@ pub struct AppState {
     /// What happened to the config file.
     #[cfg_attr(not(test), expect(dead_code, reason = "Settings, T-11-14"))]
     pub config_file: ConfigFileState,
-    /// The environment for what is not a scan: every scan detects its own.
-    #[expect(dead_code, reason = "`get_start_info`, T-11-04")]
+    /// The environment for what is not a scan: every scan detects its own. See
+    /// [`AppState::env`].
     pub env: OnceCell<Arc<Environment>>,
     /// The open report.
     pub current_report: RwLock<Option<Arc<ScanReport>>>,
     /// Selected findings of the open report.
     pub selection: RwLock<BTreeSet<FindingId>>,
+    /// Where the selections are saved.
+    pub selection_files: SelectionFiles,
+    /// Held while a saved scan is being opened: one at a time.
+    pub loading: Mutex<()>,
     /// Running jobs, and the last failed scan.
     pub jobs: Jobs,
 }
@@ -74,6 +81,7 @@ impl AppState {
             }
             None => (Config::default(), ConfigFileState::Ok),
         };
+        let scans = data_dir.as_ref().ok().map(DataDir::scans);
         Self {
             data_dir,
             config: RwLock::new(Arc::new(config)),
@@ -81,6 +89,8 @@ impl AppState {
             env: OnceCell::new(),
             current_report: RwLock::default(),
             selection: RwLock::default(),
+            selection_files: SelectionFiles::new(scans),
+            loading: Mutex::default(),
             jobs: Jobs::default(),
         }
     }
@@ -88,6 +98,75 @@ impl AppState {
     /// The config as it is now.
     pub fn config(&self) -> Arc<Config> {
         Arc::clone(&self.config.read().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// The computer and the user, detected at the first call. After a failure the next call
+    /// tries again.
+    pub async fn env(&self) -> Result<Arc<Environment>, CmdError> {
+        let detect = || async {
+            let error = match spawn_blocking(Environment::detect).await {
+                Ok(Ok(env)) => return Ok(Arc::new(env)),
+                Ok(Err(error)) => error.to_string(),
+                Err(error) => error.to_string(),
+            };
+            tracing::error!(%error, "the environment is not known");
+            Err(CmdError::new("scan_environment"))
+        };
+        self.env.get_or_try_init(detect).await.cloned()
+    }
+
+    /// Whose scans may be opened (SPEC-02 §3.3). `None` if that is not known: then there are
+    /// none.
+    pub async fn owner(&self) -> Option<String> {
+        self.env().await.ok()?.owner_tag()
+    }
+
+    /// The open report.
+    pub fn report(&self) -> Option<Arc<ScanReport>> {
+        self.current_report
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Reads the open report and its selection, or answers `no_report`.
+    pub fn with_selection<T>(
+        &self,
+        read: impl FnOnce(&ScanReport, &BTreeSet<FindingId>) -> T,
+    ) -> Result<T, CmdError> {
+        // The guard stays: until the end the selection belongs to this report.
+        let report = self
+            .current_report
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        let report = report.as_ref().ok_or_else(|| CmdError::new("no_report"))?;
+        let selection = self
+            .selection
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        Ok(read(report, &selection))
+    }
+
+    /// Changes the selection of the open report, or answers `no_report`. It is saved a moment
+    /// later.
+    pub fn change_selection(
+        &self,
+        change: impl FnOnce(&ScanReport, &mut BTreeSet<FindingId>),
+    ) -> Result<SelectionTotals, CmdError> {
+        let report = self
+            .current_report
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        let report = report.as_ref().ok_or_else(|| CmdError::new("no_report"))?;
+        let mut selection = self
+            .selection
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        change(report, &mut selection);
+        // Under the lock: the files get the changes in the order in which they were made.
+        self.selection_files
+            .changed(report.scan_id, selection.clone());
+        Ok(SelectionTotals::of(report, &selection))
     }
 
     /// Shows `report` with `selection` instead of the open one. The error of the last scan

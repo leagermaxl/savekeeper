@@ -1,22 +1,19 @@
 //! A real pipeline with fake collectors, without the profile of the user.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::collections::BTreeSet;
 
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use sk_core::collector::{CollectContext, CollectOutput, Collector, PostCollector, PriorResults};
 use sk_core::env::{EnvError, Environment};
 use sk_core::error::CollectorError;
-use sk_core::model::{
-    Category, Evidence, EvidenceSource, Finding, FindingId, ScanReport, Sensitivity, Target,
-};
+use sk_core::model::{Category, Finding, FindingId, ScanReport};
 use sk_core::registry::MemRegistry;
-use sk_core::template::PathTemplate;
 use sk_core::CancellationToken;
 
 use super::*;
 use crate::jobs::test_page::Page;
+use crate::test_report::finding;
 
 /// Instead of a built-in collector.
 struct Fake {
@@ -70,37 +67,6 @@ impl PostCollector for Fake {
         _: &PriorResults<'_>,
     ) -> Result<CollectOutput, CollectorError> {
         Ok(self.output().await)
-    }
-}
-
-fn finding(template: &str, category: Category) -> Finding {
-    let target = Target::FileSet {
-        root: PathTemplate::parse(template).unwrap(),
-        resolved: PathBuf::new(),
-        include: vec![],
-        exclude: vec![],
-    };
-    Finding {
-        id: FindingId::for_target(&target),
-        target,
-        category,
-        app: None,
-        title: template.to_owned(),
-        evidence: vec![Evidence {
-            source: EvidenceSource::User,
-            message_key: "evidence.test".to_owned(),
-            message_args: BTreeMap::new(),
-            confidence: 1.0,
-            importance: None,
-        }],
-        stats: None,
-        sensitivity: Sensitivity::None,
-        score: None,
-        default_selected: false,
-        requires_elevation: false,
-        tags: vec![],
-        children: vec![],
-        notes_key: None,
     }
 }
 

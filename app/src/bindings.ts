@@ -31,6 +31,34 @@ export const commands = {
 	/**  The running stage has not moved for 30 seconds. */
 	slow: boolean,
 } | null>("get_scan_progress"),
+	/**  The open report, or a saved one of this user, which does not become the open one. */
+	getReport: (scanId: string | null) => __TAURI_INVOKE<ScanReport>("get_report", { scanId }),
+	/**  What the start screen needs to know. */
+	getStartInfo: () => __TAURI_INVOKE<StartInfoDto>("get_start_info"),
+	/**
+	 *  Saved scans of this user on this computer, newest first. None if it is not known who the
+	 *  user is.
+	 */
+	listRecentScans: () => __TAURI_INVOKE<ScanSummaryDto[]>("list_recent_scans"),
+	/**
+	 *  Opens a saved scan with the selection of the user. If it is open already, it stays as it
+	 *  is: its selection may be newer than the file.
+	 */
+	loadScan: (scanId: string) => __TAURI_INVOKE<null>("load_scan", { scanId }),
+	/**  Starts a scan. Until it succeeds the open report stays open. */
+	startScan: (opts: ScanOptionsDto) => __TAURI_INVOKE<string>("start_scan", { opts }),
+	/**
+	 *  The selection in the open report. The page needs it after a scan, after opening a saved one
+	 *  and after a reload; without an open report it gets `no_report`.
+	 */
+	getSelection: () => __TAURI_INVOKE<SelectionDto>("get_selection"),
+	/**  Selects what the program recommends, and nothing else. */
+	resetSelection: () => __TAURI_INVOKE<SelectionTotals>("reset_selection"),
+	/**
+	 *  Applies `changes` in their order. Ids that the open report does not have are ignored, as in
+	 *  the backup (SPEC-10 §4.6): the page may be a moment behind.
+	 */
+	updateSelection: (changes: SelectionChange[]) => __TAURI_INVOKE<SelectionTotals>("update_selection", { changes }),
 	/**  What the program is: version, build, data folder and links («About», SPEC-11 §4.19). */
 	appInfo: () => __TAURI_INVOKE<AppInfoDto>("app_info"),
 	/**
@@ -312,6 +340,13 @@ export type Config = {
 	/**  Update checks (SPEC-14). */
 	updates: UpdatesConfig,
 };
+
+/**  What is wrong with the folder of the program (SPEC-11 §4.15). */
+export type DataDirWarning = 
+/**  The program was started from inside a ZIP file. */
+"inside_zip" | 
+/**  The folder is read-only. */
+"not_writable";
 
 /**  How the disk of a drive is connected (`BusType` of `StorageDeviceProperty`). */
 export type DriveBus = 
@@ -978,6 +1013,19 @@ export type ScanIssue = {
 	message_args: { [key in string]: string },
 };
 
+/**  What to scan. It is valid for one scan and does not get into the config (SPEC-11 §4.15). */
+export type ScanOptionsDto = {
+	/**
+	 *  Drives where the files of the user are looked for. The one with Windows is searched in
+	 *  any case.
+	 */
+	drives: string[],
+	/**  What to look for. */
+	collectors: CollectorToggles,
+	/**  LLM mode. */
+	llm: LlmMode,
+};
+
 /**  Options a report was built with: anonymized copy of `ScanOptions` (SPEC-01 §4.4). */
 export type ScanOptionsSnapshot = {
 	/**  Scan roots as templates. */
@@ -1107,6 +1155,16 @@ export type ScanStageDto = {
 	current: string | null,
 };
 
+/**  A saved scan on the start screen. */
+export type ScanSummaryDto = {
+	/**  For [`load_scan`]. */
+	scan_id: string,
+	/**  When it ended. */
+	finished_at: string,
+	/**  Number of findings. */
+	findings: number,
+};
+
 /**  Importance score (SPEC-09). */
 export type Score = {
 	/**  Final value, `0.0..=1.0`. */
@@ -1142,6 +1200,43 @@ export type ScoringConfig = {
 	uninstalled_penalty: number,
 };
 
+/**  A finding the user has selected or left out. */
+export type SelectionChange = {
+	/**  The finding. */
+	id: FindingId,
+	/**  Whether it is selected now. */
+	selected: boolean,
+};
+
+/**  The answer of [`get_selection`]. */
+export type SelectionDto = {
+	/**
+	 *  The scan it belongs to: another one may have been opened since [`get_report`].
+	 * 
+	 *  [`get_report`]: super::scan::get_report
+	 */
+	scan_id: string,
+	/**  The selected findings. */
+	selected: FindingId[],
+	/**  How much that is. */
+	totals: SelectionTotals,
+};
+
+/**
+ *  How much is selected in the whole report. Counted like the size of the backup
+ *  (SPEC-10 §4.6): a `nested` finding is a part of its parent if that is selected too.
+ */
+export type SelectionTotals = {
+	/**  Selected findings. */
+	selected_count: number,
+	/**  Their size. */
+	selected_bytes: number,
+	/**  Those with keys, passwords and the like. */
+	sensitive_selected: number,
+	/**  Those that are not saved without administrator rights; 0 if the scan had them. */
+	elevation_needed: number,
+};
+
 /**  How sensitive the data is. */
 export type Sensitivity = 
 /**  Nothing sensitive. */
@@ -1161,6 +1256,20 @@ export type StageStatus =
 "done" | 
 /**  Over without a result, the Journal says why. */
 "skipped";
+
+/**  What the start screen says about the computer, the user and the settings. */
+export type StartInfoDto = {
+	/**  Computer name. */
+	machine_name: string,
+	/**  Whose profile is scanned. Only to be shown: it must not get into reports and logs. */
+	user_name: string,
+	/**  The program has administrator rights. */
+	is_elevated: boolean,
+	/**  Number of folders in `scan.extra_roots`. */
+	extra_roots: number,
+	/**  Why settings and reports will not stay next to the program. */
+	data_dir_warning: DataDirWarning | null,
+};
 
 /**  A store account. Steam: `id` = id3, `alt_id` = id64. */
 export type StoreUser = {

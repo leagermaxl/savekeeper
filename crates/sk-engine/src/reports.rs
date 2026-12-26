@@ -1,6 +1,7 @@
 //! Reports saved in `scans/` and their summaries (SPEC-01 §4.4, §4.8.1).
 
 mod cleanup;
+mod saved;
 #[cfg(test)]
 mod tests;
 
@@ -13,6 +14,8 @@ use serde::{Deserialize, Serialize};
 use sk_core::model::ScanReport;
 use time::OffsetDateTime;
 use uuid::Uuid;
+
+pub use saved::{read_scan, read_selection, save_selection};
 
 const REPORT: &str = ".json";
 const SUMMARY: &str = ".summary.json";

@@ -21,7 +21,7 @@ mod verify;
 
 pub use encrypt::MIN_PASSPHRASE_CHARS;
 pub use error::BackupError;
-pub use estimate::{estimate, estimate_size};
+pub use estimate::{counted_findings, estimate, estimate_size};
 pub use exports::ExportRunner;
 pub use files::RetryOutcome;
 pub use lockers::{find_lockers, LockingProcess, RmError};

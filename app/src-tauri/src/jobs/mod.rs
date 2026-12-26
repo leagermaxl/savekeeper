@@ -7,7 +7,7 @@ mod bridge;
 mod feed;
 pub mod scan;
 #[cfg(test)]
-mod test_page;
+pub mod test_page;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -38,7 +38,6 @@ pub enum JobKind {
     #[cfg_attr(not(test), expect(dead_code, reason = "`add_user_finding`, T-11-08"))]
     AddFolder,
     /// Download of the game database.
-    #[cfg_attr(not(test), expect(dead_code, reason = "`update_manifest`, T-11-14"))]
     Manifest,
 }
 

@@ -10,14 +10,11 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::{JobError, JobId, JobKind, JobSpec};
 use crate::error::CmdError;
 use crate::progress::ScanProgress;
+use crate::selection::recommended;
 use crate::state::AppState;
 
 /// Starts a scan, or answers `busy`. Its report becomes the open one, with the recommended
 /// findings selected; a scan that was stopped or failed leaves the open report alone.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the command `start_scan`, T-11-04")
-)]
 pub fn start<R: Runtime>(app: &AppHandle<R>, options: ScanOptions) -> Result<JobId, CmdError> {
     start_with(app, options, |pipeline| pipeline)
 }
@@ -43,12 +40,7 @@ fn start_with<R: Runtime>(
             .run(options, job.events, job.cancel)
             .await
             .map_err(failure)?;
-        let selection = report
-            .findings
-            .iter()
-            .filter(|finding| finding.default_selected)
-            .map(|finding| finding.id.clone())
-            .collect();
+        let selection = recommended(&report);
         app_in_job
             .state::<AppState>()
             .open_report(report, selection);

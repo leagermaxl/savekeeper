@@ -22,13 +22,17 @@ default = ["embedded-manifest"]
 embedded-manifest = ["sk-engine/embedded-manifest"]
 
 [dependencies]
-serde.workspace = true
+# `rc`: the open report goes to the page without a copy. Tauri uses the feature too.
+serde = { workspace = true, features = ["rc"] }
+# Which findings count and their sizes, the same as in the estimate (SPEC-10 §4.6).
+sk-backup.workspace = true
 sk-core.workspace = true
 sk-engine.workspace = true
 specta.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-specta.workspace = true
+time.workspace = true
 # Jobs: the event channel, the bridge to the page, its timers.
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tracing.workspace = true

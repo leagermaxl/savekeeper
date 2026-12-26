@@ -106,6 +106,63 @@ fn the_page_sees_a_scan_and_stops_it() {
     assert_eq!(progress["state"], json!({ "kind": "stopping" }));
 }
 
+/// The arguments have the names the page uses, and nothing here gets as far as a scan or the
+/// real profile.
+#[test]
+fn the_page_reaches_the_commands_of_scans_and_selections() {
+    let (app, window) = window();
+    let collectors = |on: bool| json!({ "rules": on, "games": on, "system": on, "heuristics": on });
+    let start =
+        |on| json!({ "opts": { "drives": ["C"], "collectors": collectors(on), "llm": "off" } });
+    let id = json!({ "scanId": jobs::JobId::nil() });
+    let changes = json!({ "changes": [{ "id": "0123456789abcdef", "selected": true }] });
+    for (cmd, args, code) in [
+        ("start_scan", start(false), "nothing_to_scan"),
+        ("start_scan", start(true), "no_data_dir"),
+        ("get_report", json!({ "scanId": null }), "no_report"),
+        ("get_report", id.clone(), "unknown_scan"),
+        ("load_scan", id, "unknown_scan"),
+        ("get_selection", json!({}), "no_report"),
+        ("update_selection", changes, "no_report"),
+        ("reset_selection", json!({}), "no_report"),
+    ] {
+        let error = invoke_with(&window, cmd, args).unwrap_err();
+        assert_eq!(error["code"], code, "{cmd}: {error}");
+    }
+    assert_eq!(invoke(&window, "list_recent_scans"), Ok(json!([])));
+    let state = app.state::<AppState>();
+    assert!(state.env.get().is_none(), "nobody asked for the real one");
+    // Only a UUID can name a scan, so a path never gets to the command.
+    let path = json!({ "scanId": "..\\..\\secret" });
+    let error = invoke_with(&window, "load_scan", path).unwrap_err();
+    assert!(error.to_string().contains("invalid args"), "{error}");
+}
+
+/// A change right before the program is closed.
+#[test]
+fn the_end_of_the_program_saves_the_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = sk_core::config::DataDir {
+        root: dir.path().to_owned(),
+        config_path: dir.path().join("config.json"),
+        portable: true,
+    };
+    let state = AppState::new(Ok(data.clone()), None);
+    let report = crate::test_report::report(vec![]);
+    let id = report.scan_id;
+    std::fs::create_dir(data.scans()).unwrap();
+    let path = data.scans().join(format!("{id}.json"));
+    std::fs::write(path, serde_json::to_vec(&report).unwrap()).unwrap();
+    state.open_report(report, Default::default());
+    state.change_selection(|_, _| {}).unwrap();
+
+    let app = tauri::test::mock_app();
+    app.manage(state);
+    on_run_event(app.handle(), RunEvent::Exit);
+    let saved = sk_engine::read_selection(&data.scans(), id).unwrap();
+    assert_eq!(saved, Some(Default::default()));
+}
+
 #[test]
 fn commands_without_a_permission_are_denied() {
     let (_app, window) = window();
