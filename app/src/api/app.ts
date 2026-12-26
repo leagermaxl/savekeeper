@@ -1,14 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 
-// Written by hand until the types are generated into bindings.ts (T-02-09, T-11-02).
+import type { AppInfo } from "../bindings";
 
-export interface AppInfo {
-  version: string;
-  git_hash: string;
-  build_date: string;
-  data_dir: string;
-  portable: boolean;
-}
+// Written by hand until the types of the commands are generated into bindings.ts too (T-11-02).
 
 export type AppLink =
   | "project"

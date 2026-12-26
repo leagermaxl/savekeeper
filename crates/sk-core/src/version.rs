@@ -54,6 +54,7 @@ pub struct AppInfo {
     pub build_date: String,
     /// `savekeeper-data` ([`DataDir::root`]).
     #[serde(with = "crate::serde_util::lossy_path")]
+    #[specta(type = String)]
     pub data_dir: PathBuf,
     /// The data is next to the program, not in `%LOCALAPPDATA%`.
     pub portable: bool,

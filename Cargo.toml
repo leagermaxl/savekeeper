@@ -74,6 +74,11 @@ serde_json = "1"
 serde-saphyr = "1"
 # Pinned: pre-release, must match tauri-specta (SPEC-11 T-11-02).
 specta = { version = "=2.0.0-rc.25", features = ["derive", "serde_json", "time", "uuid"] }
+# TypeScript export of `cargo xtask bindings`: the versions made for the specta above; the
+# tauri-specta that fits them is =2.0.0-rc.25.
+specta-serde = "=0.0.12"
+specta-typescript = "=0.0.12"
+specta-util = "=0.0.12"
 # The GUI (SPEC-11). `tauri` and `tauri-plugin-dialog` move together: 2.13 only fits the dialog
 # plugin 2.9, which needs Rust 1.94, newer than our `rust-version`.
 tauri = "~2.12"

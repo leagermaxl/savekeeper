@@ -1,5 +1,6 @@
 //! SaveKeeper project automation, run as `cargo xtask <command>` (SPEC-12 §4.9).
 
+mod bindings;
 mod bump;
 mod check_deps;
 mod deps_rules;
@@ -53,7 +54,7 @@ impl Command {
         match self {
             Command::Fixtures(_) => None,
             Command::CheckDeps => None,
-            Command::Bindings => Some("T-02-09, T-12-09"),
+            Command::Bindings => None,
             Command::I18nCheck => Some("T-12-09"),
             Command::LlmEval => Some("T-12-12"),
             Command::Dist => Some("SPEC-14"),
@@ -64,6 +65,7 @@ impl Command {
 
 fn run(command: &Command) -> anyhow::Result<()> {
     match command {
+        Command::Bindings => bindings::run(),
         Command::CheckDeps => check_deps::run(),
         Command::Fixtures(args) => fixtures::run(args),
         Command::Bump(args) => bump::run(args),

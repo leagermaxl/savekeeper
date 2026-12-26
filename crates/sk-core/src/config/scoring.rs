@@ -16,6 +16,7 @@ pub struct ScoringConfig {
     /// Weights per category; always the full table (missing entries and fields
     /// come from SPEC-09 §4.6).
     #[serde(deserialize_with = "deserialize_weights")]
+    #[specta(type = BTreeMap<Category, CategoryWeights>)]
     pub category_weights: BTreeMap<Category, CategoryWeights>,
     /// Score from which a finding is selected by default.
     pub select_threshold: f32,
