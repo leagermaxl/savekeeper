@@ -63,6 +63,14 @@ impl Case {
     }
 
     pub(super) fn run(&self, fs: &dyn FsScanner) -> HeuristicOutput {
+        self.run_with(fs, &|_, _| {})
+    }
+
+    fn run_with(
+        &self,
+        fs: &dyn FsScanner,
+        progress: &dyn Fn(u64, Option<&str>),
+    ) -> HeuristicOutput {
         let excludes = Arc::new(ExcludeSet::builtin(&self.env));
         let cache = RootsWalkCache::new(self.roots.clone(), self.depth);
         let cancel = CancellationToken::new();
@@ -75,7 +83,7 @@ impl Case {
             prior: &[],
             cfg: &self.cfg,
             cancel: &cancel,
-            progress: &|_, _| {},
+            progress,
             roots_walk: &cache,
         };
         HGit::new().run(&hctx)
@@ -104,6 +112,28 @@ pub(super) fn exclude_of(f: &sk_core::model::Finding) -> &[String] {
         Target::FileSet { exclude, .. } => exclude,
         other => panic!("{other:?}"),
     }
+}
+
+/// T-07-17: the walk of `{HOME}` goes on counting after the shared walk.
+#[test]
+fn progress_grows_over_both_walks() {
+    let work = root().join("Work");
+    let case = Case::new(root(), vec![work.clone()]);
+    let mut fs = MemFs::new();
+    for name in ["a", "b", "c"] {
+        add(&mut fs, &work.join("dir").join(name));
+    }
+    add(&mut fs, &case.home().join("notes").join("x.txt"));
+    let seen = std::cell::RefCell::new(Vec::new());
+    case.run_with(&fs, &|done, current| {
+        seen.borrow_mut().push((done, current.map(str::to_owned)));
+    });
+    let seen = seen.into_inner();
+    let [(4, Some(shared)), (6, Some(home))] = seen.as_slice() else {
+        panic!("{seen:?}")
+    };
+    assert!(shared.ends_with("dir"), "{shared}");
+    assert_eq!(home, r"{HOME}\notes");
 }
 
 fn root_of(f: &sk_core::model::Finding) -> &Path {

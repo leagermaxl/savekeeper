@@ -21,6 +21,7 @@ use sk_score::{coverage, merge_by_id, score, validate_config, Coverage};
 use time::OffsetDateTime;
 use tokio::sync::mpsc::unbounded_channel;
 
+use super::awake::Awake;
 use super::classify::CloudQuestion;
 use super::{Accumulated, Outcome, Run, ScanPipeline};
 use crate::rules::RULES_ID;
@@ -59,6 +60,7 @@ impl ScanPipeline {
         let run = Run {
             events: &events,
             cancel: &cancel,
+            awake: Awake::off(),
         };
         let ctx = CollectContext {
             env: Arc::new(env.clone()),

@@ -143,7 +143,7 @@ impl ScanPipeline {
         if runner.needs_cloud_confirmation() {
             let (limited, preview) = runner.with_preview(&items);
             runner = limited;
-            if preview.item_count > 0 && !self.cloud_confirmed(preview).await {
+            if preview.item_count > 0 && !self.cloud_confirmed(preview, run).await {
                 acc.push_issue(cloud_declined(&info, items.len()), run);
                 return;
             }
@@ -352,4 +352,4 @@ fn llm_issue(severity: IssueSeverity, key: &str, args: Vec<(&str, String)>) -> S
 
 #[cfg(test)]
 #[path = "classify_tests.rs"]
-mod tests;
+pub(super) mod tests;

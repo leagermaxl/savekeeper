@@ -7,10 +7,13 @@ use sk_core::error::EngineError;
 use sk_core::events::{Event, EventSink, ScanPhase};
 use sk_core::CancellationToken;
 
-/// Events and cancellation of one run.
+use super::awake::Awake;
+
+/// Events, cancellation and the sleep request of one run.
 pub(super) struct Run<'a> {
     pub(super) events: &'a EventSink,
     pub(super) cancel: &'a CancellationToken,
+    pub(super) awake: Awake,
 }
 
 impl Run<'_> {

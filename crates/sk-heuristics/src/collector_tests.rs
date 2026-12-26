@@ -1,6 +1,7 @@
 //! Tests of the collector skeleton (T-07-01): order of the heuristics,
 //! accumulation of `claimed`, switches, cancellation, progress.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -19,8 +20,12 @@ use sk_core::CancellationToken;
 use sk_scan::MemFs;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
-use crate::collector::{run, HeuristicsCollector};
+use crate::collector::{run, run_reporting, HeuristicsCollector};
+use crate::git::HGit;
 use crate::heuristic::{Heuristic, HeuristicContext, HeuristicOutput};
+use crate::unk::HUnk;
+use crate::usr::HUsr;
+use crate::web::HWeb;
 
 fn env() -> Environment {
     Environment::fake(Path::new(if cfg!(windows) { r"C:\fake" } else { "/fake" }))
@@ -209,15 +214,93 @@ async fn heuristics_run_in_order_and_accumulate_claimed() {
 
     let mut progress = Vec::new();
     while let Ok(event) = rx.try_recv() {
-        if let Event::Progress { phase, current, .. } = event {
+        if let Event::Progress {
+            phase,
+            done,
+            current,
+            ..
+        } = event
+        {
             assert_eq!(phase, ScanPhase::Heuristics);
-            progress.push(current);
+            progress.push((done, current));
         }
     }
     // The first one goes out at once; the throttled ones are flushed when
     // the sink is dropped, the newest last.
-    assert_eq!(progress.first().cloned(), Some(Some("h-git".to_owned())));
-    assert_eq!(progress.last().cloned(), Some(Some("h-usr".to_owned())));
+    // Each heuristic checks one folder; the numbers are added up.
+    let at = |done, id: &str| Some((done, Some(id.to_owned())));
+    assert_eq!(progress.first().cloned(), at(1, "h-git"));
+    assert_eq!(progress.last().cloned(), at(5, "h-usr"));
+}
+
+/// T-07-17: over the phase with all five heuristics `done` never decreases and
+/// ends with everything they checked.
+#[test]
+fn progress_never_decreases_over_the_phase() {
+    let work = Path::new(if cfg!(windows) { r"C:\Work" } else { "/work" });
+    let home = env().known_folder(KnownFolder::Home).unwrap().to_path_buf();
+    let mut fs = MemFs::new();
+    let mut add = |path: PathBuf| {
+        fs.add_file(path.to_str().unwrap(), 10, "-1d", None);
+    };
+    for i in 0..1100 {
+        add(work.join("big").join(format!("f{i}.txt")));
+    }
+    add(work.join("small").join("x.txt"));
+    // `Rules` is claimed: H-WEB and H-UNK do not check it.
+    for name in ["Bar", "Foo", "Rules"] {
+        add(app_data(name).join("a.json"));
+    }
+    add(home.join(".tool").join("c.json"));
+
+    let (mut ctx, _rx) = context();
+    let mut env = env();
+    env.drives.clear();
+    ctx.env = Arc::new(env);
+    let mut config = Config::default();
+    config.scan.extra_roots = vec![work.to_path_buf()];
+    ctx.config = Arc::new(config);
+    ctx.scanner = Arc::new(fs);
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let mut heuristics: Vec<Box<dyn Heuristic>> = vec![
+        Box::new(HGit::new()),
+        Box::new(HWeb::new()),
+        Box::new(HUnk::new()),
+        Box::new(HUsr::new()),
+    ];
+    heuristics.extend(fakes(&log).into_iter().filter(|h| h.id() == "h-junk"));
+    let collector = HeuristicsCollector::with_heuristics(HeuristicsConfig::default(), heuristics);
+    assert_eq!(
+        collector.ids(),
+        ["h-git", "h-web", "h-junk", "h-unk", "h-usr"]
+    );
+
+    let (findings, claimed) = prior();
+    let seen = RefCell::new(Vec::new());
+    run_reporting(
+        &collector.heuristics,
+        &collector.cfg,
+        &ctx,
+        findings,
+        claimed,
+        &|done, current| {
+            seen.borrow_mut()
+                .push((done, current.unwrap_or_default().to_owned()));
+        },
+    );
+    let seen = seen.into_inner();
+    assert!(seen.windows(2).all(|w| w[0].0 <= w[1].0), "{seen:?}");
+    // The shared walk of H-GIT: inside its root and moving.
+    let at = |done: u64, path: PathBuf| {
+        let template = PathTemplate::from_path(&path, &ctx.env);
+        (done, template.as_str().to_owned())
+    };
+    assert_eq!(seen[0], at(1024, work.join("big")));
+    assert_eq!(seen[1], at(1103, work.join("small")));
+    // Then `{HOME}` (AppData, .tool, c.json), three folders of H-WEB, one of
+    // the fake H-JUNK and three of H-UNK; H-USR takes the walk of H-GIT.
+    let last = seen.last().map(|(done, _)| *done);
+    assert_eq!(last, Some(1113), "{seen:?}");
 }
 
 #[tokio::test]

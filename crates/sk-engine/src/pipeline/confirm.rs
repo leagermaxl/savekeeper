@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use sk_llm::RequestPreview;
 use tokio::task::JoinSet;
 
-use super::ScanPipeline;
+use super::{Run, ScanPipeline};
 
 /// Consent of the user to send data off the machine (SPEC-08 FR-08-05).
 #[async_trait]
@@ -29,14 +29,15 @@ impl ScanPipeline {
 
     /// The answer to `preview`; `false` without a hook. The hook runs in a
     /// task: its panic is a refusal, not the end of the scan, and dropping
-    /// this future (cancellation of the scan) aborts it.
-    pub(super) async fn cloud_confirmed(&self, preview: RequestPreview) -> bool {
+    /// this future (cancellation of the scan) aborts it. The computer may
+    /// sleep while the hook waits.
+    pub(super) async fn cloud_confirmed(&self, preview: RequestPreview, run: &Run<'_>) -> bool {
         let Some(confirmation) = self.llm.confirmation.clone() else {
             return false;
         };
         let mut task = JoinSet::new();
         task.spawn(async move { confirmation.confirm(&preview).await });
-        match task.join_next().await {
+        match run.awake.paused(task.join_next()).await {
             Some(Ok(answer)) => answer,
             Some(Err(error)) => {
                 tracing::error!(%error, "cloud confirmation failed, nothing is sent");
