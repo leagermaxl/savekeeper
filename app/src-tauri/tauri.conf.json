@@ -8,10 +8,15 @@
     "beforeDevCommand": "pnpm dev",
     "beforeBuildCommand": "pnpm build"
   },
-  "bundle": { "active": false },
+  "bundle": {
+    "active": false,
+    "publisher": "Max Lyubchenko",
+    "copyright": "Copyright (c) 2026 Max Lyubchenko"
+  },
   "app": {
     "windows": [
       {
+        "create": false,
         "title": "SaveKeeper",
         "width": 1200,
         "height": 780,

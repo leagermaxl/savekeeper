@@ -5,6 +5,8 @@
 
 mod backup;
 mod cli;
+#[cfg(all(test, windows))]
+mod code_page_tests;
 mod commands;
 mod elevated;
 mod manifest;

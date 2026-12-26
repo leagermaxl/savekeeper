@@ -41,6 +41,12 @@ uuid = { workspace = true, features = ["serde", "v4"] }
 [build-dependencies]
 serde_json.workspace = true
 tauri-build.workspace = true
+# Build date in VERSIONINFO (SPEC-14 §4.2).
+time.workspace = true
+
+# Read by `tauri-build` for VERSIONINFO (SPEC-14 §4.2).
+[package.metadata.tauri-winres]
+OriginalFilename = "savekeeper.exe"
 
 [dev-dependencies]
 # Fake collectors.
@@ -52,6 +58,8 @@ serde_json.workspace = true
 specta-serde.workspace = true
 specta-typescript.workspace = true
 specta-util.workspace = true
+# Resources of the exe.
+sk-testkit.workspace = true
 tauri-specta = { workspace = true, features = ["typescript"] }
 tempfile.workspace = true
 # `MockRuntime`: commands over IPC without a window.

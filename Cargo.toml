@@ -84,6 +84,8 @@ tauri-specta = { version = "=2.0.0-rc.25", features = ["derive"] }
 # plugin 2.9, which needs Rust 1.94, newer than our `rust-version`.
 tauri = "~2.12"
 tauri-build = "~2.7"
+# Windows resources of savekeeper-cli.exe (SPEC-14 §4.2), the crate behind `tauri-build`.
+tauri-winres = "0.3"
 # Folder picker only: `dialog:allow-open` (SPEC-11 §4.8).
 tauri-plugin-dialog = "~2.8"
 thiserror = "2"
@@ -130,6 +132,14 @@ unwrap_used = "warn"
 expect_used = "warn"
 dbg_macro = "warn"
 todo = "warn"
+
+# Small and fast programs for a release (SPEC-14 §4.1). `panic` stays "unwind": with
+# `catch_unwind` a broken collector does not end the scan (SPEC-01 §5).
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
 
 # Full debug information made .pdb files most of `target/` (100 of 137 GB). Backtraces keep
 # files and lines; to see variables in a debugger set CARGO_PROFILE_DEV_DEBUG=full.

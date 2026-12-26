@@ -72,7 +72,7 @@ pub(super) fn launch_runas(task_file: &Path, pipe: &str) -> Result<OwnedHandle, 
 
 pub(super) fn helper_args(task_file: &Path, pipe: &str) -> [OsString; 4] {
     [
-        "--elevated-helper".into(),
+        super::HELPER_OPTION.into(),
         task_file.into(),
         "--pipe".into(),
         pipe.into(),

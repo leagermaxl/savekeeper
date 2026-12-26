@@ -22,9 +22,15 @@ pub struct DataDir {
 
 impl DataDir {
     /// Next to the program if its folder is writable, else in
-    /// `<local_app_data>\SaveKeeper`.
-    pub fn locate(exe_dir: &Path, local_app_data: Option<&Path>) -> Result<DataDir, ConfigError> {
-        if is_writable(exe_dir) {
+    /// `<local_app_data>\SaveKeeper`. The second one also for a program
+    /// [inside a ZIP file](Self::is_inside_zip): its folder is writable, but Windows deletes
+    /// it.
+    pub fn locate(
+        exe_dir: &Path,
+        local_app_data: Option<&Path>,
+        temp_dir: &Path,
+    ) -> Result<DataDir, ConfigError> {
+        if !Self::is_inside_zip(exe_dir, temp_dir) && is_writable(exe_dir) {
             return Ok(Self::at(exe_dir, true));
         }
         let base = local_app_data
@@ -35,6 +41,22 @@ impl DataDir {
             return Err(ConfigError::NoDataDir);
         }
         Ok(Self::at(&base, false))
+    }
+
+    /// Whether Explorer has put the program into `temp_dir` (`%TEMP%`) because it was started
+    /// from inside a ZIP file (SPEC-14 §5).
+    pub fn is_inside_zip(exe_dir: &Path, temp_dir: &Path) -> bool {
+        // `%TEMP%` often has short names (`C:\Users\LONGNA~1\...`).
+        let real = exe_dir
+            .canonicalize()
+            .ok()
+            .zip(temp_dir.canonicalize().ok());
+        let (exe_dir, temp_dir) = real.unwrap_or_else(|| (exe_dir.to_owned(), temp_dir.to_owned()));
+        exe_dir.strip_prefix(temp_dir).is_ok_and(|inside| {
+            inside
+                .iter()
+                .any(|name| is_zip_folder(&name.to_string_lossy()))
+        })
     }
 
     /// Where `savekeeper-data` can be for a program in `exe_dir`: next to it and in
@@ -83,6 +105,24 @@ impl DataDir {
         }
         Ok(())
     }
+}
+
+/// Whether Explorer gives such a name to the folder for a file opened from a ZIP:
+/// `Temp1_<name>.zip`, in newer Windows 11 `<GUID>_<name>.zip.<suffix>`.
+fn is_zip_folder(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    let numbered = || {
+        let (number, archive) = name.strip_prefix("temp")?.split_once('_')?;
+        let is_number = !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit());
+        Some(is_number && archive.ends_with(".zip"))
+    };
+    let with_guid = || {
+        let (guid, archive) = name.split_once('_')?;
+        let (archive, suffix) = archive.rsplit_once('.')?;
+        let is_guid = guid.len() == 36 && uuid::Uuid::try_parse(guid).is_ok();
+        Some(is_guid && archive.ends_with(".zip") && !suffix.is_empty())
+    };
+    numbered().or_else(with_guid).unwrap_or(false)
 }
 
 /// Whether a probe file can be created and removed in `dir`.

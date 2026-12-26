@@ -32,13 +32,16 @@ pub(crate) fn data_dir() -> anyhow::Result<DataDir> {
     let local_app_data = std::env::var_os("LOCALAPPDATA")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from);
-    let data = DataDir::locate(exe_dir, local_app_data.as_deref())
+    let temp_dir = std::env::temp_dir();
+    let data = DataDir::locate(exe_dir, local_app_data.as_deref(), &temp_dir)
         .context("cannot find a folder for the config and data")?;
     if !data.portable {
-        eprintln!(
-            "warning: the program folder is not writable, data is kept in {}",
-            data.root.display()
-        );
+        let reason = if DataDir::is_inside_zip(exe_dir, &temp_dir) {
+            "the program is running from a ZIP file"
+        } else {
+            "the program folder is not writable"
+        };
+        eprintln!("warning: {reason}, data is kept in {}", data.root.display());
     }
     Ok(data)
 }

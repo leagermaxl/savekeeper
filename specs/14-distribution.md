@@ -8,7 +8,7 @@
 | Крейт(ы) | `app/src-tauri`, `sk-core::win::elevation`, `xtask` (dist), `.github/workflows/release.yml` |
 | Зависит от | SPEC-00, SPEC-01, SPEC-06, SPEC-11, SPEC-12 |
 | Используется в | SPEC-10 (экспорты с правами), SPEC-13 (драйверы) |
-| Последнее изменение | 2026-12-26 (FR-14-10, §4.11: иконка, значок окна под масштаб экрана; T-14-14); 2026-12-26 (T-14-03: `logging::init` — SPEC-11 T-11-03); 2026-12-26 (§4.1: версия без поля `version`, фича `custom-protocol` — SPEC-11 T-11-01); 2026-12-25 (§4.6: `repository`; §4.10: кнопка проверки — в «О программе»; T-14-08, T-14-10 — SPEC-11 §4.19); 2026-12-25 (T-14-10: настройка на вкладке «Общие», зависит от T-11-14 — SPEC-11 §4.16); 2026-12-25 (§4.5.3: код выхода хелпера и запрет запуска задачи при гибели вызывающего — T-14-13); 2026-12-25 (§4.6: место `build.rs`, когда он перезапускается, сборка без git, `with_date()`, `AppInfo`, что меняет `xtask bump` — T-14-04); 2026-12-25 (§4.7: место и кодировка `README.txt`, имена `<arch>`, адрес релизов; §4.9: где публикуются хэши — T-14-12); 2026-12-25 (§5, T-14-06: `DataDirWarning`, текст предупреждения — SPEC-11 §4.15); 2026-12-24 (§4.5: проверка вызывающего и папок, выгрузка через админскую папку, `exit_code`, `Cancelled`, формат канала, сторож, лог хелпера, `Timeout`; §5 — T-14-05); 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
+| Последнее изменение | 2026-12-26 (T-14-15: паника пишется в лог); 2026-12-26 (§4.3–§4.5: уточнения режимов, проверки WebView2, диалогов и лога окна — T-14-03); 2026-12-26 (§4.2: уточнения манифеста, VERSIONINFO и проверки `mt.exe` — T-14-02); 2026-12-26 (§4.1: уточнения окна, папки WebView и CRT — T-14-01); 2026-12-26 (§5: уточнения детекта запуска из zip — T-14-06); 2026-12-26 (FR-14-10, §4.11: иконка, значок окна под масштаб экрана; T-14-14); 2026-12-26 (T-14-03: `logging::init` — SPEC-11 T-11-03); 2026-12-26 (§4.1: версия без поля `version`, фича `custom-protocol` — SPEC-11 T-11-01); 2026-12-25 (§4.6: `repository`; §4.10: кнопка проверки — в «О программе»; T-14-08, T-14-10 — SPEC-11 §4.19); 2026-12-25 (T-14-10: настройка на вкладке «Общие», зависит от T-11-14 — SPEC-11 §4.16); 2026-12-25 (§4.5.3: код выхода хелпера и запрет запуска задачи при гибели вызывающего — T-14-13); 2026-12-25 (§4.6: место `build.rs`, когда он перезапускается, сборка без git, `with_date()`, `AppInfo`, что меняет `xtask bump` — T-14-04); 2026-12-25 (§4.7: место и кодировка `README.txt`, имена `<arch>`, адрес релизов; §4.9: где публикуются хэши — T-14-12); 2026-12-25 (§5, T-14-06: `DataDirWarning`, текст предупреждения — SPEC-11 §4.15); 2026-12-24 (§4.5: проверка вызывающего и папок, выгрузка через админскую папку, `exit_code`, `Cancelled`, формат канала, сторож, лог хелпера, `Timeout`; §5 — T-14-05); 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
 
 ## 1. Цель
 
@@ -79,6 +79,12 @@
 - `.cargo/config.toml`: `[target.'cfg(all(windows, target_env = "msvc"))'] rustflags = ["-C", "target-feature=+crt-static"]`.
 - WebView2 data folder (кэш WebView) по умолчанию лежит в `%LOCALAPPDATA%\org.savekeeper.app\EBWebView`. Для портативности переопределяется в `savekeeper-data/webview/` через `WebviewWindowBuilder::data_directory` (если папка exe записываема, иначе дефолт).
 
+Уточнения (T-14-01):
+- `data_directory` нельзя задать абсолютным путём в `tauri.conf.json`, поэтому у окна стоит `"create": false`, а создаёт его `window::prepare` (в `setup`) по этому же описанию.
+- «Папка exe записываема» — это `DataDir::portable`: отдельной проверки нет. Запуск из zip, папка только для чтения и отсутствие папки данных дают дефолт `%LOCALAPPDATA%\org.savekeeper.app`. Дефолт берётся и тогда, когда `savekeeper-data/webview/` не удалось создать (`warn` в лог): из-за кэша программа не должна остаться без окна.
+- `tauri-build` по умолчанию (`build.windows.staticVCRuntime = true`) сам компонует `savekeeper.exe` со статическим VC runtime и динамическим UCRT (`api-ms-win-crt-*.dll`). UCRT — часть Windows 10/11, поэтому NFR-14-04 выполняется; умолчание не меняется. В `savekeeper-cli.exe` статическая вся CRT.
+- Переменная `RUSTFLAGS` заменяет `rustflags` из `.cargo/config.toml` целиком, поэтому в CI и релизе её не задавать. Что флаг действует, проверяет тест `the_crt_is_static`.
+
 ### 4.2 Windows application manifest
 
 `app/src-tauri/windows/savekeeper.exe.manifest`, встраивается через `tauri-build` (`WindowsAttributes::app_manifest`) или `embed-resource`. Тот же манифест (без DPI-секции) используется для `savekeeper-cli.exe`.
@@ -106,6 +112,13 @@
 - `longPathAware` работает, только если в системе включён `LongPathsEnabled`. Поэтому код всё равно использует `\\?\` (SPEC-02 §5). Манифест здесь — страховка для сторонних API.
 - `VERSIONINFO` (FileVersion, ProductVersion, CompanyName, FileDescription, LegalCopyright) генерируется `tauri-build`/`winres` из версии workspace.
 
+Уточнения (T-14-02):
+- Файл манифеста один. Вместо номера в нём стоит `@VERSION@`: build-скрипты обоих exe подставляют `MAJOR.MINOR.PATCH.0` из версии workspace, поэтому `xtask bump` его не меняет (у пререлиза номер его релиза). Скрипт `savekeeper-cli.exe` убирает строку `dpiAwareness`. Общий код скриптов — `app/src-tauri/windows/resources.rs`; ресурсы CLI собирает `tauri-winres` — крейт, на котором построен `tauri-build`.
+- Числовые `FILEVERSION`/`PRODUCTVERSION` — те же четыре числа. Тексты `FileVersion` и `ProductVersion` — как `version::with_date()`: `0.1.0+g1a2b3c4d (2026-12-26)`, так в свойствах файла видны хэш и дата (FR-14-06). Скрипты перезапускаются при смене коммита; в инкрементальной сборке `.dirty` и дата могут отличаться от `--version` (§4.6).
+- `CompanyName` — `Max Lyubchenko`, `LegalCopyright` — как в `LICENSE`, `ProductName` — `SaveKeeper`, `FileDescription` — `SaveKeeper` и `SaveKeeper command line`, `OriginalFilename` — имя exe. Для окна издатель и copyright заданы в `bundle` файла `tauri.conf.json`.
+- `activeCodePage` меняет и `GetACP()`, и `GetOEMCP()` нашего процесса, но не консольных программ, которые он запускает. Их вывод декодируется по системной OEM-кодировке из реестра (SPEC-06 §4.6).
+- Проверка `mt.exe` — тесты `exe_resources` крейтов `savekeeper-app` и `sk-cli`: извлекают манифест собранного exe, проверяют его (`-validate_manifest`) и поля VERSIONINFO. Их запускает `cargo test` в CI на Windows и локально; отдельного шага в `ci.yml` нет. `mt.exe` берётся из новейшего установленного Windows SDK, без него тест падает, а не пропускается. Release job (§6) повторяет проверку на релизных exe.
+
 ### 4.3 Проверка WebView2
 - В `main()` до `tauri::Builder`: `webview2_com::Microsoft::Web::WebView2::Win32::GetAvailableCoreWebView2BrowserVersionString(None)`. Ошибка или пустая строка — WebView2 нет (FR-14-03).
 - Дополнительно проверяется минимальная версия (≥ 110). Если старее, предупреждение в MessageBox с продолжением запуска.
@@ -121,13 +134,27 @@ fn main() -> ExitCode {
         Mode::Version => { println!("{}", version::full()); ExitCode::SUCCESS }
         Mode::ElevatedHelper { task_file, pipe } => elevation::helper_main(task_file, pipe), // без окна
         Mode::Gui => {
-            if let Err(e) = webview2::ensure_available() { webview2::show_missing_dialog(e); return ExitCode::from(1); }
-            app::run()
+            // до проверки: папка данных, язык Windows, logging::init (уточнения T-14-03)
+            match webview2::ensure_available() {          // ничего не показывает
+                Ok(Webview::Current) => {}
+                Ok(Webview::Old { version }) => webview2::show_old_dialog(&version, lang),
+                Err(_) => { webview2::show_missing_dialog(lang); return ExitCode::from(1); }
+            }
+            app::run()                                    // возвращает код: App::run_return
         }
     }
 }
 ```
 В release `#![windows_subsystem = "windows"]` (нет консоли). Хелпер ничего не пишет в консоль, только в свой лог и в канал.
+
+Уточнения (T-14-03) к §4.3 и §4.4:
+- Версию WebView2 даёт `tauri::webview_version()`: внутри та же `GetAvailableCoreWebView2BrowserVersionString(None)`, но без `unsafe` в `app/`. Версия, которая не начинается с числа, считается подходящей. На других ОС проверки нет.
+- Диалоги — `sk_core::win::dialog` (`message`, `question`, `open_page`). У `MessageBoxW` не бывает кнопок со своим текстом, поэтому вместо кнопки «Открыть страницу загрузки» текст кончается вопросом «Открыть страницу загрузки?» с кнопками «Да» и «Нет». `TaskDialogIndirect` не используется: без манифеста с Common-Controls 6 exe с ним (например, тестовый) не запускается. Страницу открывает `ShellExecuteExW` с `SEE_MASK_NOASYNC`: программа сразу завершается, а `ShellExecuteW` этого не допускает. `open_page` принимает только `https://`.
+- Старая версия (< 110) — диалог с кнопкой «ОК» и адресом в тексте, затем запуск продолжается. Русский текст — для языка Windows `ru`, для остальных английский. Оба диалога называют `savekeeper-cli.exe`.
+- `--elevated-helper` в любом месте командной строки окна (в том числе `--elevated-helper=…`) — всегда режим хелпера. Всё, кроме точной формы, которую пишет брокер, — отказ с кодом 3 без окна, в том числе лишние аргументы WebView2: процесс может иметь права администратора. Разбор общий для обоих exe — `HelperRequest` (§4.5). `--version` тоже ищется среди всех аргументов, но хелпер важнее. Остальные аргументы игнорируются.
+- `--version` пишет `version::full()` в stdout. У релизного `savekeeper.exe` нет консоли, поэтому вывод виден только при перенаправлении (`savekeeper.exe --version | more`, проверка в release job), а в самой консоли ничего не появится: к чужой консоли программа не подключается. Для людей — `savekeeper-cli.exe --version`, свойства файла и «О программе».
+- Лог окна открывается до проверки WebView2, поэтому её результат в нём есть. Папка данных ищется один раз за запуск: лог, `AppState` и `app_info` берут один ответ. Для обезличивания лога и языка диалогов служит `Environment::detect_user()` (SPEC-02 §3.3): полный `detect()` опрашивает диски, а уснувший диск отвечает через несколько секунд (NFR-01-01). Нет папки данных, неверный `SK_LOG` или другая ошибка лога — программа работает без лога.
+- `App::run` завершает процесс сам, и последние строки лога теряются, поэтому используется `App::run_return`. Ошибка запуска или создания окна пишется в лог, код выхода не 0.
 
 ### 4.5 Elevation-хелпер
 
@@ -200,6 +227,7 @@ pub struct ShellRunasBroker { /* data_dir */ }       // реализация §4
 pub struct AlreadyElevatedBroker;                     // если основной процесс уже с правами — выполняет задачу напрямую тем же кодом
 ```
 - `helper_main` — в `sk-core::win::elevation`. Её вызывают оба exe: `savekeeper.exe` (§4.4, подключается в T-14-03) и `savekeeper-cli.exe` через скрытый, не показанный в `--help` режим `--elevated-helper <task.json> --pipe <name>`. `ShellRunasBroker` запускает `current_exe`, поэтому CLI-бэкап работает без GUI. Проверки §4.5.2–§4.5.3 одинаковы.
+- Командную строку хелпера разбирает `HelperRequest::parse(args) -> Option<HelperRequest>` (`Run { task_file, pipe }` или `Malformed`), `run()` вызывает `helper_main` или возвращает код 3 (T-14-03).
 - `sk-backup` (SPEC-10 T-10-09) и `sk-restore` (SPEC-13 T-13-07) получают `&dyn ElevationBroker`. В тестах — `MockBroker`.
 - Если основной процесс уже запущен от администратора (`Environment.is_elevated`), используется `AlreadyElevatedBroker` без повторного UAC.
 
@@ -308,6 +336,13 @@ pub fn apply(hwnd: isize, resource_id: u16) -> Result<WindowIcons, WindowIconErr
 | Антивирус удалил или заблокировал exe | Вне контроля. README и FAQ описывают ситуацию, SHA256 для проверки. |
 | ARM64-устройство с x64-сборкой | Работает через эмуляцию. Рекомендация — aarch64-сборка. |
 
+Уточнения (T-14-06):
+- Временная папка Проводника доступна для записи, но Windows её удаляет. Поэтому при запуске из zip `DataDir::locate` не проверяет запись и сразу берёт `%LOCALAPPDATA%\SaveKeeper` — и в окне, и в CLI (SPEC-01 §4.8.2).
+- Запуск из zip — это папка exe внутри `%TEMP%` на любой глубине, если одна из папок между ними названа `Temp<число>_<имя>.zip` или, как в новых версиях Windows 11, `<GUID>_<имя>.zip.<суффикс>`. Регистр не важен, пути сравниваются после раскрытия коротких имён (`LONGNA~1`). Такое же имя вне `%TEMP%` — обычная папка.
+- `InsideZip` важнее `NotWritable`. `NotWritable` — данные лежат в профиле (`portable = false`) не из-за zip. Папки данных нет совсем → только `InsideZip`, если запуск из zip: текст `NotWritable` обещал бы сохранить данные в профиле.
+- Предупреждение определяется один раз при запуске и хранится в `AppState::data_dir_warning` (SPEC-11 §4.3).
+- 7-Zip, WinRAR и другие архиваторы не распознаются: у их временных папок другие имена.
+
 ## 6. Тестирование
 
 - **Unit:** валидация задач хелпера (пути вне разрешённых корней, `..`, относительные, просроченный `created_at`, неверный nonce, неизвестный `task`); парсинг аргументов (`--elevated-helper` с лишними аргументами WebView2); `version::full()`.
@@ -320,12 +355,12 @@ pub fn apply(hwnd: isize, resource_id: u16) -> Result<WindowIcons, WindowIconErr
 
 ## 7. Задачи
 
-- [ ] **T-14-01** — Конфиг Tauri §4.1 (`bundle.active=false`, версия из workspace, WebView data dir в `savekeeper-data/webview`), release-профиль, `crt-static`. *Зависит:* T-11-01.
-- [ ] **T-14-02** — Windows manifest + VERSIONINFO для обоих exe. *Зависит:* T-14-01. *Готово, когда:* проверка `mt.exe` в CI.
-- [ ] **T-14-03** — Точка входа `main.rs` (режимы, `windows_subsystem`), проверка WebView2 + нативный диалог ru/en. Включая: `sk_core::logging::init` в режиме окна, до создания приложения. *Зависит:* T-14-01.
+- [x] **T-14-01** — Конфиг Tauri §4.1 (`bundle.active=false`, версия из workspace, WebView data dir в `savekeeper-data/webview`), release-профиль, `crt-static`. *Зависит:* T-11-01.
+- [x] **T-14-02** — Windows manifest + VERSIONINFO для обоих exe. *Зависит:* T-14-01. *Готово, когда:* проверка `mt.exe` в CI.
+- [x] **T-14-03** — Точка входа `main.rs` (режимы, `windows_subsystem`), проверка WebView2 + нативный диалог ru/en. Включая: `sk_core::logging::init` в режиме окна, до создания приложения. *Зависит:* T-14-01.
 - [x] **T-14-04** — Версионирование: `build.rs` (git hash, дата), `version::full()`, `xtask bump`, `app_info`. *Зависит:* T-12-01.
 - [x] **T-14-05** — Elevation: `ElevatedTask`, `ElevationBroker`, `ShellRunasBroker`, `AlreadyElevatedBroker`, `MockBroker`, `helper_main`, канал с ACL, nonce, job object, отмена. *Зависит:* T-02-05. *Готово, когда:* unit-тесты валидации и Windows-тест протокола с `noop`.
-- [ ] **T-14-06** — Детект запуска из zip/только-для-чтения папки: `DataDirWarning` (показывает T-11-06; совместно с SPEC-01 FR-01-05). *Зависит:* T-01-04, T-11-05.
+- [x] **T-14-06** — Детект запуска из zip/только-для-чтения папки: `DataDirWarning` (показывает T-11-06; совместно с SPEC-01 FR-01-05). *Зависит:* T-01-04, T-11-05.
 - [ ] **T-14-07** — `cargo xtask dist` (сборка, проверка фич, размер, упаковка zip, `--bundle-manifest`). *Зависит:* T-14-01..04.
 - [ ] **T-14-08** — `THIRD_PARTY_LICENSES.html`: `cargo-about` (`about.toml`, `about.hbs`) + npm-лицензии + атрибуция Ludusavi/PCGamingWiki. *Зависит:* T-14-07.
 - [ ] **T-14-09** — `release.yml` (verify → build matrix → draft release, SHA256SUMS). *Зависит:* T-14-07, T-14-08, T-12-02.
@@ -334,6 +369,7 @@ pub fn apply(hwnd: isize, resource_id: u16) -> Result<WindowIcons, WindowIconErr
 - [x] **T-14-12** — `README.txt` для релиза (ru/en: запуск, SmartScreen, WebView2, где лежат данные, SHA256). *Зависит:* —.
 - [x] **T-14-13** — Хелпер завершается с кодом 3 (отказ) вместо 2 (отмена), если вызывающий погиб в начале разговора. Тест `watchdog_tests::stuck_task_file_does_not_keep_the_helper` упал так один раз при полном прогоне под нагрузкой (2026-12-25: `left: Some(3)`, `right: Some(2)`), отдельно проходит. Предположение при заведении задачи (не подтвердилось, причина — §4.5.3): `check_caller` видит, что вызывающий уже завершился (`Refusal::Caller("it has ended")`), раньше, чем срабатывает `stop`; в тесте это возможно, если oplock на файле задачи прервал не хелпер, а другой процесс (например, антивирус), и `is_waited_for` сработал слишком рано. Сначала подтвердить причину: при падении тест показывает причину отказа из лога хелпера. Затем исправить: гибель вызывающего до запуска задачи — код 2, код 3 — только настоящий отказ (чужой вызывающий, неверный файл задачи или папка); если виноват только тест, ждать в нём именно хелпер. Проверки вызывающего не ослаблять. *Зависит:* T-14-05. *Готово, когда:* причина записана в §4.5.3; есть детерминированный тест «вызывающий завершился до `check_caller`» с кодом 2, тесты отказов по-прежнему дают 3; `watchdog_tests` проходят 20 раз подряд при параллельной нагрузке.
 - [ ] **T-14-14** — Иконка §4.11: SVG и `icon.ico` из `specs/drafts/icon/` в `app/src-tauri/icons/` (вместо временной иконки), иконка для `savekeeper-cli.exe`, `sk-core::win::window_icon`, смена при другом масштабе. *Зависит:* T-11-01, T-14-02. *Готово, когда:* тест читает `icon.ico` и находит восемь слоёв §4.11, у каждого прозрачный угол; Windows-тест проверяет, что `apply` отдаёт окну значки нужных размеров; на снимках при масштабе 100, 125 и 150 % значок в заголовке и на панели задач совпадает со слоем своего размера.
+- [ ] **T-14-15** — Паника пишется в лог. В release-сборке у окна нет консоли, а обработчика паники нет, поэтому её текст теряется (найдено в T-14-03). Обработчик (`std::panic::set_hook`) ставится сразу после `logging::init` в режиме окна: одна запись уровня `error` с текстом, местом `файл:строка` и именем потока, затем вызывается прежний обработчик, поэтому вывод в stderr остаётся. Запись проходит то же обезличивание, что и весь лог (SPEC-01 §4.8.3), и к завершению процесса уже лежит в файле. Обработчик сам не паникует и не меняет ход паники: изоляция коллекторов через `catch_unwind` (SPEC-01 §5) и коды выхода прежние; перехваченная паника тоже попадает в лог. Хелпер (§4.5) и CLI задача не меняет. *Зависит:* T-14-03. *Готово, когда:* тест в отдельном процессе с временной папкой логов: паника в главном и в другом потоке → в файле есть текст, место и поток, а путь из `{HOME}` и имя пользователя обезличены; перехваченная паника не завершает программу.
 
 ## 8. Критерии приёмки
 

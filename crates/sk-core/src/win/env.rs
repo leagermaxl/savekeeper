@@ -7,22 +7,32 @@ use super::{known_folders, system, volumes};
 use crate::env::{CloudProvider, CloudRoot, EnvError, Environment, KnownFolder};
 
 pub(crate) fn detect() -> Result<Environment, EnvError> {
+    let user = detect_user()?;
+    Ok(Environment {
+        drives: volumes::drives(),
+        cloud_roots: onedrive_roots(),
+        running_processes: system::running_processes(),
+        store_packages: store_packages(user.known_folders.get(&KnownFolder::LocalAppData)),
+        ..user
+    })
+}
+
+/// The part of [`detect`] that does not ask the disks.
+pub(crate) fn detect_user() -> Result<Environment, EnvError> {
     let (is_elevated, user_sid) = system::token_info();
-    let known_folders = known_folders::all();
-    let store_packages = store_packages(known_folders.get(&KnownFolder::LocalAppData));
     Ok(Environment {
         os: system::os_info(),
         machine_name: system::machine_name(),
         user_name: system::user_name()?,
         user_sid,
         is_elevated,
-        known_folders,
-        drives: volumes::drives(),
-        cloud_roots: onedrive_roots(),
+        known_folders: known_folders::all(),
+        drives: Vec::new(),
+        cloud_roots: Vec::new(),
         launchers: Vec::new(),
         installed_programs: Vec::new(),
-        running_processes: system::running_processes(),
-        store_packages,
+        running_processes: Vec::new(),
+        store_packages: Vec::new(),
     })
 }
 

@@ -2,7 +2,7 @@
 //!
 //! - [`ProcessJob`]: a Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, so the whole
 //!   process tree dies on cancellation, on timeout or when the job is dropped.
-//! - [`oem_code_page`]: `GetOEMCP()`, the code page in which console tools without a
+//! - [`oem_code_page`]: the OEM code page of the system, in which console tools without a
 //!   console (`netsh`, `schtasks`, `reg`, `pnputil`) write their output.
 //!
 //! Outside Windows the module is a stub: the job does nothing and there is no OEM code page.
@@ -22,6 +22,9 @@ use windows::Win32::System::JobObjects::{
 };
 #[cfg(windows)]
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
+
+#[cfg(windows)]
+use super::registry;
 
 /// Exit code given to processes killed by [`ProcessJob::terminate`].
 pub const KILLED_EXIT_CODE: u32 = 1;
@@ -145,13 +148,21 @@ unsafe impl Send for ProcessJob {}
 #[cfg(windows)]
 unsafe impl Sync for ProcessJob {}
 
-/// OEM code page of the system (`GetOEMCP()`): 866 for ru-RU, 437 for en-US.
+/// OEM code page of the system: 866 for ru-RU, 437 for en-US.
+///
+/// Not `GetOEMCP()`: in our programs it is 65001 because of `activeCodePage` in their manifest
+/// (SPEC-14 §4.2), which the tools they start do not inherit.
 ///
 /// Returns `None` outside Windows.
 #[cfg(windows)]
 pub fn oem_code_page() -> Option<u32> {
-    // SAFETY: no arguments, no side effects.
-    Some(unsafe { GetOEMCP() })
+    const KEY: &str = r"SYSTEM\CurrentControlSet\Control\Nls\CodePage";
+    let system = registry::string(registry::HKEY_LOCAL_MACHINE, KEY, "OEMCP");
+    system
+        .and_then(|code_page| code_page.trim().parse().ok())
+        .filter(|&code_page| code_page > 0)
+        // SAFETY: no arguments, no side effects.
+        .or_else(|| Some(unsafe { GetOEMCP() }))
 }
 
 /// OEM code page of the system (stub: `None` outside Windows).

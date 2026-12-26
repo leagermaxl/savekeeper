@@ -292,7 +292,7 @@ fn exclude_digest_is_stable() {
 #[test]
 fn data_dir_is_portable_when_writable() {
     let exe = tempfile::tempdir().unwrap();
-    let dd = DataDir::locate(exe.path(), None).unwrap();
+    let dd = DataDir::locate(exe.path(), None, &std::env::temp_dir()).unwrap();
     assert!(dd.portable);
     assert_eq!(dd.root, exe.path().join("savekeeper-data"));
     assert_eq!(dd.config_path, exe.path().join("savekeeper.config.json"));
@@ -309,7 +309,7 @@ fn data_dir_falls_back_to_local_app_data() {
     let exe = tempfile::tempdir().unwrap();
     let missing = exe.path().join("not-here");
     let local = tempfile::tempdir().unwrap();
-    let dd = DataDir::locate(&missing, Some(local.path())).unwrap();
+    let dd = DataDir::locate(&missing, Some(local.path()), &std::env::temp_dir()).unwrap();
     assert!(!dd.portable);
     assert_eq!(
         dd.root,
@@ -323,7 +323,60 @@ fn data_dir_falls_back_to_local_app_data() {
             .join("savekeeper.config.json")
     );
     assert!(matches!(
-        DataDir::locate(&missing, None),
+        DataDir::locate(&missing, None, &std::env::temp_dir()),
         Err(ConfigError::NoDataDir)
     ));
+}
+
+/// Explorer's folder for a program started from inside a ZIP is writable, but not for long.
+#[test]
+fn data_dir_is_not_kept_in_the_folder_of_a_zip() {
+    let temp = tempfile::tempdir().unwrap();
+    let local = tempfile::tempdir().unwrap();
+    let exe_dir = temp
+        .path()
+        .join("Temp1_SaveKeeper-0.1.0-windows-x86_64.zip");
+    std::fs::create_dir(&exe_dir).unwrap();
+
+    let dd = DataDir::locate(&exe_dir, Some(local.path()), temp.path()).unwrap();
+    assert!(!dd.portable);
+    assert!(dd.root.starts_with(local.path()));
+    assert_eq!(std::fs::read_dir(&exe_dir).unwrap().count(), 0);
+    assert!(matches!(
+        DataDir::locate(&exe_dir, None, temp.path()),
+        Err(ConfigError::NoDataDir)
+    ));
+
+    // The same name somewhere else is a folder of the user.
+    let dd = DataDir::locate(&exe_dir, Some(local.path()), local.path()).unwrap();
+    assert!(dd.portable);
+}
+
+#[test]
+fn folders_of_a_zip() {
+    let temp = Path::new("/no-such-folder/temp");
+    let inside = |dir: &str| DataDir::is_inside_zip(&temp.join(dir), temp);
+    for dir in [
+        "Temp1_SaveKeeper.zip",
+        "Temp12_Мой архив (2).ZIP",
+        "2/Temp1_a.zip/SaveKeeper",
+        "0f8fad5b-d9cb-469f-a165-70867728950e_SaveKeeper.zip.50e",
+        "0f8fad5b-d9cb-469f-a165-70867728950e_Мой_архив.zip.50e/SaveKeeper",
+    ] {
+        assert!(inside(dir), "{dir}");
+    }
+    for dir in [
+        "",
+        "SaveKeeper",
+        "SaveKeeper.zip",
+        "Temp_a.zip",
+        "Tempx_a.zip",
+        "Temp1_a",
+        "Temp1_a.zip.bak",
+        "0f8fad5b-d9cb-469f-a165-70867728950e_a",
+        "0f8fad5b-d9cb-469f-a165-70867728950e_a.txt.50e",
+        "0f8fad5b_a.zip.50e",
+    ] {
+        assert!(!inside(dir), "{dir}");
+    }
 }
