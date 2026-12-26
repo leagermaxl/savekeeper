@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use sk_core::env::KnownFolder;
 use sk_testkit::{tree_hash, FakeProfile};
@@ -16,12 +16,8 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
-fn secs_from_now(path: &Path) -> u64 {
-    let modified = fs::metadata(path).unwrap().modified().unwrap();
-    match SystemTime::now().duration_since(modified) {
-        Ok(d) => d.as_secs(),
-        Err(e) => e.duration().as_secs(),
-    }
+fn modified(path: &Path) -> SystemTime {
+    fs::metadata(path).unwrap().modified().unwrap()
 }
 
 /// SPEC-12 §6: two loads of `gamer` give the same tree.
@@ -38,7 +34,12 @@ fn gamer_load_is_deterministic() {
 
 #[test]
 fn gamer_has_steam_games_and_relative_mtimes() {
+    // The load may take minutes on a busy computer, so the times are compared
+    // with its start and end; the slack is for the precision of file times.
+    let slack = Duration::from_secs(2);
+    let start = SystemTime::now() - slack;
     let p = FakeProfile::load("gamer");
+    let load = start..=SystemTime::now() + slack;
     let steam = p.env.launchers.iter().find(|l| l.id == "steam").unwrap();
     assert_eq!(
         steam.root.as_deref(),
@@ -56,9 +57,10 @@ fn gamer_has_steam_games_and_relative_mtimes() {
     let save = p.path("{APPDATA}/EldenRing/76561197972611406/ER0000.sl2");
     assert_eq!(fs::metadata(&save).unwrap().len(), 28_311_552);
     // Relative to this load, not to the time the cache was filled.
-    assert!(secs_from_now(&save).abs_diff(86_400) < 60);
+    let day = Duration::from_secs(86_400);
+    assert!(load.contains(&(modified(&save) + day)));
     // Without `mtime`, files are as new as the load.
-    assert!(secs_from_now(&p.path("{APPDATA}/discord/settings.json")) < 60);
+    assert!(load.contains(&modified(&p.path("{APPDATA}/discord/settings.json"))));
     for template in [
         "{LOCALLOW}/Team Cherry/Hollow Knight/user1.dat",
         "{SAVED_GAMES}/CD Projekt Red/Cyberpunk 2077/ManualSave-0/sav.dat",
