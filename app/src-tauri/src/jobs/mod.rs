@@ -5,6 +5,7 @@
 
 mod bridge;
 mod feed;
+pub mod manifest;
 pub mod scan;
 #[cfg(test)]
 pub mod test_page;
@@ -24,7 +25,7 @@ use uuid::Uuid;
 use crate::error::CmdError;
 use crate::progress::{ScanProgress, ScanProgressDto};
 
-pub use bridge::{start, JobError, JobSpec};
+pub use bridge::{start, JobContext, JobError, JobSpec};
 
 /// Identifier of a job.
 pub type JobId = Uuid;

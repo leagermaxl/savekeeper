@@ -30,6 +30,9 @@ sk-core.workspace = true
 sk-engine.workspace = true
 # `llm_health_check` and whether there is a cloud key.
 sk-llm.workspace = true
+# The game database and exclusions on the settings screen.
+sk-games.workspace = true
+sk-scan.workspace = true
 specta.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
@@ -56,5 +59,7 @@ specta-typescript.workspace = true
 specta-util.workspace = true
 tauri-specta = { workspace = true, features = ["typescript"] }
 tempfile.workspace = true
+# `start_paused`: time limits without waiting.
+tokio = { workspace = true, features = ["test-util"] }
 # `MockRuntime`: commands over IPC without a window.
 tauri = { workspace = true, features = ["test"] }

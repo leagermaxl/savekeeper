@@ -1,8 +1,9 @@
 //! What the program holds while it runs (SPEC-11 §4.3).
 //!
 //! The locks are never held across an `await` or while an event is being sent; only
-//! [`AppState::loading`] is made for that. Whoever needs several takes the report first, then
-//! the selection, then the jobs, then the journal.
+//! [`AppState::loading`] and [`AppState::changing_config`] are made for that. Whoever needs
+//! several takes the report first, then the selection, then the jobs, then the journal.
+//! `changing_config` comes before all of them; under it only `config` is taken, for a moment.
 
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -10,14 +11,17 @@ use std::path::PathBuf;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Instant;
 
+use serde::Serialize;
 use sk_core::config::{CloudLlmConfig, Config, ConfigWarning, DataDir, LoadedConfig};
 use sk_core::env::Environment;
 use sk_core::model::{FindingId, ScanReport};
-use sk_llm::{FallbackStore, SecretStore};
+use sk_llm::{ApiKeyState, FallbackStore, SecretStore};
+use specta::Type;
 use tauri::async_runtime::spawn_blocking;
 use tokio::sync::{Mutex, OnceCell};
 
 use crate::error::CmdError;
+use crate::explorer::{self, Explorer};
 use crate::jobs::Jobs;
 use crate::journal::{Journal, View};
 use crate::selection::{SelectionFiles, SelectionTotals};
@@ -25,17 +29,25 @@ use crate::selection::{SelectionFiles, SelectionTotals};
 /// Where the cloud key of a config is looked for.
 pub type Secrets = fn(&CloudLlmConfig) -> Box<dyn SecretStore>;
 
+/// Which key a scan with this config would use.
+pub type KeyState = fn(&CloudLlmConfig) -> ApiKeyState;
+
 /// State shared by all commands and jobs.
 pub struct AppState {
     /// Where the program writes; an error if there is no such folder.
     pub data_dir: Result<DataDir, CmdError>,
-    /// The config in use. Whoever changes it replaces the `Arc`.
+    /// The config in use. Only [`AppState::change_config`] replaces it.
     pub config: RwLock<Arc<Config>>,
+    /// Held while the config is being changed and saved: one change at a time.
+    pub changing_config: Mutex<()>,
     /// What happened to the config file.
-    #[cfg_attr(not(test), expect(dead_code, reason = "Settings, T-11-14"))]
     pub config_file: ConfigFileState,
     /// The key of the cloud AI; tests replace the Credential Manager of the real user.
     pub secrets: Secrets,
+    /// Where that key is kept; replaced together with `secrets`.
+    pub key_state: KeyState,
+    /// Shows files of the program; tests replace it.
+    pub explorer: Explorer,
     /// The environment for what is not a scan: every scan detects its own. See
     /// [`AppState::env`].
     pub env: OnceCell<Arc<Environment>>,
@@ -62,7 +74,8 @@ pub struct Before {
 }
 
 /// What happened to the config file when the program started (SPEC-11 §4.1).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ConfigFileState {
     /// It is in use.
     Ok,
@@ -104,8 +117,11 @@ impl AppState {
         Self {
             data_dir,
             config: RwLock::new(Arc::new(config)),
+            changing_config: Mutex::default(),
             config_file,
             secrets: |cloud| Box::new(FallbackStore::for_cloud(cloud)),
+            key_state: sk_llm::api_key_state,
+            explorer: explorer::system(),
             env: OnceCell::new(),
             current_report: RwLock::default(),
             selection: RwLock::default(),

@@ -1,7 +1,8 @@
 import { commands, events } from "../bindings";
 import { useJobStore } from "../store/job";
 import { useJournalStore } from "../store/journal";
-import { journalQuery, queryClient } from "./queries";
+import { useManifestStore } from "../store/manifest";
+import { journalQuery, manifestInfoQuery, queryClient } from "./queries";
 
 let listening: Promise<unknown> = Promise.resolve();
 
@@ -22,6 +23,12 @@ export function listenToJobs(): () => void {
     }),
     events.skJobFinished.listen(({ payload }) => {
       finish(payload);
+      useManifestStore.getState().finish(payload);
+    }),
+    events.skManifestUpdated.listen(({ payload }) => {
+      useManifestStore.getState().takeOutcome(payload);
+      // Another number of games or another time of the last check.
+      void queryClient.invalidateQueries(manifestInfoQuery);
     }),
     events.skJournalChanged.listen(({ payload }) => {
       useJournalStore.getState().takeChange(payload);

@@ -32,6 +32,8 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
         .commands(collect_commands![
             commands::config::get_config,
             commands::config::llm_health_check,
+            commands::games::get_manifest_info,
+            commands::games::update_manifest::<tauri::Wry>,
             commands::jobs::cancel_job,
             commands::jobs::get_scan_progress,
             commands::journal::get_journal,
@@ -43,9 +45,13 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             commands::selection::get_selection,
             commands::selection::reset_selection,
             commands::selection::update_selection,
+            commands::settings::change_setting::<tauri::Wry>,
+            commands::settings::check_extra_roots,
+            commands::settings::get_settings,
             commands::system::app_info,
             commands::system::get_environment,
             commands::system::list_drives,
+            commands::system::open_path,
             commands::window::show_window::<tauri::Wry>,
         ])
         .events(collect_events![
@@ -53,6 +59,7 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             progress::ScanProgressDto,
             events::JobEvent,
             events::JournalChanged,
+            events::ManifestUpdated,
         ])
 }
 

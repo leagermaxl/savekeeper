@@ -6,9 +6,11 @@
 //! [`AppState::command`]: crate::state::AppState::command
 
 pub mod config;
+pub mod games;
 pub mod jobs;
 pub mod journal;
 pub mod scan;
 pub mod selection;
+pub mod settings;
 pub mod system;
 pub mod window;

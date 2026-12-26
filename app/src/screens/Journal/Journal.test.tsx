@@ -95,6 +95,15 @@ describe("states", () => {
   });
 });
 
+test("the logs are there when the Journal is not", async () => {
+  const { calls } = await open(journal(REPORT), {
+    answers: { get_journal: refuse("scan_environment") },
+  });
+  press("Открыть логи");
+  await settled();
+  expect(calls.at(-1)).toEqual(["open_path", { target: { kind: "log_file" } }]);
+});
+
 describe("a record", () => {
   test("says what it means; the messages are on request", async () => {
     await open(journal(REPORT, [folders]));
@@ -240,6 +249,30 @@ describe("«Scan again»", () => {
     });
     expect(missing(/^Повторить скан/)).toBe(true);
     expect(missing(/^Настройки/)).toBe(true);
+  });
+});
+
+describe("the settings a record leads to", () => {
+  const off = record("exclusions_off", { action: { kind: "settings", tab: "search" } });
+
+  test("open their tab, and «Back» returns to the Journal", async () => {
+    await open(journal(REPORT, [ai, off]));
+    press(/^Настройки поиска: /);
+    await settled();
+    expect(place()).toBe("results > journal > settings");
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("Поиск");
+    press("Назад");
+    await settled();
+    press(/^Настройки ИИ: /);
+    expect(screen.getByRole("tab", { selected: true }).textContent).toBe("ИИ");
+  });
+
+  test.each(["scan", "backup"] as const)("are closed during a %s", async (kind) => {
+    await open(journal(REPORT, [ai]));
+    act(() => {
+      useAppStore.setState({ activeJob: { id: JOB, kind } });
+    });
+    expect(missing(/^Настройки ИИ/)).toBe(true);
   });
 });
 

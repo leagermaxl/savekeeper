@@ -32,7 +32,12 @@ impl Page {
         app.manage(state);
         api.mount_events(&app);
         let (tx, events) = channel();
-        for name in ["sk://event", "sk://scan-progress", "sk://job-finished"] {
+        for name in [
+            "sk://event",
+            "sk://scan-progress",
+            "sk://manifest-updated",
+            "sk://job-finished",
+        ] {
             let tx = tx.clone();
             app.listen_any(name, move |event| {
                 let payload = serde_json::from_str(event.payload()).unwrap();

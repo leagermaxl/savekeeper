@@ -15,7 +15,9 @@ import {
   type JournalRecordDto,
   type JournalScan,
   type LlmHealth,
+  type ManifestOutcome,
   type ScanProgressDto,
+  type SettingsDto,
   type StartInfoDto,
 } from "./bindings";
 
@@ -37,9 +39,27 @@ export const info: StartInfoDto = {
 /** The part of the config the pages read. */
 export function config(mode: Config["llm"]["mode"] = "off", allDrives = true): Config {
   return {
+    ui: { language: "auto", theme: "system" },
+    scan: { extra_roots: [], exclude_globs: [], ignored_templates: [] as string[] },
+    games: { auto_update: true, update_interval_hours: 168 },
     llm: { mode },
     heuristics: { usr: { scan_all_fixed_drives: allDrives } },
-  } as Config;
+  } as unknown as Config;
+}
+
+/** Settings of a program on a flash drive. */
+export function settings(more: Partial<SettingsDto> = {}): SettingsDto {
+  return {
+    config: config(),
+    excludes: [],
+    api_key: { kind: "none" },
+    file: { kind: "ok" },
+    config_path: "E:\\Tools\\savekeeper.config.json",
+    data_dir: "E:\\Tools\\savekeeper-data",
+    portable: true,
+    data_dir_warning: null,
+    ...more,
+  };
 }
 
 export function drive(letter: string, more: Partial<DriveInfo> = {}): DriveInfo {
@@ -154,6 +174,10 @@ export function backend(answers: Answers = {}): [command: string, args: unknown]
     start_scan: JOB,
     cancel_job: null,
     load_scan: null,
+    get_settings: settings(),
+    check_extra_roots: [],
+    get_manifest_info: { games: 19342, checked_at: "2026-12-20T09:00:00Z", embedded_date: null },
+    open_path: null,
     ...answers,
   };
   const calls: [string, unknown][] = [];
@@ -189,6 +213,11 @@ export async function send(progress: ScanProgressDto): Promise<void> {
 export async function changeJournal(change: JournalChanged): Promise<void> {
   const { scan_attention, backup_attention } = change;
   await act(() => events.skJournalChanged.emit({ scan_attention, backup_attention }));
+}
+
+/** Rust tells what came of an update of the game database. */
+export async function tellManifest(outcome: ManifestOutcome, job = JOB): Promise<void> {
+  await act(() => events.skManifestUpdated.emit({ job, outcome }));
 }
 
 /** Rust ends the job, a scan if nothing else is said. */

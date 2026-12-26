@@ -13,6 +13,13 @@ export const commands = {
 	 *  a server that does not answer is a result, not an error.
 	 */
 	llmHealthCheck: (mode: LlmMode) => __TAURI_INVOKE<LlmHealth>("llm_health_check", { mode }),
+	/**  The game database as it is now. Nothing is asked over the network. */
+	getManifestInfo: () => __TAURI_INVOKE<ManifestInfoDto>("get_manifest_info"),
+	/**
+	 *  Starts an update of the game database. It ends with `sk://manifest-updated` and
+	 *  `sk://job-finished`; `cancel_job` or a new scan stops it.
+	 */
+	updateManifest: () => __TAURI_INVOKE<string>("update_manifest"),
 	/**
 	 *  Asks a job to stop. It ends with `sk://job-finished`, usually with the outcome
 	 *  `cancelled`. A job that has already ended needs nothing: that is not an error.
@@ -74,6 +81,15 @@ export const commands = {
 	 *  the backup (SPEC-10 §4.6): the page may be a moment behind.
 	 */
 	updateSelection: (changes: SelectionChange[]) => __TAURI_INVOKE<SelectionTotals>("update_selection", { changes }),
+	/**
+	 *  Changes one setting and saves it at once. If the file cannot be written, the old value
+	 *  stays.
+	 */
+	changeSetting: (change: SettingChange) => __TAURI_INVOKE<SettingsDto>("change_setting", { change }),
+	/**  State of every folder in `scan.extra_roots`, in the same order. Takes at most 2 seconds. */
+	checkExtraRoots: () => __TAURI_INVOKE<RootState[]>("check_extra_roots"),
+	/**  Everything the settings show. */
+	getSettings: () => __TAURI_INVOKE<SettingsDto>("get_settings"),
 	/**  What the program is: version, build, data folder and links («About», SPEC-11 §4.19). */
 	appInfo: () => __TAURI_INVOKE<AppInfoDto>("app_info"),
 	/**
@@ -86,6 +102,8 @@ export const commands = {
 	 *  the window, an external disk may have been plugged in.
 	 */
 	listDrives: () => __TAURI_INVOKE<DriveInfo[]>("list_drives"),
+	/**  Shows a file or a folder of the program in Explorer. */
+	openPath: (target: OpenTarget) => __TAURI_INVOKE<null>("open_path", { target }),
 	/**
 	 *  Shows the window, which starts hidden: the page calls it after its first paint
 	 *  (SPEC-11 §4.11). A failure is only logged: a hidden page has nobody to tell about it.
@@ -98,6 +116,7 @@ export const events = {
 	skEvent: makeEvent<JobEvent>("sk://event"),
 	skJobFinished: makeEvent<JobFinished>("sk://job-finished"),
 	skJournalChanged: makeEvent<JournalChanged>("sk://journal-changed"),
+	skManifestUpdated: makeEvent<ManifestUpdated>("sk://manifest-updated"),
 	skScanProgress: makeEvent<ScanProgressDto>("sk://scan-progress"),
 };
 
@@ -108,6 +127,17 @@ export type ApiKeySource =
 "credential_manager" | 
 /**  An environment variable. */
 "env";
+
+/**  The source of the cloud API key that a scan would use. */
+export type ApiKeyState = 
+/**  No key: the cloud mode reports `llm.no_api_key`. */
+{ kind: "none" } | 
+/**  In the Windows Credential Manager ([`CredentialManagerStore`]). */
+{ kind: "stored" } | 
+/**  In an environment variable ([`EnvStore`]). */
+{ kind: "env_var"; 
+/**  Name of the variable (`llm.cloud.api_key_env`). */
+name: string };
 
 /**  What the UI shows about the program: the result of `app_info` (SPEC-11 §4.1). */
 export type AppInfo = {
@@ -367,6 +397,21 @@ export type Config = {
 	updates: UpdatesConfig,
 };
 
+/**  What happened to the config file when the program started (SPEC-11 §4.1). */
+export type ConfigFileState = 
+/**  It is in use. */
+{ kind: "ok" } | 
+/**  It was broken and was replaced by defaults. */
+{ kind: "restored"; 
+/**  Where the broken file is. */
+backup: string | null } | 
+/**  It belongs to a newer version of the program and must not be written. */
+{ kind: "newer" } | 
+/**  It could not be read and must not be written. */
+{ kind: "unreadable"; 
+/**  Why. */
+error: string };
+
 /**  What is wrong with the folder of the program (SPEC-11 §4.15). */
 export type DataDirWarning = 
 /**  The program was started from inside a ZIP file. */
@@ -600,6 +645,16 @@ provider: string;
 model: string } | 
 /**  Added by the user manually. */
 { kind: "user" };
+
+/**  One user exclusion. */
+export type ExcludeDto = {
+	/**  As it is in the config. */
+	glob: string,
+	/**  The folder, if it excludes just one. */
+	folder: string | null,
+	/**  `false` switches off all exclusions of the user (SPEC-03 §4.6). */
+	valid: boolean,
+};
 
 /**  Files with one extension. */
 export type ExtStat = {
@@ -1182,6 +1237,42 @@ export type LogLevel =
 /**  A step failed. */
 "error";
 
+/**  The game database the next scan would use without the network. */
+export type ManifestInfoDto = {
+	/**  Number of games. */
+	games: number,
+	/**  When the program last asked whether it is current; `None` for the built-in one. */
+	checked_at: string | null,
+	/**  `YYYY-MM-DD` of the built-in one. */
+	embedded_date: string | null,
+};
+
+/**  What came of an update of the game database (SPEC-11 §4.16). */
+export type ManifestOutcome = 
+/**  A new one was downloaded. */
+{ kind: "updated"; 
+/**  Number of games. */
+games: number } | 
+/**  There is nothing newer. */
+{ kind: "not_modified" } | 
+/**  The old one stays in use. */
+{ kind: "failed"; 
+/**  Why: `timeout`, `connect`, `HTTP 500` or the text of an error. */
+reason: string } | 
+/**  The user or a new scan stopped it. */
+{ kind: "cancelled" };
+
+/**
+ *  `sk://manifest-updated`: how an update of the game database ended. It comes before
+ *  `sk://job-finished`.
+ */
+export type ManifestUpdated = {
+	/**  The job. */
+	job: string,
+	/**  What came of it. */
+	outcome: ManifestOutcome,
+};
+
 /**
  *  Quick signs of a folder. The rules are in SPEC-03; the list changes only
  *  together with SPEC-02 §4.1.
@@ -1215,6 +1306,18 @@ export type Marker =
 "cloud_synced" | 
 /**  `{LOCALAPPDATA}\Packages\<PFN>` (MS Store / UWP). */
 "uwp_package";
+
+/**
+ *  What the page may show in Explorer. It is a closed list: the page never sends a path
+ *  (SPEC-11 §4.1, §4.8).
+ */
+export type OpenTarget = 
+/**  `savekeeper-data`. */
+{ kind: "data_dir" } | 
+/**  The folder with the logs. */
+{ kind: "log_file" } | 
+/**  The config file, selected in its folder. */
+{ kind: "config_file" };
 
 /**  Operating system version. */
 export type OsInfo = {
@@ -1255,6 +1358,15 @@ export type RegHive =
 "hkcu" | 
 /**  `HKEY_LOCAL_MACHINE`; read only, for reference (Uninstall keys etc.). */
 "hklm";
+
+/**  Whether a folder of `scan.extra_roots` is there now. */
+export type RootState = 
+/**  It is there, though it may be closed to the user. */
+"ok" | 
+/**  This computer has no such folder. The config may have come on a flash drive. */
+"missing" | 
+/**  It has not answered in 2 seconds. */
+"no_answer";
 
 /**  `scan` section. */
 export type ScanConfig = {
@@ -1521,6 +1633,66 @@ export type Sensitivity =
 "low" | 
 /**  Passwords, keys, tokens: warning in the UI, encryption recommended. */
 "high";
+
+/**  One change on the settings screen. */
+export type SettingChange = 
+/**  `ui.language`. */
+{ field: "language"; value: UiLanguage } | 
+/**  `ui.theme`. */
+{ field: "theme"; value: Theme } | 
+/**  Adds a folder to `scan.extra_roots`. */
+{ field: "add_extra_root"; value: string } | 
+/**  Removes it; the text is the one of the config. */
+{ field: "remove_extra_root"; value: string } | 
+/**  Adds a folder to `scan.exclude_globs`. */
+{ field: "add_exclude_folder"; value: string } | 
+/**  Adds a pattern to `scan.exclude_globs`. */
+{ field: "add_exclude_glob"; value: string } | 
+/**  Removes a line of `scan.exclude_globs`. */
+{ field: "remove_exclude"; value: string } | 
+/**  Removes a line of `scan.ignored_templates`. */
+{ field: "restore_ignored"; value: string } | 
+/**  `llm.mode`. */
+{ field: "llm_mode"; value: LlmMode } | 
+/**  `llm.local.kind` and `llm.local.endpoint`. */
+{ field: "local_server"; value: {
+	/**  What answers there. */
+	kind: LocalLlmKind,
+	/**  The address. */
+	endpoint: string,
+} } | 
+/**  `llm.local.model`. */
+{ field: "local_model"; value: string } | 
+/**  `llm.cloud.model`. */
+{ field: "cloud_model"; value: string } | 
+/**  `llm.allow_content_peek`. */
+{ field: "content_peek"; value: boolean } | 
+/**  `llm.allow_content_peek_cloud`. */
+{ field: "content_peek_cloud"; value: boolean } | 
+/**  `llm.confirm_cloud_each_scan`. */
+{ field: "confirm_cloud"; value: boolean } | 
+/**  `games.auto_update`. */
+{ field: "manifest_auto_update"; value: boolean };
+
+/**  What the settings show. */
+export type SettingsDto = {
+	/**  The config in use. */
+	config: Config,
+	/**  `scan.exclude_globs` without empty lines. */
+	excludes: ExcludeDto[],
+	/**  Where the key of the cloud AI is. */
+	api_key: ApiKeyState,
+	/**  Whether the config file may be changed. */
+	file: ConfigFileState,
+	/**  The config file. */
+	config_path: string,
+	/**  `savekeeper-data`. */
+	data_dir: string,
+	/**  The data are next to the program. */
+	portable: boolean,
+	/**  Why settings and reports will not stay next to the program. */
+	data_dir_warning: DataDirWarning | null,
+};
 
 /**  A tab of the settings (SPEC-11 §4.16). */
 export type SettingsTab = 

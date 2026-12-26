@@ -2,7 +2,9 @@
   "common": {
     "back": "Back",
     "cancel": "Cancel",
-    "close": "Close"
+    "close": "Close",
+    "open_folder": "Open folder",
+    "open_logs": "Open logs"
   },
   "welcome": {
     "title": "Find what matters before reinstalling Windows",
@@ -120,7 +122,97 @@
     "title": "Summary"
   },
   "settings": {
-    "title": "Settings"
+    "title": "Settings",
+    "tab": {
+      "general": "General",
+      "search": "Search",
+      "ai": "AI",
+      "games": "Games",
+      "data": "Data"
+    },
+    "saved": "Saved",
+    "save_failed": "Couldn't save: {{reason}}",
+    "file": {
+      "restored": "The settings file was damaged. Default values are in use, the old file is saved: {{backup}}",
+      "newer": "The settings file was created by a newer version of SaveKeeper. Default values are in use and can't be changed here",
+      "unreadable": "The settings file can't be read: {{error}}. Default values are in use and can't be changed here"
+    },
+    "language": {
+      "title": "Language",
+      "auto": "Same as Windows",
+      "ru": "Русский",
+      "en": "English"
+    },
+    "theme": {
+      "title": "Theme",
+      "system": "Same as Windows",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "next_scan": "Applies from the next scan",
+    "add_folder": "Add folder…",
+    "add_pattern": "Add pattern",
+    "pattern": "Pattern",
+    "remove": "Remove",
+    "restore": "Restore",
+    "action_for": "{{action}}: {{name}}",
+    "already_listed": "Already in the list",
+    "roots": {
+      "title": "Also search here",
+      "empty": "Internal drives are searched anyway. Add a network folder or a folder on an external drive",
+      "missing": "Not found on this PC",
+      "no_answer": "Not responding"
+    },
+    "excludes": {
+      "title": "Don't search here",
+      "empty": "Nothing is excluded",
+      "off": "Exclusions are off until the error is fixed"
+    },
+    "exclude_hint": "Excluded items appear neither in findings nor in the backup. If an app keeps its data directly in an excluded folder, its finding stays",
+    "ignored": {
+      "title": "Ignored folders",
+      "empty": "Folders you hide in “Results” will appear here"
+    },
+    "ai": {
+      "title": "AI analysis",
+      "about": "AI suggests what is in unrecognized folders. SaveKeeper works without it too."
+    },
+    "games": {
+      "title": "Game save database",
+      "checked_one": "Save database: {{count, number}} game, checked {{date}}",
+      "checked_other": "Save database: {{count, number}} games, checked {{date}}",
+      "unchecked_one": "Save database: {{count, number}} game",
+      "unchecked_other": "Save database: {{count, number}} games",
+      "embedded_one": "Built-in database from {{date}}, {{count, number}} game",
+      "embedded_other": "Built-in database from {{date}}, {{count, number}} games",
+      "update": "Update",
+      "updating": "Updating…",
+      "updated": "Updated, games: {{games, number}}",
+      "not_modified": "The database is up to date",
+      "failed": "Couldn't update: {{reason}}. The previous database is still in use",
+      "reason": {
+        "timeout": "the server didn't respond in time",
+        "connect": "no connection to the server"
+      },
+      "auto_update": "Update automatically",
+      "every": {
+        "week": "Before a scan, at most once a week. No data about you is sent",
+        "scan": "Before every scan. No data about you is sent",
+        "days_one": "Before a scan, at most once a day. No data about you is sent",
+        "days_other": "Before a scan, at most once every {{count, number}} days. No data about you is sent",
+        "hours_one": "Before a scan, at most once an hour. No data about you is sent",
+        "hours_other": "Before a scan, at most once every {{count, number}} hours. No data about you is sent"
+      }
+    },
+    "data": {
+      "place": "Where data is stored",
+      "portable": "Next to the app, moves with it",
+      "profile": "In the Windows profile, lost when Windows is reinstalled",
+      "journal": "Activity journal",
+      "config": "Settings file",
+      "show_config": "Show in Explorer"
+    },
+    "config_file_hint": "It also has rarely used options. Edit the file while the app is closed, or your edit will be lost"
   },
   "journal": {
     "title": "Journal",
@@ -278,7 +370,9 @@
       "games": "game saves",
       "system": "Windows settings and the list of programs",
       "heuristics": "your files and projects"
-    }
+    },
+    "ai_settings": "AI settings",
+    "search_settings": "Search settings"
   },
   "about": {
     "title": "About"

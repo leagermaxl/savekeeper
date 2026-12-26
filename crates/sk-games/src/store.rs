@@ -9,6 +9,7 @@
 //! of the user are never touched (P1); a stale `*.tmp` is overwritten next time.
 
 mod http;
+mod update;
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -142,7 +143,7 @@ impl ManifestStore {
             return Err(GamesError::Cancelled);
         }
         if allow_network && self.auto_update && self.update_due() {
-            match self.refresh(false, Some(cancel)).await {
+            match self.refresh(false, cancel).await {
                 Ok(Refresh::Updated(d)) => {
                     // Work with the download even when it could not be cached (§5).
                     if let Some(e) = d.unsaved {
@@ -176,40 +177,6 @@ impl ManifestStore {
         cancelled_or(cancel, m)
     }
 
-    /// Downloads the manifest now, regardless of `auto_update` and the
-    /// interval (CLI `manifest update`). `force` sends no `If-None-Match`, so
-    /// the file is downloaded even when the cached `ETag` is current.
-    ///
-    /// # Errors
-    /// [`GamesError::Io`] when a valid download cannot be written to the
-    /// cache. Network and parse failures are [`UpdateOutcome::Failed`]; a
-    /// failure to save the etag or the index is kept as an issue
-    /// (`issue.games.manifest_cache_failed`).
-    pub async fn update(&self, force: bool) -> Result<UpdateOutcome, GamesError> {
-        match self.refresh(force, None).await {
-            Ok(Refresh::Updated(d)) => {
-                if let Some(e) = d.unsaved {
-                    return Err(GamesError::Io(e));
-                }
-                d.cache_errors
-                    .into_iter()
-                    .for_each(|r| self.cache_failed(r));
-                Ok(UpdateOutcome::Updated {
-                    games: d.manifest.meta.games,
-                })
-            }
-            Ok(Refresh::NotModified) => Ok(UpdateOutcome::NotModified),
-            Err(RefreshError::Offline(reason) | RefreshError::Invalid(reason)) => {
-                Ok(UpdateOutcome::Failed {
-                    reason,
-                    fallback: self.fallback_source(),
-                })
-            }
-            Err(RefreshError::Io(e)) => Err(GamesError::Io(e)),
-            Err(RefreshError::Cancelled) => Err(GamesError::Cancelled),
-        }
-    }
-
     /// Takes the issues collected by [`ManifestStore::load`] and
     /// [`ManifestStore::update`] since the last call (SPEC-05 §5):
     /// `issue.games.manifest_offline`, `issue.games.manifest_invalid`,
@@ -240,18 +207,21 @@ impl ManifestStore {
 
     /// `true` without a cache or when the last check is older than the interval.
     fn update_due(&self) -> bool {
-        let Ok(yaml) = fs::metadata(self.path(YAML)) else {
-            return true;
-        };
-        let checked = fs::metadata(self.path(ETAG))
-            .and_then(|m| m.modified())
-            .or_else(|_| yaml.modified());
         // A time in the future (clock moved back) counts as due.
-        checked.map_or(true, |t| {
+        self.last_check().is_none_or(|t| {
             SystemTime::now()
                 .duration_since(t)
                 .map_or(true, |age| age >= self.update_interval)
         })
+    }
+
+    /// When the cached manifest was last known to be current; `None` without a cache.
+    fn last_check(&self) -> Option<SystemTime> {
+        let yaml = fs::metadata(self.path(YAML)).ok()?;
+        fs::metadata(self.path(ETAG))
+            .and_then(|m| m.modified())
+            .or_else(|_| yaml.modified())
+            .ok()
     }
 
     fn fallback_source(&self) -> Option<ManifestSource> {
@@ -266,7 +236,7 @@ impl ManifestStore {
     async fn refresh(
         &self,
         force: bool,
-        cancel: Option<&CancellationToken>,
+        cancel: &CancellationToken,
     ) -> Result<Refresh, RefreshError> {
         let etag = if force || !self.path(YAML).is_file() {
             None
@@ -274,13 +244,10 @@ impl ManifestStore {
             read_etag(&self.path(ETAG))
         };
         let fetch = http::fetch(&self.url, etag.as_deref(), self.timeout);
-        let fetched = match cancel {
-            Some(c) => tokio::select! {
-                biased;
-                () = c.cancelled() => return Err(RefreshError::Cancelled),
-                r = fetch => r,
-            },
-            None => fetch.await,
+        let fetched = tokio::select! {
+            biased;
+            () = cancel.cancelled() => return Err(RefreshError::Cancelled),
+            r = fetch => r,
         };
         match fetched.map_err(RefreshError::Offline)? {
             Fetched::NotModified => {

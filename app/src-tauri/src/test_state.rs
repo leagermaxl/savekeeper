@@ -1,0 +1,37 @@
+//! The state of a program that has nothing to do with this computer.
+
+use std::io;
+use std::path::Path;
+use std::sync::Arc;
+
+use sk_core::config::{Config, DataDir};
+use sk_core::env::Environment;
+use sk_llm::{ApiKeyState, EnvStore};
+use tokio::sync::OnceCell;
+
+use crate::state::AppState;
+
+/// The data in `dir`, the fake computer in `dir/pc`, no cloud key, and an Explorer that fails.
+/// The config file does not exist until something changes.
+pub fn state(dir: &Path) -> AppState {
+    let data = DataDir {
+        root: dir.join("savekeeper-data"),
+        config_path: dir.join("savekeeper.config.json"),
+        portable: true,
+    };
+    AppState {
+        env: OnceCell::new_with(Some(Arc::new(Environment::fake(&dir.join("pc"))))),
+        secrets: |_| Box::new(EnvStore::new()),
+        key_state: |_| ApiKeyState::None,
+        explorer: Arc::new(|_, _| Err(io::Error::other("no Explorer"))),
+        ..AppState::new(Ok(data), None)
+    }
+}
+
+/// [`state`] with a config.
+pub fn state_with(dir: &Path, config: Config) -> AppState {
+    AppState {
+        config: std::sync::RwLock::new(Arc::new(config)),
+        ..state(dir)
+    }
+}

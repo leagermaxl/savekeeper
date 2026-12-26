@@ -1,6 +1,6 @@
-import { focusManager, QueryClient, queryOptions } from "@tanstack/react-query";
+import { focusManager, keepPreviousData, QueryClient, queryOptions } from "@tanstack/react-query";
 
-import { commands } from "../bindings";
+import { commands, type RootState } from "../bindings";
 import { useJournalStore } from "../store/journal";
 import { useScanChoice } from "../store/scan-choice";
 
@@ -37,6 +37,35 @@ export const startInfoQuery = queryOptions({
 export const configQuery = queryOptions({
   queryKey: ["config"],
   queryFn: () => commands.getConfig(),
+});
+
+export const settingsQuery = queryOptions({
+  queryKey: ["settings"],
+  queryFn: () => commands.getSettings(),
+});
+
+/**
+ * State of the folders of `scan.extra_roots` by their paths. While a new list is being checked
+ * the states of the old one stay.
+ */
+export function extraRootsQuery(roots: string[]) {
+  return queryOptions({
+    queryKey: ["extra-roots", roots],
+    queryFn: async (): Promise<Record<string, RootState>> => {
+      const states = await commands.checkExtraRoots();
+      return Object.fromEntries(states.map((state, index) => [roots[index] ?? "", state]));
+    },
+    enabled: roots.length > 0,
+    placeholderData: keepPreviousData,
+    // A network drive may be back the next time.
+    gcTime: 0,
+  });
+}
+
+/** The game database, without the network. */
+export const manifestInfoQuery = queryOptions({
+  queryKey: ["manifest-info"],
+  queryFn: () => commands.getManifestInfo(),
 });
 
 /** Asked again when the user comes back to the window: a disk may have been plugged in. */

@@ -1,9 +1,11 @@
 //! Commands about the program and the computer.
 
 use std::collections::BTreeMap;
+use std::io;
+use std::sync::Arc;
 
-use serde::Serialize;
-use sk_core::env::DriveInfo;
+use serde::{Deserialize, Serialize};
+use sk_core::env::{DriveInfo, KnownFolder};
 use sk_core::model::EnvironmentSnapshot;
 use sk_core::version::AppInfo;
 use specta::Type;
@@ -11,6 +13,7 @@ use tauri::async_runtime::spawn_blocking;
 use tauri::State;
 
 use crate::error::CmdError;
+use crate::explorer::Place;
 use crate::links::AppLink;
 use crate::state::{data_dir, AppState};
 
@@ -56,3 +59,56 @@ pub async fn list_drives() -> Result<Vec<DriveInfo>, CmdError> {
         Vec::new()
     }))
 }
+
+/// What the page may show in Explorer. It is a closed list: the page never sends a path
+/// (SPEC-11 §4.1, §4.8).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum OpenTarget {
+    /// `savekeeper-data`.
+    DataDir,
+    /// The folder with the logs.
+    LogFile,
+    /// The config file, selected in its folder.
+    ConfigFile,
+}
+
+/// Shows a file or a folder of the program in Explorer.
+#[tauri::command]
+#[specta::specta]
+pub async fn open_path(state: State<'_, AppState>, target: OpenTarget) -> Result<(), CmdError> {
+    let shown = async {
+        let data = state.data_dir.as_ref().map_err(CmdError::clone)?;
+        let place = match target {
+            OpenTarget::DataDir => Place::data(data),
+            OpenTarget::LogFile => Place::logs(data),
+            OpenTarget::ConfigFile => Place::config(data),
+        };
+        let explorer = Arc::clone(&state.explorer);
+        // The logs are needed most when something is wrong: Explorer is found without it too.
+        let env = state.env().await.ok();
+        let shown = spawn_blocking(move || {
+            let windows = env
+                .as_ref()
+                .and_then(|env| env.known_folder(KnownFolder::WinDir));
+            let there = place.prepare()?;
+            if there {
+                explorer(windows, &place)?;
+            }
+            Ok(there)
+        });
+        match shown
+            .await
+            .unwrap_or_else(|error| Err(io::Error::other(error)))
+        {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(CmdError::new("file_missing")),
+            Err(error) => Err(CmdError::new("open_failed").with_arg("error", error.to_string())),
+        }
+    };
+    state.command(shown).await
+}
+
+#[cfg(test)]
+#[path = "system_tests.rs"]
+mod tests;

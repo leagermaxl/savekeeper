@@ -32,7 +32,6 @@ pub struct JobSpec {
 /// What the work of a job gets.
 pub struct JobContext {
     /// The job.
-    #[expect(dead_code, reason = "`CloudConfirmation`, T-11-09")]
     pub id: JobId,
     /// Goes to the page as `sk://event`.
     pub events: EventSink,

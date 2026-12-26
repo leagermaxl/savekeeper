@@ -3,13 +3,14 @@
 
 use serde::Serialize;
 use sk_core::config::CloudLlmConfig;
+use specta::Type;
 
 use super::{
     CredentialManagerStore, EnvStore, FallbackStore, SecretStore, API_KEY_NAME, ENV_LABEL,
 };
 
 /// The source of the cloud API key that a scan would use.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ApiKeyState {
     /// No key: the cloud mode reports `llm.no_api_key`.

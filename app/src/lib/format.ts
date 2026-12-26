@@ -36,6 +36,11 @@ export function formatDate(date: Date, language: string): string {
   return new Intl.DateTimeFormat(language, { dateStyle: "long", timeStyle: "short" }).format(date);
 }
 
+/** The date alone. */
+export function formatDay(date: Date, language: string): string {
+  return new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(date);
+}
+
 /** How long ago `date` was: by the calendar for the last 24 hours, `old` for everything else. */
 export function age(date: Date, now: Date): "today" | "yesterday" | "old" {
   const passed = now.getTime() - date.getTime();

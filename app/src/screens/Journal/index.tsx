@@ -6,10 +6,11 @@ import { useTranslation } from "react-i18next";
 import { errorText } from "../../api/errors";
 import { journalQuery } from "../../api/queries";
 import type { CmdError, JournalDto, JournalScan } from "../../bindings";
+import { OpenPath } from "../../components/OpenPath";
 import { Rescan } from "../../components/Rescan";
 import { ScreenLayout } from "../../components/ScreenLayout";
 import { formatDate } from "../../lib/format";
-import { useAppStore } from "../../store/app";
+import { isBusy, useAppStore } from "../../store/app";
 import { CopyReport } from "./CopyReport";
 import { Section } from "./Section";
 
@@ -27,12 +28,14 @@ export function Journal() {
       {journal ? (
         <Content journal={journal} now={new Date(dataUpdatedAt)} />
       ) : (
-        // «Open the logs» comes with `open_path`.
         error && (
-          <div role="alert">
-            <p className="font-semibold">{t("screen.journal.load_failed")}</p>
-            <p className="mt-1 text-text-secondary select-text">{errorText(error)}</p>
-          </div>
+          <>
+            <div role="alert" className="mb-3">
+              <p className="font-semibold">{t("screen.journal.load_failed")}</p>
+              <p className="mt-1 text-text-secondary select-text">{errorText(error)}</p>
+            </div>
+            <OpenPath target="log_file" label={t("screen.common.open_logs")} />
+          </>
         )
       )}
     </ScreenLayout>
@@ -93,7 +96,7 @@ function Content({ journal, now }: { journal: JournalDto; now: Date }) {
 /** Above the messages of the scan that has failed. */
 function FailedScan({ error }: { error: CmdError }) {
   const { t } = useTranslation();
-  const busy = useAppStore((state) => state.activeJob !== undefined);
+  const busy = useAppStore(isBusy);
   return (
     <div className="mb-6 rounded-panel border border-danger bg-danger-bg p-3">
       <p className="flex gap-2 text-danger">

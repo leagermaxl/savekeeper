@@ -4,10 +4,13 @@
 use std::thread;
 use std::time::Duration;
 
+use sk_core::config::Theme as ThemeSetting;
 use tauri::window::Color;
 use tauri::{
     App, AppHandle, Manager, Runtime, Theme, UserAttentionType, WebviewWindow, Window, WindowEvent,
 };
+
+use crate::state::AppState;
 
 /// Label of the only window in `tauri.conf.json`.
 pub const MAIN: &str = "main";
@@ -16,12 +19,14 @@ pub const MAIN: &str = "main";
 /// shown, and a program without a window cannot be closed.
 const SHOW_ANYWAY: Duration = Duration::from_secs(3);
 
-/// Prepares the hidden window: the background of the current theme, and a time limit for
-/// staying hidden.
+/// Prepares the hidden window: the theme of the settings with its background, and a time limit
+/// for staying hidden.
 pub fn prepare<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
     let Some(window) = app.get_webview_window(MAIN) else {
         return Ok(());
     };
+    // First the theme: it decides what `theme` answers and which one the page sees.
+    window.set_theme(window_theme(app.state::<AppState>().config().ui.theme))?;
     window.set_background_color(Some(background(window.theme()?)))?;
     thread::spawn(move || {
         thread::sleep(SHOW_ANYWAY);
@@ -38,6 +43,26 @@ pub fn show<R: Runtime>(window: &WebviewWindow<R>) {
         .and_then(|visible| if visible { Ok(()) } else { window.show() });
     if let Err(error) = shown {
         eprintln!("error: cannot show the window: {error}");
+    }
+}
+
+/// The theme of the settings for the title bar, the dialogs and the page. The background
+/// follows in [`on_event`].
+pub fn apply_theme<R: Runtime>(app: &AppHandle<R>, theme: ThemeSetting) {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    if let Err(error) = window.set_theme(window_theme(theme)) {
+        tracing::warn!(%error, "cannot set the theme of the window");
+    }
+}
+
+/// `None` follows Windows.
+fn window_theme(theme: ThemeSetting) -> Option<Theme> {
+    match theme {
+        ThemeSetting::System => None,
+        ThemeSetting::Light => Some(Theme::Light),
+        ThemeSetting::Dark => Some(Theme::Dark),
     }
 }
 
@@ -80,6 +105,13 @@ fn background(theme: Theme) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_theme_of_windows_is_followed_only_if_asked() {
+        assert_eq!(window_theme(ThemeSetting::System), None);
+        assert_eq!(window_theme(ThemeSetting::Light), Some(Theme::Light));
+        assert_eq!(window_theme(ThemeSetting::Dark), Some(Theme::Dark));
+    }
 
     #[test]
     fn background_is_the_role_of_the_page() {

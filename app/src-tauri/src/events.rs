@@ -33,6 +33,37 @@ pub struct JobFinished {
     pub error: Option<CmdError>,
 }
 
+/// `sk://manifest-updated`: how an update of the game database ended. It comes before
+/// `sk://job-finished`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type, Event)]
+#[tauri_specta(event_name = "sk://manifest-updated")]
+pub struct ManifestUpdated {
+    /// The job.
+    pub job: JobId,
+    /// What came of it.
+    pub outcome: ManifestOutcome,
+}
+
+/// What came of an update of the game database (SPEC-11 §4.16).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ManifestOutcome {
+    /// A new one was downloaded.
+    Updated {
+        /// Number of games.
+        games: u32,
+    },
+    /// There is nothing newer.
+    NotModified,
+    /// The old one stays in use.
+    Failed {
+        /// Why: `timeout`, `connect`, `HTTP 500` or the text of an error.
+        reason: String,
+    },
+    /// The user or a new scan stopped it.
+    Cancelled,
+}
+
 /// `sk://journal-changed`: there is something new in the Journal, at most twice a second. The
 /// page asks for the rest with `get_journal` if it shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type, Event)]

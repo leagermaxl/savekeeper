@@ -17,6 +17,8 @@ interface Props {
   banner?: ReactNode;
   /** Bar above the content. In the markup and for Tab it is last (SPEC-11 §4.15). */
   topBar?: ReactNode;
+  /** The content takes all the room and scrolls by itself. */
+  fill?: boolean;
   children?: ReactNode;
 }
 
@@ -28,6 +30,7 @@ export function ScreenLayout({
   onBack,
   banner,
   topBar,
+  fill = false,
   children,
 }: Props) {
   const { t } = useTranslation();
@@ -68,17 +71,21 @@ export function ScreenLayout({
             </div>
           </div>
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="max-w-160 p-6">
-            {hasBanner && (
-              <div id={bannerId} className="mb-4">
-                {banner}
-              </div>
-            )}
-            {!onBack && h1}
-            {children}
+        {fill ? (
+          children
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="max-w-160 p-6">
+              {hasBanner && (
+                <div id={bannerId} className="mb-4">
+                  {banner}
+                </div>
+              )}
+              {!onBack && h1}
+              {children}
+            </div>
           </div>
-        </div>
+        )}
       </main>
       {topBar !== undefined && (
         <header className="order-first flex items-center gap-2 border-b border-border px-6 py-3">

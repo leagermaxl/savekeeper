@@ -7,7 +7,7 @@ import { Button } from "../../components/Button";
 import { PathText } from "../../components/PathText";
 import { Rescan } from "../../components/Rescan";
 import { age, formatDate, formatTime } from "../../lib/format";
-import { useAppStore } from "../../store/app";
+import { isBusy, useAppStore } from "../../store/app";
 import { detailLines, nameWith, recordHint, recordTitle, type DetailLine } from "./texts";
 
 interface Props {
@@ -91,15 +91,31 @@ export function Record({ record, target, scanFailed, now }: Props) {
 }
 
 /**
- * The button of the record. «Show in results» comes with T-11-07, the settings with T-11-14, the
- * report of a backup with T-11-11.
+ * The button of the record. «Show in results» comes with T-11-07, the report of a backup with
+ * T-11-11.
  */
 function Action({ record, title, scanFailed }: Pick<Props, "record" | "scanFailed"> & {
   title: string;
 }) {
   const { t } = useTranslation();
-  const busy = useAppStore((state) => state.activeJob !== undefined);
-  if (record.action?.kind !== "rescan" || busy) {
+  // Neither a scan nor the settings can be opened then.
+  const busy = useAppStore(isBusy);
+  const { action } = record;
+  if (action?.kind === "settings" && !busy) {
+    const { tab } = action;
+    const label = t(tab === "ai" ? "screen.journal.ai_settings" : "screen.journal.search_settings");
+    return (
+      <Button
+        aria-label={nameWith(label, title)}
+        onClick={() => {
+          useAppStore.getState().openSettings(tab);
+        }}
+      >
+        {label}
+      </Button>
+    );
+  }
+  if (action?.kind !== "rescan" || busy) {
     return null;
   }
   const label = t("screen.journal.rescan");

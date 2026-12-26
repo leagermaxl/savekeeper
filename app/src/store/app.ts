@@ -87,7 +87,7 @@ function openJournal(state: AppStore, journalRecord: string | undefined): Partia
 }
 
 /** Settings and About cannot be opened during a scan or a backup (SPEC-11 §4.16, §4.19). */
-function isBusy({ activeJob }: AppStore): boolean {
+export function isBusy({ activeJob }: Pick<AppStore, "activeJob">): boolean {
   return activeJob?.kind === "scan" || activeJob?.kind === "backup";
 }
 
