@@ -68,10 +68,7 @@ pub(crate) fn rest_verdict(
     if entries.iter().all(|e| skip.covers(&e.path)) {
         return Ok(None);
     }
-    let scanner = Without {
-        inner: hctx.scanner,
-        skip: Arc::new(skip),
-    };
+    let scanner = Without::new(hctx.scanner, skip);
     let rest = match summarize(&scanner, root, hctx.env, opts, hctx.cancel) {
         Ok(rest) => rest,
         Err(FsError::Cancelled) => return Err(FsError::Cancelled),
@@ -85,10 +82,51 @@ pub(crate) fn rest_verdict(
     Ok((!junk).then_some((verdict, rest)))
 }
 
+/// The summary of `path` without the ignored folders in it (FR-07-10): they
+/// neither decide its category nor reach the LLM.
+pub(crate) fn summarize_unignored(
+    hctx: &HeuristicContext<'_>,
+    path: &Path,
+    opts: &SummaryOptions,
+) -> Result<FolderSummary, FsError> {
+    if !hctx.ignored.has_descendant(path) {
+        return summarize(hctx.scanner, path, hctx.env, opts, hctx.cancel);
+    }
+    let skip = hctx.ignored.descendants(path).into_iter().collect();
+    let scanner = Without::new(hctx.scanner, skip);
+    summarize(&scanner, path, hctx.env, opts, hctx.cancel)
+}
+
+/// [`summarize_unignored`] for deciding what is left next to an ignored folder:
+/// then the depth is not limited, so that no files in the summary and no
+/// `truncated` prove that there are none. Without ignored folders in `path` it
+/// is the usual summary.
+pub(crate) fn summarize_left(
+    hctx: &HeuristicContext<'_>,
+    path: &Path,
+    opts: &SummaryOptions,
+) -> Result<FolderSummary, FsError> {
+    let mut opts = opts.clone();
+    if hctx.ignored.has_descendant(path) {
+        opts.max_depth = u32::MAX;
+    }
+    summarize_unignored(hctx, path, &opts)
+}
+
 /// A scanner whose walks do not enter the folders of `skip`.
 struct Without<'a> {
     inner: &'a dyn FsScanner,
     skip: Arc<PathSet>,
+}
+
+impl<'a> Without<'a> {
+    /// `inner` without the folders of `skip`.
+    fn new(inner: &'a dyn FsScanner, skip: PathSet) -> Self {
+        Self {
+            inner,
+            skip: Arc::new(skip),
+        }
+    }
 }
 
 impl FsScanner for Without<'_> {

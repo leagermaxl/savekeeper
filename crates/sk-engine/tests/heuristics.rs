@@ -265,3 +265,50 @@ async fn unknown_folders_reach_the_report() {
         .collect();
     assert_eq!(summaries, [r"{APPDATA}\Mystery"]);
 }
+
+/// T-07-15: the drives and roots of `ScanOptions` reach the walk and the
+/// report; a missing drive is one warning, in the report and as an event.
+#[tokio::test]
+async fn the_chosen_drives_reach_the_walk_and_the_report() {
+    let root = PathBuf::from(if cfg!(windows) { r"Q:\Mine" } else { "/mine" });
+    let mut fs = MemFs::new();
+    for file in [
+        env().known_folders[&KnownFolder::Home].join("x"),
+        root.join("a.docx"),
+    ] {
+        fs.add_file(
+            file.to_str().unwrap(),
+            30 << 20,
+            "2026-01-01T00:00:00Z",
+            None,
+        );
+    }
+    // The system drive of the fake environment has no root outside Windows.
+    fs.add_dir("C:\\");
+    let pipeline = pipeline().with_scanner(Arc::new(fs));
+    let opts = ScanOptions {
+        drives: Some(vec!['x', 'X']),
+        roots: vec![root.clone()],
+        ..ScanOptions::default()
+    };
+    let (tx, mut rx) = unbounded_channel();
+    let report = pipeline
+        .run(opts, tx, CancellationToken::new())
+        .await
+        .unwrap();
+    let [issue] = report.issues.as_slice() else {
+        panic!("{:?}", report.issues)
+    };
+    assert_eq!(issue.message_key, "issue.scan.drive_missing");
+    assert_eq!(issue.message_args["drive"], "X");
+    let mut events = 0;
+    while let Ok(event) = rx.try_recv() {
+        events += usize::from(matches!(event, Event::Issue { .. }));
+    }
+    assert_eq!(events, 1);
+    assert_eq!(report.options.drives, Some(vec!['x', 'X']));
+    assert!(report.findings.iter().any(|f| matches!(
+        &f.target,
+        Target::FileSet { resolved, .. } if *resolved == root
+    )));
+}

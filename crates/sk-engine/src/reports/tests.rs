@@ -27,6 +27,7 @@ fn report(n: u128, owner: Option<&str>) -> ScanReport {
             collectors: CollectorToggles::default(),
             llm: LlmMode::Off,
             max_depth: None,
+            drives: None,
             exclude_digest: None,
         },
         findings: vec![],

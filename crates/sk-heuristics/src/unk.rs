@@ -14,7 +14,7 @@ use sk_core::fs::{EntryKind, FsError};
 use sk_core::model::{Category, FolderSummary, Marker, Target, TargetStats};
 use sk_core::path::{starts_with_ci, PathSet};
 use sk_core::template::PathTemplate;
-use sk_scan::{summarize, SummaryOptions};
+use sk_scan::SummaryOptions;
 use time::{Duration, OffsetDateTime};
 
 use crate::classify::{classify_by_markers_with, REASON_EMPTY, REASON_UNKNOWN};
@@ -23,7 +23,7 @@ use crate::finding::{file_name, is_opaque_name, make_finding, new_finding};
 use crate::heuristic::{Heuristic, HeuristicContext, HeuristicOutput};
 use crate::junk::is_specific;
 use crate::junk_exclude;
-use crate::unk_rest::rest_verdict;
+use crate::unk_rest::{rest_verdict, summarize_left};
 pub(crate) use crate::unk_zones::PACKAGES;
 use crate::unk_zones::{candidates, is_dir, read_issue, read_reason, Candidate, Kind};
 use crate::verdict::MarkerVerdict;
@@ -163,7 +163,7 @@ impl Run<'_, '_> {
             return ControlFlow::Continue(());
         }
         let env = self.hctx.env;
-        let summary = match summarize(self.hctx.scanner, path, env, &self.opts, self.hctx.cancel) {
+        let summary = match summarize_left(self.hctx, path, &self.opts) {
             Ok(summary) => summary,
             Err(FsError::NotFound) => return ControlFlow::Continue(()),
             Err(FsError::Cancelled) => return ControlFlow::Break(()),
@@ -179,7 +179,7 @@ impl Run<'_, '_> {
             return ControlFlow::Continue(());
         };
         let verdict = if cand.kind == Kind::Package {
-            package_verdict(self.hctx, path)
+            package_verdict(self.hctx, path, &self.opts)
         } else {
             let thresholds = &self.hctx.cfg.thresholds;
             Some(classify_by_markers_with(
@@ -278,12 +278,15 @@ impl Run<'_, '_> {
     }
 
     /// §4.2.1 `{PROGRAMDATA}`: a file changed within a year, no programs, and
-    /// not the installation folder of an installed program.
+    /// not the installation folder of an installed program. A newer file may
+    /// be in what a truncated summary has not seen; next to an ignored folder,
+    /// which could have shown the folder to be in use, it is kept then.
     fn keeps_program_data(&self, path: &Path, s: &FolderSummary) -> bool {
         let env = self.hctx.env;
         let recent = s
             .newest_mtime
-            .is_some_and(|m| self.now - m < Duration::days(PROGRAMDATA_RECENT_DAYS));
+            .is_some_and(|m| self.now - m < Duration::days(PROGRAMDATA_RECENT_DAYS))
+            || (s.truncated && self.hctx.ignored.has_descendant(path));
         let installed = env
             .installed_programs
             .iter()
@@ -296,7 +299,9 @@ impl Run<'_, '_> {
     /// Exclude globs of the claimed parts of `root` (§4.2.4), or `None` when
     /// the rest is below both 10% and 1 MiB and the candidate is skipped (§5).
     /// A truncated summary has not seen every file, so its rest proves
-    /// nothing: the candidate is kept (as rule 11 of §4.7).
+    /// nothing: the candidate is kept (as rule 11 of §4.7). Ignored folders
+    /// are excluded too, but `s` does not count them, so they are no part of
+    /// the share: small settings next to one are not lost.
     fn unclaimed_rest(&self, root: &Path, s: &FolderSummary) -> Option<Vec<String>> {
         let parts = topmost(self.seen.descendants(root));
         if parts.is_empty() {
@@ -304,6 +309,7 @@ impl Run<'_, '_> {
         }
         let claimed: u64 = parts
             .iter()
+            .filter(|p| !self.hctx.ignored.covers(p))
             .map(|p| self.size_of(p))
             .fold(0, u64::saturating_add);
         let rest = s.total_bytes.saturating_sub(claimed);
@@ -319,7 +325,7 @@ impl Run<'_, '_> {
         let h = self.hctx;
         match h.scanner.metadata(path) {
             Ok(meta) if is_dir(&meta) => {
-                summarize(h.scanner, path, h.env, &self.opts, h.cancel).map_or(0, |s| s.total_bytes)
+                summarize_left(h, path, &self.opts).map_or(0, |s| s.total_bytes)
             }
             Ok(meta) if meta.kind == EntryKind::File => meta.size,
             _ => 0,
@@ -329,13 +335,20 @@ impl Run<'_, '_> {
 
 /// §4.2.3: a Store package saves its state folders; with `SystemAppData\wgs`
 /// it holds game saves. `None` when it has none of them.
+/// An ignored folder counts as missing, and so does one that holds no files
+/// besides ignored ones (FR-07-10), unless not all of it could be seen.
 pub(crate) fn package_verdict(
     hctx: &HeuristicContext<'_>,
     package: &Path,
+    opts: &SummaryOptions,
 ) -> Option<MarkerVerdict> {
     let has_dir = |rel: &[&str]| {
         let path = rel.iter().fold(package.to_path_buf(), |p, c| p.join(c));
         hctx.scanner.metadata(&path).is_ok_and(|m| is_dir(&m))
+            && !hctx.ignored.covers(&path)
+            && (!hctx.ignored.has_descendant(&path)
+                || summarize_left(hctx, &path, opts)
+                    .map_or(true, |s| s.truncated || s.file_count > 0))
     };
     let wgs = has_dir(&["SystemAppData", "wgs"]);
     let state = ["LocalState", "RoamingState", "Settings"]

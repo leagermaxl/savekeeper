@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use sk_core::collector::ScanScope;
 use sk_core::config::Config;
 use sk_core::env::Environment;
 use sk_core::fs::ReparseKind;
@@ -39,6 +40,7 @@ fn ctx(fs: MemFs, config: Config) -> CollectContext {
         scanner: Arc::new(fs),
         events: unbounded_channel().0,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     }
 }
 

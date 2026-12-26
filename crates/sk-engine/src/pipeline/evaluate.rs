@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sk_core::collector::CollectContext;
+use sk_core::collector::{CollectContext, ScanScope};
 use sk_core::config::Config;
 use sk_core::env::Environment;
 use sk_core::error::{CollectorError, EngineError};
@@ -66,6 +66,7 @@ impl ScanPipeline {
             scanner: self.scanner_for(env),
             events: events.clone(),
             cancel: cancel.clone(),
+            scope: ScanScope::default(),
         };
 
         // The folder first: without it there is nothing to run the rules for.

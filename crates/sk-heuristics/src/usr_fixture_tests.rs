@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sk_core::collector::CollectContext;
+use sk_core::collector::{CollectContext, ScanScope};
 use sk_core::config::{Config, HeuristicsConfig};
 use sk_core::env::{Environment, InstalledGame, InstalledProgram, KnownFolder, ProgramSource};
 use sk_core::model::{Category, Finding};
@@ -100,6 +100,7 @@ fn after_h_unk_only_the_rest_is_added() {
         scanner: Arc::new(fs),
         events,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     };
     let heuristics: Vec<Box<dyn Heuristic>> = vec![Box::new(HUnk::new()), Box::new(HUsr::new())];
     let out = run(

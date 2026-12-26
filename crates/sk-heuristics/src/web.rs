@@ -16,7 +16,7 @@ use std::sync::Arc;
 use sk_core::fs::{EntryKind, Exclusion, FsError, PathFilter};
 use sk_core::model::{Category, Finding, FolderSummary, Marker, Sensitivity, Target};
 use sk_core::template::PathTemplate;
-use sk_scan::{summarize, SummaryOptions};
+use sk_scan::SummaryOptions;
 
 use crate::data;
 use crate::finding::{
@@ -24,6 +24,7 @@ use crate::finding::{
 };
 use crate::heuristic::{Heuristic, HeuristicContext, HeuristicOutput};
 use crate::unk::{relative_glob, topmost};
+use crate::unk_rest::summarize_unignored;
 use crate::unk_zones::{candidates, is_dir, read_issue, Kind};
 use crate::verdict::MarkerVerdict;
 
@@ -205,11 +206,11 @@ impl Run<'_, '_> {
         Ok(web_kind(&summary).map(|kind| (user_data, summary, kind)))
     }
 
-    /// The probing summary of `dir`; `None` if it cannot be read, `Err` on
-    /// cancellation.
+    /// The probing summary of `dir` without ignored folders; `None` if it
+    /// cannot be read, `Err` on cancellation.
     fn summary(&mut self, dir: &Path) -> Result<Option<FolderSummary>, ()> {
         let h = self.hctx;
-        match summarize(h.scanner, dir, h.env, &self.opts, h.cancel) {
+        match summarize_unignored(h, dir, &self.opts) {
             Ok(summary) => Ok(Some(summary)),
             Err(FsError::Cancelled) => Err(()),
             Err(FsError::NotFound) => Ok(None),
@@ -305,7 +306,8 @@ impl Run<'_, '_> {
         self.out.claimed.push(root.to_path_buf());
     }
 
-    /// Entries of `dir` sorted by name; empty if it cannot be listed.
+    /// Entries of `dir` that are not ignored (FR-07-10), sorted by name;
+    /// empty if it cannot be listed.
     fn listing(&self, dir: &Path) -> Vec<Entry> {
         let mut entries: Vec<Entry> = self
             .hctx
@@ -314,6 +316,7 @@ impl Run<'_, '_> {
             .unwrap_or_default()
             .into_iter()
             .filter(|e| e.meta.kind == EntryKind::File || is_dir(&e.meta))
+            .filter(|e| !self.hctx.ignored.covers(&e.path))
             .map(|e| Entry {
                 name: file_name(&e.path),
                 is_dir: is_dir(&e.meta),

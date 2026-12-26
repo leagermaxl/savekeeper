@@ -7,6 +7,7 @@ mod environment;
 mod evaluate;
 mod games;
 mod heuristics;
+mod options;
 mod preview;
 mod run;
 mod score;
@@ -16,15 +17,17 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sk_core::collector::{CollectContext, CollectOutput, Collector, PostCollector, PriorResults};
+use sk_core::collector::{
+    CollectContext, CollectOutput, Collector, PostCollector, PriorResults, ScanScope,
+};
 use sk_core::config::Config;
 use sk_core::env::Environment;
 use sk_core::error::{CollectorError, EngineError};
 use sk_core::events::{Event, EventSink, ScanPhase};
 use sk_core::fs::FsScanner;
 use sk_core::model::{
-    CollectorToggles, EnvironmentSnapshot, Finding, FolderSummary, IssueSeverity, LlmMode,
-    ScanIssue, ScanOptionsSnapshot, ScanReport, Totals,
+    CollectorToggles, EnvironmentSnapshot, Finding, FolderSummary, IssueSeverity, ScanIssue,
+    ScanOptionsSnapshot, ScanReport, Totals,
 };
 use sk_core::path::PathSet;
 use sk_core::privacy::redact;
@@ -42,22 +45,10 @@ use crate::rules::BuiltinRules;
 use classify::{BuiltinLlm, CloudQuestion};
 pub use confirm::CloudConfirmation;
 use games::BuiltinGames;
+pub use options::ScanOptions;
 pub use preview::preview_items;
 use run::Run;
 use system::BuiltinSystem;
-
-/// What to scan.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ScanOptions {
-    /// Extra roots for heuristics (other drives ...).
-    pub roots: Vec<PathBuf>,
-    /// Collectors switched on or off.
-    pub collectors: CollectorToggles,
-    /// LLM mode.
-    pub llm: LlmMode,
-    /// Depth limit.
-    pub max_depth: Option<u32>,
-}
 
 /// Runs collectors through the phases and builds a [`ScanReport`].
 pub struct ScanPipeline {
@@ -171,6 +162,10 @@ impl ScanPipeline {
             scanner,
             events: events.clone(),
             cancel: collect_cancel,
+            scope: ScanScope {
+                drives: opts.drives.clone(),
+                roots: opts.roots.clone(),
+            },
         };
 
         let collected = run
@@ -384,6 +379,7 @@ impl ScanPipeline {
                 collectors: opts.collectors,
                 llm: opts.llm,
                 max_depth: Some(max_depth),
+                drives: opts.drives,
                 exclude_digest: Some(self.config.scan.exclude_digest()),
             },
             findings,

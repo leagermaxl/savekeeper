@@ -19,32 +19,32 @@ use super::*;
 use crate::heuristic::HeuristicContext;
 use crate::walk_tree::RootsWalk;
 
-pub(super) fn root() -> &'static Path {
+pub(crate) fn root() -> &'static Path {
     Path::new(if cfg!(windows) { r"C:\fake" } else { "/fake" })
 }
 
 /// `env` without drives: only the roots given by a test are walked.
-pub(super) fn no_drives(mut env: Environment) -> Environment {
+pub(crate) fn no_drives(mut env: Environment) -> Environment {
     env.drives.clear();
     env
 }
 
-pub(super) fn env() -> Environment {
+pub(crate) fn env() -> Environment {
     no_drives(Environment::fake(root()))
 }
 
-fn known(env: &Environment, folder: KnownFolder) -> PathBuf {
+pub(crate) fn known(env: &Environment, folder: KnownFolder) -> PathBuf {
     env.known_folder(folder)
         .map(Path::to_path_buf)
         .unwrap_or_default()
 }
 
-pub(super) fn s(path: &Path) -> &str {
+pub(crate) fn s(path: &Path) -> &str {
     path.to_str().unwrap_or_default()
 }
 
 /// What a walk needs besides the scanner and the roots.
-pub(super) struct Setup {
+pub(crate) struct Setup {
     pub env: Environment,
     pub cfg: HeuristicsConfig,
     pub excludes: Arc<ExcludeSet>,
@@ -52,7 +52,7 @@ pub(super) struct Setup {
 }
 
 impl Setup {
-    pub(super) fn new(env: Environment) -> Self {
+    pub(crate) fn new(env: Environment) -> Self {
         Self {
             excludes: Arc::new(ExcludeSet::builtin(&env)),
             env,
@@ -62,7 +62,7 @@ impl Setup {
     }
 
     /// Runs `f` with a context over `fs` and `cache`; progress goes to `progress`.
-    pub(super) fn with<R>(
+    pub(crate) fn with<R>(
         &self,
         fs: &dyn FsScanner,
         cache: &RootsWalkCache,
@@ -75,6 +75,7 @@ impl Setup {
             scanner: fs,
             excludes: &self.excludes,
             claimed: &claimed,
+            ignored: &PathSet::new(),
             prior: &[],
             cfg: &self.cfg,
             cancel: &self.cancel,
@@ -85,7 +86,7 @@ impl Setup {
     }
 
     /// Walks `roots` on `fs`.
-    pub(super) fn walk(
+    pub(crate) fn walk(
         &self,
         fs: &dyn FsScanner,
         roots: &[PathBuf],
@@ -96,11 +97,11 @@ impl Setup {
 }
 
 /// Paths of the walked folders relative to `base`, with `/`.
-pub(super) fn rel_dirs(walk: &RootsWalk, base: &Path) -> Vec<String> {
+pub(crate) fn rel_dirs(walk: &RootsWalk, base: &Path) -> Vec<String> {
     walk.dirs.iter().map(|d| rel(&d.path, base)).collect()
 }
 
-pub(super) fn rel(path: &Path, base: &Path) -> String {
+pub(crate) fn rel(path: &Path, base: &Path) -> String {
     let rel = path.strip_prefix(base).unwrap_or(path);
     let parts: Vec<String> = rel
         .components()
@@ -109,7 +110,7 @@ pub(super) fn rel(path: &Path, base: &Path) -> String {
     parts.join("/")
 }
 
-fn drive(letter: char, kind: DriveKind) -> DriveInfo {
+pub(crate) fn drive(letter: char, kind: DriveKind) -> DriveInfo {
     DriveInfo {
         letter,
         kind,
@@ -124,11 +125,11 @@ fn drive(letter: char, kind: DriveKind) -> DriveInfo {
     }
 }
 
-fn drive_root(letter: char) -> PathBuf {
+pub(crate) fn drive_root(letter: char) -> PathBuf {
     PathBuf::from(format!("{letter}:\\"))
 }
 
-pub(super) fn program(location: &Path) -> InstalledProgram {
+pub(crate) fn program(location: &Path) -> InstalledProgram {
     InstalledProgram {
         name: "Paint".to_owned(),
         publisher: None,
@@ -141,7 +142,7 @@ pub(super) fn program(location: &Path) -> InstalledProgram {
     }
 }
 
-pub(super) fn game(install_dir: &Path) -> InstalledGame {
+pub(crate) fn game(install_dir: &Path) -> InstalledGame {
     InstalledGame {
         store_game_id: "1145360".to_owned(),
         name: "Hades".to_owned(),
@@ -149,58 +150,6 @@ pub(super) fn game(install_dir: &Path) -> InstalledGame {
         size_bytes: None,
         manifest_key: None,
     }
-}
-
-#[test]
-fn roots_are_the_fixed_drives_and_the_extra_roots() {
-    let mut env = env();
-    env.known_folders
-        .insert(KnownFolder::WinDir, drive_root('C').join("Windows"));
-    env.drives = vec![
-        drive('D', DriveKind::Fixed),
-        drive('C', DriveKind::Fixed),
-        drive('E', DriveKind::Removable),
-        drive('Z', DriveKind::Network),
-        drive('R', DriveKind::CdRom),
-    ];
-    let extra = [
-        drive_root('F').join("Data"),
-        drive_root('D').join("Projects"),
-        drive_root('d'),
-    ];
-    let cfg = HeuristicsConfig::default();
-    assert_eq!(
-        roots(&env, &cfg, &extra),
-        [
-            drive_root('C'),
-            drive_root('D'),
-            drive_root('D').join("Projects"),
-            drive_root('F').join("Data")
-        ]
-    );
-
-    let mut cfg = HeuristicsConfig::default();
-    cfg.usr.scan_all_fixed_drives = false;
-    assert_eq!(
-        roots(&env, &cfg, &extra),
-        [
-            drive_root('C'),
-            drive_root('d'),
-            drive_root('D').join("Projects"),
-            drive_root('F').join("Data")
-        ],
-        "the extra roots stay"
-    );
-    assert_eq!(
-        roots(&env, &cfg, &[]),
-        [drive_root('C')],
-        "only the system drive"
-    );
-    env.known_folders
-        .insert(KnownFolder::WinDir, PathBuf::from(r"\\?\d:\Windows"));
-    assert_eq!(roots(&env, &cfg, &[]), [drive_root('D')]);
-    env.known_folders.remove(&KnownFolder::WinDir);
-    assert!(roots(&env, &cfg, &[]).is_empty(), "no system drive known");
 }
 
 #[test]
@@ -248,7 +197,7 @@ fn excluded_dirs_are_those_of_4_3_1() {
     assert_eq!(excluded_dirs(&env), expected);
 }
 
-pub(super) fn add(fs: &mut MemFs, path: &Path, size: u64) {
+pub(crate) fn add(fs: &mut MemFs, path: &Path, size: u64) {
     fs.add_file(s(path), size, "2026-01-01T00:00:00Z", None);
 }
 
@@ -390,7 +339,9 @@ fn nested_roots_in_skipped_folders_are_walked_once() {
     ]);
     let setup = Setup::new(env);
 
-    let roots = roots(&setup.env, &setup.cfg, &extra);
+    let cache = RootsWalkCache::default();
+    let selection = setup.with(&fs, &cache, &|_, _| {}, |h| select_roots(h, None, &extra));
+    let roots = selection.roots;
     let (walk, issues) = setup.walk(&fs, &roots);
     assert!(issues.is_empty(), "{issues:?}");
     let walked: Vec<&Path> = walk.roots.iter().map(|r| r.path.as_path()).collect();

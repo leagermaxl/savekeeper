@@ -56,7 +56,7 @@ const DOMINANT_SHARE: f64 = 0.9;
 /// A cluster holds less than this share of program bytes (`binary` group).
 const MAX_BINARY_SHARE: f64 = 0.3;
 /// The standard user folders (§4.3.1): one finding for the whole folder.
-const STANDARD_FOLDERS: [KnownFolder; 6] = [
+pub(crate) const STANDARD_FOLDERS: [KnownFolder; 6] = [
     KnownFolder::Documents,
     KnownFolder::Desktop,
     KnownFolder::Pictures,

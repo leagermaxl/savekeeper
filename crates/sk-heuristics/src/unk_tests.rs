@@ -62,6 +62,7 @@ impl Setup {
             scanner: self.fs.as_ref(),
             excludes: &self.excludes,
             claimed: &self.claimed,
+            ignored: &PathSet::new(),
             prior: &[],
             cfg: &self.cfg,
             cancel: &self.cancel,

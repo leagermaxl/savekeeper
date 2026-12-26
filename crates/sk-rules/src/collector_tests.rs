@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use sk_core::collector::ScanScope;
 use sk_core::config::Config;
 use sk_core::env::{LauncherInfo, StoreUser};
 use sk_core::model::{EvidenceSource, Finding, IssueSeverity, RegHive, ScanIssue, Target};
@@ -61,6 +62,7 @@ fn context(env: Environment, fs: MemFs) -> (CollectContext, UnboundedReceiver<Ev
         scanner: Arc::new(fs),
         events,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     };
     (ctx, rx)
 }

@@ -15,6 +15,7 @@ use sk_scan::ExcludeSet;
 use crate::data::{self, DataError};
 use crate::git::HGit;
 use crate::heuristic::{Heuristic, HeuristicContext};
+use crate::ignored::ignored_paths;
 use crate::unk::HUnk;
 use crate::usr::HUsr;
 use crate::walk::RootsWalkCache;
@@ -107,7 +108,9 @@ impl PostCollector for HeuristicsCollector {
 
 /// Runs the heuristics switched on in `cfg`, in order. Each one sees the
 /// findings and claimed paths of the collectors (`findings`, `claimed`)
-/// extended by those of the heuristics before it.
+/// extended by those of the heuristics before it. The folders of
+/// `scan.ignored_templates` count as claimed for all of them (FR-07-10), but
+/// are not in the claimed paths of the output: nothing explained them.
 ///
 /// The output holds the findings, claimed paths and issues of all heuristics
 /// and the summaries of their `Unknown` findings (FR-07-08).
@@ -132,18 +135,20 @@ pub(crate) fn run(
         ExcludeSet::with_user(&ctx.env, &ctx.config.scan.exclude_globs)
             .unwrap_or_else(|_| ExcludeSet::builtin(&ctx.env)),
     );
-    // Walked by the first heuristic that needs it (SPEC-07 §4.1). The roots
-    // of `ScanOptions` do not reach the collectors; `scan.extra_roots` does.
-    let roots_walk = RootsWalkCache::new(
-        ctx.config.scan.extra_roots.clone(),
-        ctx.config.scan.max_depth,
-    );
+    // Walked by the first heuristic that needs it (SPEC-07 §4.1).
+    let mut extra_roots = ctx.config.scan.extra_roots.clone();
+    extra_roots.extend(ctx.scope.roots.iter().cloned());
+    let roots_walk = RootsWalkCache::new(extra_roots, ctx.config.scan.max_depth)
+        .with_drives(ctx.scope.drives.clone());
     let prior_count = findings.len();
     let mut output = CollectOutput::default();
     // The built-in data is parsed and validated once, when the first scan starts.
     if let Err(err) = data::builtin() {
         output.issues.push(data_issue(err));
     }
+    let (ignored, issues) = ignored_paths(&ctx.config.scan.ignored_templates, &ctx.env);
+    output.issues.extend(issues);
+    claimed.extend(ignored.iter());
     for heuristic in heuristics.iter().filter(|h| enabled(&cfg.enabled, h.id())) {
         if ctx.cancel.is_cancelled() {
             break;
@@ -153,6 +158,7 @@ pub(crate) fn run(
             scanner: ctx.scanner.as_ref(),
             excludes: &excludes,
             claimed: &claimed,
+            ignored: &ignored,
             prior: &findings,
             cfg,
             cancel: &ctx.cancel,

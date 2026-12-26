@@ -72,6 +72,7 @@ pub fn evaluate_folder(path: &Path, ctx: &CollectContext) -> Result<FolderEvalua
         scanner,
         excludes: &excludes,
         claimed: &PathSet::new(),
+        ignored: &PathSet::new(),
         prior: &[],
         cfg,
         cancel: &ctx.cancel,
@@ -113,7 +114,9 @@ fn by_markers(
         .known_folder(KnownFolder::LocalAppData)
         .zip(path.parent())
         .is_some_and(|(local, parent)| eq_ci(parent, &local.join(PACKAGES)));
-    let package = is_package.then(|| package_verdict(hctx, path)).flatten();
+    let package = is_package
+        .then(|| package_verdict(hctx, path, opts))
+        .flatten();
     let mut rest_summary = None;
     let mut verdict = if let Some(verdict) = package {
         verdict

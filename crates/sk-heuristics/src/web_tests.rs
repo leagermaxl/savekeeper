@@ -60,6 +60,7 @@ pub(super) fn run_web(
         scanner: fs,
         excludes: &excludes,
         claimed,
+        ignored: &PathSet::new(),
         prior: &[],
         cfg,
         cancel,

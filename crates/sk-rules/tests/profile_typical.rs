@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::{json, Value};
-use sk_core::collector::{CollectContext, Collector};
+use sk_core::collector::{CollectContext, Collector, ScanScope};
 use sk_core::config::Config;
 use sk_core::env::Environment;
 use sk_core::events::{Event, ScanPhase};
@@ -251,6 +251,7 @@ async fn profile_typical_collector() {
         scanner: Arc::new(fs),
         events,
         cancel: CancellationToken::new(),
+        scope: ScanScope::default(),
     };
     let collector = RulesCollector::new(Arc::new(set)).with_registry(Arc::new(registry));
     assert_eq!(collector.id(), "rules");
