@@ -11,6 +11,7 @@ use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
 use super::container::Container;
+use super::zip_end::{tests::zip64, Limits};
 use super::*;
 
 const ID: &str = "3fa2c9e01b7d44aa";
@@ -80,7 +81,7 @@ pub(crate) fn manifest() -> Value {
     })
 }
 
-fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
+pub(crate) fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, content) in files {
         zip.start_file(*name, SimpleFileOptions::default()).unwrap();
@@ -99,7 +100,7 @@ fn backup(manifest: &Value) -> Vec<u8> {
 }
 
 /// Fast to open: 4 rounds of the key derivation.
-fn encrypt(plain: &[u8]) -> Vec<u8> {
+pub(crate) fn encrypt(plain: &[u8]) -> Vec<u8> {
     let mut recipient = age::scrypt::Recipient::new(PASSPHRASE.into());
     recipient.set_work_factor(2);
     let encryptor = age::Encryptor::with_recipients(iter::once(&recipient as _)).unwrap();
@@ -285,6 +286,20 @@ fn other_files_are_no_backups() {
     assert_err!(open_path(missing, None), RestoreError::Io { .. });
 }
 
+/// With and without encryption: the program would end if the memory for these files was
+/// reserved.
+#[test]
+fn a_forged_number_of_files_is_not_believed() {
+    let good = backup(&manifest());
+    let large = zip64(&good, |_| {});
+    let forged = zip64(&good, |end| (end.files, end.bytes) = (1 << 40, 1 << 46));
+    open_bytes(&large, None).unwrap();
+    open_bytes(&encrypt(&large), Some(PASSPHRASE)).unwrap();
+    assert_err!(open_bytes(&forged, None), RestoreError::Damaged { .. });
+    let encrypted = open_bytes(&encrypt(&forged), Some(PASSPHRASE));
+    assert_err!(encrypted, RestoreError::Damaged { .. });
+}
+
 #[test]
 fn damaged_backups_are_errors() {
     let good = backup(&manifest());
@@ -320,10 +335,14 @@ fn damaged_backups_are_errors() {
 #[test]
 fn flipped_bytes_do_not_panic() {
     let good = backup(&manifest());
+    let limits = Limits {
+        files: 100,
+        bytes: 1 << 20,
+    };
     for at in 0..good.len() {
         let mut bad = good.clone();
         bad[at] ^= 0xff;
-        let Ok(container) = Container::open_zip(Box::new(Cursor::new(bad))) else {
+        let Ok(container) = Container::open_zip(Box::new(Cursor::new(bad)), limits) else {
             continue;
         };
         let _ = container.check_names();

@@ -11,7 +11,7 @@ use sk_backup::BackupManifest;
 use crate::container::{Container, ReadError};
 
 /// Path of the manifest in a backup.
-const MANIFEST: &str = "manifest.json";
+pub(crate) const MANIFEST: &str = "manifest.json";
 /// Largest manifest that is read; about 4 million files. A small archive could hold one
 /// that takes all the memory.
 const MAX_BYTES: u64 = 2 << 30;
