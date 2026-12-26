@@ -110,10 +110,15 @@ impl PostCollector for OneUnknown {
     }
 }
 
-async fn issues_of(config: Config, mode: LlmMode) -> Vec<ScanIssue> {
+/// A temporary data folder on the drive of the repository.
+pub(in crate::pipeline) fn data_dir() -> tempfile::TempDir {
     let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
     std::fs::create_dir_all(&base).unwrap_or_else(|e| panic!("temp base: {e}"));
-    let dir = tempfile::tempdir_in(&base).unwrap_or_else(|e| panic!("temp dir: {e}"));
+    tempfile::tempdir_in(&base).unwrap_or_else(|e| panic!("temp dir: {e}"))
+}
+
+/// A pipeline with [`OneUnknown`] alone, without secrets and network.
+pub(in crate::pipeline) fn pipeline(config: Config, data_dir: &Path) -> ScanPipeline {
     let mut pipeline = ScanPipeline::new(Arc::new(config))
         .with_environment(env())
         .with_scanner(Arc::new(MemFs::new()))
@@ -122,11 +127,17 @@ async fn issues_of(config: Config, mode: LlmMode) -> Vec<ScanIssue> {
         .with_system_registry(Arc::new(MemRegistry::new()))
         .with_collector(Arc::new(SystemCollector::with_exporters(Vec::new())))
         .with_post_collector(Arc::new(OneUnknown))
-        .with_data_dir(dir.path().to_path_buf())
+        .with_data_dir(data_dir.to_path_buf())
         .with_network(false);
     pipeline.rules.enabled = false;
     pipeline.games.enabled = false;
     pipeline.llm.secrets = Some(Arc::new(NoSecrets));
+    pipeline
+}
+
+async fn issues_of(config: Config, mode: LlmMode) -> Vec<ScanIssue> {
+    let dir = data_dir();
+    let pipeline = pipeline(config, dir.path());
     let (tx, _rx) = unbounded_channel();
     let opts = ScanOptions {
         llm: mode,

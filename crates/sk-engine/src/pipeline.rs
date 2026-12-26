@@ -1,5 +1,6 @@
 //! The scan pipeline (SPEC-01 §4.4).
 
+mod awake;
 mod builtin;
 mod classify;
 mod confirm;
@@ -72,6 +73,8 @@ pub struct ScanPipeline {
     system: BuiltinSystem,
     /// The classifier of the `Classify` phase (SPEC-08 T-08-12).
     llm: BuiltinLlm,
+    /// Keeps the computer awake during [`Self::run`].
+    keep_awake: awake::Request,
     app_version: String,
 }
 
@@ -94,6 +97,7 @@ impl ScanPipeline {
             games_registry: None,
             system: BuiltinSystem::default(),
             llm: BuiltinLlm::default(),
+            keep_awake: awake::system(),
             app_version: env!("CARGO_PKG_VERSION").to_owned(),
         }
     }
@@ -146,6 +150,7 @@ impl ScanPipeline {
         let run = Run {
             events: &events,
             cancel: &cancel,
+            awake: awake::Awake::new(&self.keep_awake),
         };
 
         let mut acc = Accumulated::default();
