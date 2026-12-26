@@ -4,9 +4,10 @@
 
 use std::fs;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use sk_system::ExportError;
+use sk_testkit::in_time;
 
 use super::owned::Kind;
 use super::test_util::*;
@@ -64,21 +65,25 @@ async fn cancel_at_every_stage() {
     for format in FORMATS {
         for keep in [false, true] {
             for stage in STAGES {
-                let mut world = World::new(format).keep_partial(keep);
-                let cancel = world.ctx.cancel.clone();
-                stop_at(&mut world, stage, move || {
-                    cancel.cancel();
-                    SinkError::Cancelled
-                });
-                let started = Instant::now();
-                let error = world.run().await.unwrap_err();
-                assert!(started.elapsed().as_secs() < 5);
-                assert!(error.is_cancelled());
-                let BackupError::Cancelled { partial } = error else {
-                    panic!("{error:?}");
-                };
-                assert_stopped(&world, partial.as_deref(), ErrorCode::Cancelled);
-                assert!(world.logged().is_empty());
+                in_time(Duration::from_secs(5), async || {
+                    let mut world = World::new(format).keep_partial(keep);
+                    let cancel = world.ctx.cancel.clone();
+                    stop_at(&mut world, stage, move || {
+                        cancel.cancel();
+                        SinkError::Cancelled
+                    });
+                    let started = Instant::now();
+                    let error = world.run().await.unwrap_err();
+                    let elapsed = started.elapsed();
+                    assert!(error.is_cancelled());
+                    let BackupError::Cancelled { partial } = error else {
+                        panic!("{error:?}");
+                    };
+                    assert_stopped(&world, partial.as_deref(), ErrorCode::Cancelled);
+                    assert!(world.logged().is_empty());
+                    elapsed
+                })
+                .await;
             }
         }
     }

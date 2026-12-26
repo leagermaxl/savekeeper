@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use sk_core::env::KnownFolder;
 use sk_testkit::{tree_hash, FakeProfile};
@@ -16,12 +16,16 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
-fn secs_from_now(path: &Path) -> u64 {
-    let modified = fs::metadata(path).unwrap().modified().unwrap();
-    match SystemTime::now().duration_since(modified) {
-        Ok(d) => d.as_secs(),
-        Err(e) => e.duration().as_secs(),
-    }
+/// Asserts that `path` was modified `age` before a moment between `start` and
+/// `end`, give or take the precision of file times (2 s on FAT).
+fn assert_modified(path: &Path, age: Duration, start: SystemTime, end: SystemTime) {
+    const PRECISION: Duration = Duration::from_secs(2);
+    let base = fs::metadata(path).unwrap().modified().unwrap() + age;
+    assert!(
+        base >= start - PRECISION && base <= end + PRECISION,
+        "{}: {base:?} is not in {start:?}..{end:?}",
+        path.display()
+    );
 }
 
 /// SPEC-12 §6: two loads of `gamer` give the same tree.
@@ -38,7 +42,9 @@ fn gamer_load_is_deterministic() {
 
 #[test]
 fn gamer_has_steam_games_and_relative_mtimes() {
+    let start = SystemTime::now();
     let p = FakeProfile::load("gamer");
+    let end = SystemTime::now();
     let steam = p.env.launchers.iter().find(|l| l.id == "steam").unwrap();
     assert_eq!(
         steam.root.as_deref(),
@@ -56,9 +62,10 @@ fn gamer_has_steam_games_and_relative_mtimes() {
     let save = p.path("{APPDATA}/EldenRing/76561197972611406/ER0000.sl2");
     assert_eq!(fs::metadata(&save).unwrap().len(), 28_311_552);
     // Relative to this load, not to the time the cache was filled.
-    assert!(secs_from_now(&save).abs_diff(86_400) < 60);
+    assert_modified(&save, Duration::from_secs(86_400), start, end);
     // Without `mtime`, files are as new as the load.
-    assert!(secs_from_now(&p.path("{APPDATA}/discord/settings.json")) < 60);
+    let settings = p.path("{APPDATA}/discord/settings.json");
+    assert_modified(&settings, Duration::ZERO, start, end);
     for template in [
         "{LOCALLOW}/Team Cherry/Hollow Knight/user1.dat",
         "{SAVED_GAMES}/CD Projekt Red/Cyberpunk 2077/ManualSave-0/sav.dat",

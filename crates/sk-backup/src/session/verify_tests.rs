@@ -7,9 +7,10 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use sk_core::events::{BackupPhase, Event};
+use sk_testkit::in_time;
 
 use super::test_util::*;
 use super::*;
@@ -349,26 +350,31 @@ async fn changed_journal_is_found_after_the_verification() {
 async fn cancelled_verification_ends_like_any_other_phase() {
     for format in FORMATS {
         for keep in [false, true] {
-            let mut world = World::new(format).keep_partial(keep);
-            let cancel = world.ctx.cancel.clone();
-            let cancelled_at = Arc::new(OnceLock::new());
-            let at = Arc::clone(&cancelled_at);
-            after_seal(&mut world, 1, move |_| {
-                at.get_or_init(Instant::now);
-                cancel.cancel();
-            });
-            let BackupError::Cancelled { partial: kept } = world.run().await.unwrap_err() else {
-                panic!();
-            };
-            assert!(cancelled_at.get().unwrap().elapsed().as_secs() < 5);
-            assert_eq!(kept, keep.then(|| partial(&world)));
-            assert_eq!(world.in_target().len(), usize::from(keep));
-            if let Some(kept) = kept {
-                let manifest = assert_consistent(&kept);
-                assert_eq!(manifest.status, BackupStatus::Incomplete);
-                assert_eq!(manifest.verification, Verification::default());
-                assert_eq!(manifest.errors[0].code, ErrorCode::Cancelled);
-            }
+            in_time(Duration::from_secs(5), async || {
+                let mut world = World::new(format).keep_partial(keep);
+                let cancel = world.ctx.cancel.clone();
+                let cancelled_at = Arc::new(OnceLock::new());
+                let at = Arc::clone(&cancelled_at);
+                after_seal(&mut world, 1, move |_| {
+                    at.get_or_init(Instant::now);
+                    cancel.cancel();
+                });
+                let BackupError::Cancelled { partial: kept } = world.run().await.unwrap_err()
+                else {
+                    panic!();
+                };
+                let elapsed = cancelled_at.get().unwrap().elapsed();
+                assert_eq!(kept, keep.then(|| partial(&world)));
+                assert_eq!(world.in_target().len(), usize::from(keep));
+                if let Some(kept) = kept {
+                    let manifest = assert_consistent(&kept);
+                    assert_eq!(manifest.status, BackupStatus::Incomplete);
+                    assert_eq!(manifest.verification, Verification::default());
+                    assert_eq!(manifest.errors[0].code, ErrorCode::Cancelled);
+                }
+                elapsed
+            })
+            .await;
         }
     }
 }
