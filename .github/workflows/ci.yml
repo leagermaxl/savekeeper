@@ -105,3 +105,32 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask i18n-check
+
+  build-windows:
+    needs: [test, frontend]
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # The version of pnpm is `packageManager` in app/package.json.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: app/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: app/pnpm-lock.yaml
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm -C app install --frozen-lockfile
+      # Builds the frontend too and embeds it (feature `custom-protocol`, SPEC-14 §4.1).
+      # Not in PowerShell, the default here: it drops the bare `--` before `--locked`.
+      - run: pnpm -C app tauri build --no-bundle -- --locked
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: savekeeper-windows
+          path: target/release/savekeeper.exe
+          if-no-files-found: error
+          retention-days: 7
