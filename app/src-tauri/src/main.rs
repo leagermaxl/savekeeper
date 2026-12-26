@@ -1,6 +1,8 @@
 //! SaveKeeper GUI: a thin layer over `sk-engine` (SPEC-11).
 
 mod app;
+#[cfg(test)]
+mod bindings;
 mod commands;
 mod error;
 mod links;

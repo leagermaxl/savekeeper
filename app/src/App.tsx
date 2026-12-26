@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { getAppInfo, isCmdError } from "./api/app";
+import { isCmdError } from "./api/errors";
+import { commands } from "./bindings";
 
 /** Name and version. The screens replace it: layout in T-11-05, Welcome in T-11-06. */
 export function App() {
@@ -8,7 +9,7 @@ export function App() {
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    getAppInfo().then(
+    commands.appInfo().then(
       ({ info }) => {
         // `0.1.0+g1a2b3c4d`: the number is before `+` (SPEC-11 §4.19).
         setVersion(info.version.replace(/\+.*/, ""));

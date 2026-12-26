@@ -22,6 +22,7 @@ pub struct AppInfoDto {
 
 /// What the program is: version, build, data folder and links («About», SPEC-11 §4.19).
 #[tauri::command]
+#[specta::specta]
 pub async fn app_info() -> Result<AppInfoDto, CmdError> {
     Ok(AppInfoDto {
         info: AppInfo::new(&data_dir()?),

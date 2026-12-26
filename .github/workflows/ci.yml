@@ -46,7 +46,8 @@ jobs:
         include:
           - os: windows-latest
             exclude: ""
-          # The Tauri app is built and tested on Windows only.
+          # The Tauri app is built and tested on Windows only. Its tests also check that
+          # app/src/bindings.ts is current (`cargo xtask bindings`).
           - os: ubuntu-latest
             exclude: --exclude savekeeper-app
     runs-on: ${{ matrix.os }}

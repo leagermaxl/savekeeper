@@ -8,7 +8,7 @@
 | Крейт(ы) | все, `fixtures/`, `xtask/`, `.github/workflows/` |
 | Зависит от | SPEC-00, SPEC-01, SPEC-02 |
 | Используется в | все спеки (§6 «Тестирование» каждой спеки опирается на эту) |
-| Последнее изменение | 2026-12-26 (T-12-04: исключение лицензии для `target-lexicon` — SPEC-11 T-11-01); 2026-12-25 (`i18n-check`: таблица видов Журнала, T-12-09 — SPEC-11 §4.17); 2026-12-25 (§4.2: `is_manual_profile`, `ExpectedFinding`, `expected_findings`; §4.3: ключи `repeat_dirs`, `non_utf8`, `manual`, формат `expected/*.findings.yaml` и `known_gap`, тест recall — T-12-07); 2026-12-25 (§4.9: команда `bump` — SPEC-14 T-14-04); 2026-10-19 (§4.5: eval-набор — `fixtures/llm-eval/*.json` из SPEC-08 T-08-14); 2026-10-10 (§4.2: `RegTestKey::set_raw_value` — SPEC-02 T-02-11); 2026-10-04 (§4.3: маркеры `cargo xtask fixtures` и кэша фикстур, вывод в CI — исправление падения CI); 2026-10-03 (§4.3: образец `samples/epic` — T-05-04; T-04-11: проверки xtask i18n-check; T-05-01: API разбора манифеста, конкретные типы, параллельный разбор, бенч; §4.3: фикстура `samples/ludusavi/manifest-sample.yaml`); 2026-10-02 (§4.2: `mem_fixture`; §4.3: фикстуры `fixtures/fs/` для `MemFs` и их ключи; §4.2: `materialize_profile`; §4.3: ключи `git.unpushed`, `attrs: system`, правила `size`/`sample`/`launchers`, повторяемый `--profile`, ключ кэша, `samples/dev/node.gitignore`; §4.6: исключение `xtask` для `sk-testkit`; §4.2: `UnboundedReceiver` в `collect_ctx`/`drain_events`, API `RegTestKey` и `REG_TEST_PARENT`; §7: граница T-12-05/T-12-06 по ключам формата фикстур и кэшу; 2026-10-01: §4.4: снапшот TS-деклараций вместо JSON Schema для SPEC-02; §4.8: Node 24 LTS; §4.2: состав `sk-testkit`, `collect_ctx` со сканером, правило unit-тестов; §4.5: `MockClassifier` в `sk-llm`; §4.6: транзитивные рёбра, `xtask`; зависимости T-12-02/04/05/06; §4.8: MSRV 1.93) |
+| Последнее изменение | 2026-12-26 (§4.8, §4.9, T-12-09: генератор `bindings.ts` — тест `savekeeper-app`, SPEC-11 T-11-02); 2026-12-26 (T-12-04: исключение лицензии для `target-lexicon` — SPEC-11 T-11-01); 2026-12-25 (`i18n-check`: таблица видов Журнала, T-12-09 — SPEC-11 §4.17); 2026-12-25 (§4.2: `is_manual_profile`, `ExpectedFinding`, `expected_findings`; §4.3: ключи `repeat_dirs`, `non_utf8`, `manual`, формат `expected/*.findings.yaml` и `known_gap`, тест recall — T-12-07); 2026-12-25 (§4.9: команда `bump` — SPEC-14 T-14-04); 2026-10-19 (§4.5: eval-набор — `fixtures/llm-eval/*.json` из SPEC-08 T-08-14); 2026-10-10 (§4.2: `RegTestKey::set_raw_value` — SPEC-02 T-02-11); 2026-10-04 (§4.3: маркеры `cargo xtask fixtures` и кэша фикстур, вывод в CI — исправление падения CI); 2026-10-03 (§4.3: образец `samples/epic` — T-05-04; T-04-11: проверки xtask i18n-check; T-05-01: API разбора манифеста, конкретные типы, параллельный разбор, бенч; §4.3: фикстура `samples/ludusavi/manifest-sample.yaml`); 2026-10-02 (§4.2: `mem_fixture`; §4.3: фикстуры `fixtures/fs/` для `MemFs` и их ключи; §4.2: `materialize_profile`; §4.3: ключи `git.unpushed`, `attrs: system`, правила `size`/`sample`/`launchers`, повторяемый `--profile`, ключ кэша, `samples/dev/node.gitignore`; §4.6: исключение `xtask` для `sk-testkit`; §4.2: `UnboundedReceiver` в `collect_ctx`/`drain_events`, API `RegTestKey` и `REG_TEST_PARENT`; §7: граница T-12-05/T-12-06 по ключам формата фикстур и кэшу; 2026-10-01: §4.4: снапшот TS-деклараций вместо JSON Schema для SPEC-02; §4.8: Node 24 LTS; §4.2: состав `sk-testkit`, `collect_ctx` со сканером, правило unit-тестов; §4.5: `MockClassifier` в `sk-llm`; §4.6: транзитивные рёбра, `xtask`; зависимости T-12-02/04/05/06; §4.8: MSRV 1.93) |
 
 ## 1. Цель
 
@@ -230,11 +230,12 @@ jobs:
     steps: [checkout, pnpm/action-setup, setup-node(24, cache pnpm),
             "pnpm -C app install --frozen-lockfile",
             "pnpm -C app lint", "pnpm -C app typecheck", "pnpm -C app test -- --run",
-            "cargo xtask bindings && git diff --exit-code app/src/bindings.ts",
             "cargo xtask i18n-check"]     # ключи ru/en и аргументы {{…}} совпадают, все message_key из Rust присутствуют, ссылки $t(…) разрешаются (SPEC-11 §4.7), у каждого ключа ScanIssue есть вид в sk_engine::journal (SPEC-11 §4.17)
   build-windows:   # windows-latest, needs: [test, frontend]
     steps: ["pnpm -C app tauri build --no-bundle", upload-artifact(savekeeper.exe, retention 7d)]
 ```
+
+Уточнение (T-11-02): актуальность `bindings.ts` проверяет тест `committed_file_is_current` в `savekeeper-app` (job `test`, windows-latest), а не job `frontend`: генератору нужны команды Tauri, а на Linux — GTK и WebKit.
 
 `.github/workflows/nightly.yml` (cron `0 3 * * *` + `workflow_dispatch` + PR label `e2e`):
 - `e2e-windows`: сборка с `--features e2e`, установка `msedgedriver` под версию WebView2, `cargo install tauri-driver --locked`, `pnpm -C app e2e`.
@@ -245,7 +246,7 @@ jobs:
 Секреты в CI: **нет** (LLM eval не выполняется в CI).
 
 ### 4.9 `xtask`
-Крейт `xtask/` (бинарник, не публикуется): `fixtures`, `check-deps`, `bindings` (запуск экспорта specta, SPEC-02 T-02-09), `i18n-check`, `llm-eval`, `dist` (SPEC-14), `bump` (SPEC-14 §4.6). Алиас в `.cargo/config.toml`: `xtask = "run -p xtask --"`.
+Крейт `xtask/` (бинарник, не публикуется): `fixtures`, `check-deps`, `bindings` (экспорт specta, SPEC-02 T-02-09: запускает генератор — тест `savekeeper-app` с `SK_UPDATE_BINDINGS=1`; `xtask` от `savekeeper-app` не зависит), `i18n-check`, `llm-eval`, `dist` (SPEC-14), `bump` (SPEC-14 §4.6). Алиас в `.cargo/config.toml`: `xtask = "run -p xtask --"`.
 
 ### 4.10 Ручной чек-лист приёмки на эталонной машине (P1 и далее)
 Эталонная машина — реальный Windows-ПК разработчика (+ по возможности чистая VM Windows 10 22H2 и Windows 11 с тестовыми данными).
@@ -284,7 +285,7 @@ jobs:
 - [x] **T-12-06** — Генератор фикстур (`cargo xtask fixtures`) + остальные ключи §4.3 (`launchers`, `git`, `sample`, `attrs`) в общем материализаторе + кэш `target/fixtures-cache` в `FakeProfile::load` + профили `empty`, `gamer`, `developer` + `samples/` + шаг `cargo xtask fixtures` в `ci.yml`. *Зависит:* T-12-05, T-12-02. *Готово, когда:* тест детерминизма §6 на `FakeProfile::load("gamer")`.
 - [x] **T-12-07** — Профили `office`, `messy`, `huge` + `expected/*.findings.yaml`. *Зависит:* T-12-06, фаза P1.
 - [x] **T-12-08** — Ручной чек-лист `specs/checklists/reference-machine.md`. *Зависит:* —.
-- [ ] **T-12-09** — CI job `frontend` + `xtask bindings` + `xtask i18n-check`, включая таблицу видов Журнала. *Зависит:* T-11-02, T-01-10.
+- [ ] **T-12-09** — CI job `frontend` + `xtask i18n-check`, включая таблицу видов Журнала. *Зависит:* T-11-02, T-01-10.
 - [ ] **T-12-10** — CI job `build-windows` (артефакт exe). *Зависит:* T-11-01.
 - [ ] **T-12-11** — E2E: feature `e2e` (`SK_E2E_PROFILE`, `SK_E2E_OUT`, `SK_LANG`), WebdriverIO + tauri-driver, smoke-сценарий §4.7, `nightly.yml`. *Зависит:* T-11-11, T-12-06.
 - [ ] **T-12-12** — LLM eval: датасет ≥ 150 примеров, `xtask llm-eval`, `ReplayProvider`-кассеты. *Зависит:* SPEC-08 (провайдеры), T-12-07.

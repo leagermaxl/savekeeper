@@ -9,6 +9,7 @@ use tauri::webview::InvokeRequest;
 use tauri::{WebviewWindow, WebviewWindowBuilder};
 
 use super::*;
+use crate::bindings::command_names;
 
 /// The window of an app configured like the real one. `App` must outlive the window.
 ///
@@ -53,10 +54,32 @@ fn commands_without_a_permission_are_denied() {
         "plugin:dialog|save",
         "plugin:dialog|message",
         "plugin:window|set_title",
+        // Not «not found»: the list of `build.rs` is in force for the app's own commands.
+        "no_such_command",
     ] {
         let error = invoke(&window, cmd).unwrap_err().to_string();
         assert!(error.contains("not allowed"), "{cmd}: {error}");
     }
+}
+
+/// A command without a permission is always denied, and one that Tauri does not know is
+/// useless: `api` and `capabilities/main.json` name the same commands.
+#[test]
+fn every_command_has_its_permission() {
+    let main: Value = serde_json::from_str(include_str!("../capabilities/main.json")).unwrap();
+    let mut allowed: Vec<_> = main["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|permission| permission.as_str().unwrap().strip_prefix("allow-"))
+        .collect();
+    allowed.sort();
+    let mut commands: Vec<_> = command_names(&api::<MockRuntime>())
+        .iter()
+        .map(|command| command.replace('_', "-"))
+        .collect();
+    commands.sort();
+    assert_eq!(allowed, commands);
 }
 
 /// SPEC-11 §4.8 is a closed list: a change here is a change of the spec.
@@ -66,13 +89,13 @@ fn capabilities_and_csp_match_the_spec() {
     assert_eq!(main["windows"], json!(["main"]));
     // Web pages from outside get no commands.
     assert_eq!(main.get("remote"), None);
-    let (own, foreign): (Vec<_>, Vec<_>) = main["permissions"]
+    let foreign: Vec<_> = main["permissions"]
         .as_array()
         .unwrap()
         .iter()
         .map(|permission| permission.as_str().unwrap())
-        .partition(|permission| permission.starts_with("allow-"));
-    assert_eq!(own, ["allow-app-info"]);
+        .filter(|permission| !permission.starts_with("allow-"))
+        .collect();
     assert_eq!(
         foreign,
         [

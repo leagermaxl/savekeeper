@@ -23,7 +23,7 @@ enum Command {
     Fixtures(fixtures::FixturesArgs),
     /// Check the crate dependency graph against SPEC-01 §4.2 (SPEC-12 §4.6).
     CheckDeps,
-    /// Export TypeScript bindings to app/src/bindings.ts (SPEC-02 T-02-09).
+    /// Export TypeScript bindings to app/src/bindings.ts (SPEC-02 T-02-09, SPEC-11 T-11-02).
     Bindings,
     /// Check that ru/en i18n keys match and cover all Rust message keys.
     I18nCheck,

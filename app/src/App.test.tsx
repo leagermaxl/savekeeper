@@ -2,8 +2,8 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { render, screen } from "@testing-library/react";
 import { expect, test } from "vitest";
 
-import type { AppInfoDto, CmdError } from "./api/app";
 import { App } from "./App";
+import type { AppInfoDto, CmdError } from "./bindings";
 
 const answer: AppInfoDto = {
   info: {

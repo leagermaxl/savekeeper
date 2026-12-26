@@ -14,15 +14,9 @@ clap.workspace = true
 semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sk-core.workspace = true
 sk-testkit.workspace = true
-specta.workspace = true
-specta-serde.workspace = true
-specta-typescript.workspace = true
-specta-util.workspace = true
 
 [dev-dependencies]
-insta.workspace = true
 tempfile.workspace = true
 
 [lints]

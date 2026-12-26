@@ -1,6 +1,7 @@
-//! The Tauri application: plugins, commands and the main window.
+//! The Tauri application: plugins, commands, events and the main window.
 
 use tauri::{Builder, Context, Runtime};
+use tauri_specta::{collect_commands, collect_events};
 
 use crate::commands;
 
@@ -9,12 +10,28 @@ pub fn run() -> tauri::Result<()> {
     configure(Builder::default()).run(context())
 }
 
-/// Plugins and commands. Each command also needs its permission in
-/// `capabilities/main.json` and its name in `build.rs`.
+/// Every command and event of the UI (SPEC-11 §4.1, §4.2): what is missing here neither works
+/// nor gets into `app/src/bindings.ts`. After a change run `cargo xtask bindings`.
+///
+/// A command also needs `allow-<command>` in `capabilities/main.json`, the closed list of
+/// SPEC-11 §4.8.
+pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
+    tauri_specta::Builder::new()
+        .commands(collect_commands![commands::system::app_info])
+        .events(collect_events![])
+}
+
+/// Plugins, commands and events.
 fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
+    let api = api();
     builder
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![commands::system::app_info])
+        .invoke_handler(api.invoke_handler())
+        .setup(move |app| {
+            // Without this `Event::emit` panics.
+            api.mount_events(app);
+            Ok(())
+        })
 }
 
 /// `tauri.conf.json`, the capabilities and, in a production build, the frontend.
