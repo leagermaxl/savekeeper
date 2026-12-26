@@ -239,10 +239,37 @@ fn capabilities_and_csp_match_the_spec() {
     assert!(!context.config().app.with_global_tauri);
 }
 
+/// SPEC-14 §4.1. Only portable mode: in the other ones Tauri creates its default folder in the
+/// real profile.
+#[test]
+fn webview_data_is_next_to_a_portable_program() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = sk_core::config::DataDir {
+        root: dir.path().join("savekeeper-data"),
+        config_path: dir.path().join("config.json"),
+        portable: true,
+    };
+    let state = AppState::new(Ok(data.clone()), None);
+    let app = configure(mock_builder(), state).build(context()).unwrap();
+    assert!(!data.root.exists());
+    window::prepare(&app).unwrap();
+    assert!(app.get_webview_window(window::MAIN).is_some());
+    assert!(data.root.join("webview").is_dir());
+}
+
+/// SPEC-14 NFR-14-04. A `RUSTFLAGS` variable switches off the flags of `.cargo/config.toml`.
+#[cfg(all(windows, target_env = "msvc"))]
+#[test]
+fn the_crt_is_static() {
+    let is_static = cfg!(target_feature = "crt-static");
+    assert!(is_static, "is RUSTFLAGS set?");
+}
+
 #[test]
 fn window_and_version_follow_the_spec() {
     let context = context::<MockRuntime>();
     let config = context.config();
+    assert!(!config.bundle.active, "one portable exe, no installer");
     assert_eq!(config.version.as_deref(), None);
     assert_eq!(
         context.package_info().version.to_string(),
@@ -252,6 +279,8 @@ fn window_and_version_follow_the_spec() {
         panic!("one window: {:?}", config.app.windows);
     };
     assert_eq!(window.label, crate::window::MAIN);
+    // `crate::window` creates it, with its data folder.
+    assert!(!window.create);
     assert!(
         !window.visible,
         "shown after the first paint, `crate::window`"

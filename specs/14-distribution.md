@@ -8,7 +8,7 @@
 | Крейт(ы) | `app/src-tauri`, `sk-core::win::elevation`, `xtask` (dist), `.github/workflows/release.yml` |
 | Зависит от | SPEC-00, SPEC-01, SPEC-06, SPEC-11, SPEC-12 |
 | Используется в | SPEC-10 (экспорты с правами), SPEC-13 (драйверы) |
-| Последнее изменение | 2026-12-26 (§5: уточнения детекта запуска из zip — T-14-06); 2026-12-26 (T-14-03: `logging::init` — SPEC-11 T-11-03); 2026-12-26 (§4.1: версия без поля `version`, фича `custom-protocol` — SPEC-11 T-11-01); 2026-12-25 (§4.6: `repository`; §4.10: кнопка проверки — в «О программе»; T-14-08, T-14-10 — SPEC-11 §4.19); 2026-12-25 (T-14-10: настройка на вкладке «Общие», зависит от T-11-14 — SPEC-11 §4.16); 2026-12-25 (§4.5.3: код выхода хелпера и запрет запуска задачи при гибели вызывающего — T-14-13); 2026-12-25 (§4.6: место `build.rs`, когда он перезапускается, сборка без git, `with_date()`, `AppInfo`, что меняет `xtask bump` — T-14-04); 2026-12-25 (§4.7: место и кодировка `README.txt`, имена `<arch>`, адрес релизов; §4.9: где публикуются хэши — T-14-12); 2026-12-25 (§5, T-14-06: `DataDirWarning`, текст предупреждения — SPEC-11 §4.15); 2026-12-24 (§4.5: проверка вызывающего и папок, выгрузка через админскую папку, `exit_code`, `Cancelled`, формат канала, сторож, лог хелпера, `Timeout`; §5 — T-14-05); 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
+| Последнее изменение | 2026-12-26 (§4.1: уточнения окна, папки WebView и CRT — T-14-01); 2026-12-26 (§5: уточнения детекта запуска из zip — T-14-06); 2026-12-26 (T-14-03: `logging::init` — SPEC-11 T-11-03); 2026-12-26 (§4.1: версия без поля `version`, фича `custom-protocol` — SPEC-11 T-11-01); 2026-12-25 (§4.6: `repository`; §4.10: кнопка проверки — в «О программе»; T-14-08, T-14-10 — SPEC-11 §4.19); 2026-12-25 (T-14-10: настройка на вкладке «Общие», зависит от T-11-14 — SPEC-11 §4.16); 2026-12-25 (§4.5.3: код выхода хелпера и запрет запуска задачи при гибели вызывающего — T-14-13); 2026-12-25 (§4.6: место `build.rs`, когда он перезапускается, сборка без git, `with_date()`, `AppInfo`, что меняет `xtask bump` — T-14-04); 2026-12-25 (§4.7: место и кодировка `README.txt`, имена `<arch>`, адрес релизов; §4.9: где публикуются хэши — T-14-12); 2026-12-25 (§5, T-14-06: `DataDirWarning`, текст предупреждения — SPEC-11 §4.15); 2026-12-24 (§4.5: проверка вызывающего и папок, выгрузка через админскую папку, `exit_code`, `Cancelled`, формат канала, сторож, лог хелпера, `Timeout`; §5 — T-14-05); 2026-12-24 (§4.5: `helper_main` в `sk-core`, режим `--elevated-helper` также у `savekeeper-cli.exe` — T-14-05); 2026-10-01 (лицензия манифеста, лицензия проекта MIT) |
 
 ## 1. Цель
 
@@ -77,6 +77,12 @@
 - Профиль release (`Cargo.toml`): `lto = "fat"`, `codegen-units = 1`, `opt-level = 3`, `strip = "symbols"`, `panic = "abort"` **не** используем (нужен `catch_unwind` для изоляции коллекторов, SPEC-01 §5).
 - `.cargo/config.toml`: `[target.'cfg(all(windows, target_env = "msvc"))'] rustflags = ["-C", "target-feature=+crt-static"]`.
 - WebView2 data folder (кэш WebView) по умолчанию лежит в `%LOCALAPPDATA%\org.savekeeper.app\EBWebView`. Для портативности переопределяется в `savekeeper-data/webview/` через `WebviewWindowBuilder::data_directory` (если папка exe записываема, иначе дефолт).
+
+Уточнения (T-14-01):
+- `data_directory` нельзя задать абсолютным путём в `tauri.conf.json`, поэтому у окна стоит `"create": false`, а создаёт его `window::prepare` (в `setup`) по этому же описанию.
+- «Папка exe записываема» — это `DataDir::portable`: отдельной проверки нет. Запуск из zip, папка только для чтения и отсутствие папки данных дают дефолт `%LOCALAPPDATA%\org.savekeeper.app`. Дефолт берётся и тогда, когда `savekeeper-data/webview/` не удалось создать (`warn` в лог): из-за кэша программа не должна остаться без окна.
+- `tauri-build` по умолчанию (`build.windows.staticVCRuntime = true`) сам компонует `savekeeper.exe` со статическим VC runtime и динамическим UCRT (`api-ms-win-crt-*.dll`). UCRT — часть Windows 10/11, поэтому NFR-14-04 выполняется; умолчание не меняется. В `savekeeper-cli.exe` статическая вся CRT.
+- Переменная `RUSTFLAGS` заменяет `rustflags` из `.cargo/config.toml` целиком, поэтому в CI и релизе её не задавать. Что флаг действует, проверяет тест `the_crt_is_static`.
 
 ### 4.2 Windows application manifest
 
@@ -294,7 +300,7 @@ jobs:
 
 ## 7. Задачи
 
-- [ ] **T-14-01** — Конфиг Tauri §4.1 (`bundle.active=false`, версия из workspace, WebView data dir в `savekeeper-data/webview`), release-профиль, `crt-static`. *Зависит:* T-11-01.
+- [x] **T-14-01** — Конфиг Tauri §4.1 (`bundle.active=false`, версия из workspace, WebView data dir в `savekeeper-data/webview`), release-профиль, `crt-static`. *Зависит:* T-11-01.
 - [ ] **T-14-02** — Windows manifest + VERSIONINFO для обоих exe. *Зависит:* T-14-01. *Готово, когда:* проверка `mt.exe` в CI.
 - [ ] **T-14-03** — Точка входа `main.rs` (режимы, `windows_subsystem`), проверка WebView2 + нативный диалог ru/en. Включая: `sk_core::logging::init` в режиме окна, до создания приложения. *Зависит:* T-14-01.
 - [x] **T-14-04** — Версионирование: `build.rs` (git hash, дата), `version::full()`, `xtask bump`, `app_info`. *Зависит:* T-12-01.

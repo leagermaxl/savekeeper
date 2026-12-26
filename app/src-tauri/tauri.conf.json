@@ -12,6 +12,7 @@
   "app": {
     "windows": [
       {
+        "create": false,
         "title": "SaveKeeper",
         "width": 1200,
         "height": 780,
