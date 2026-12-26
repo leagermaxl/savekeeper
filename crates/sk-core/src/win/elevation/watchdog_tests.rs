@@ -293,16 +293,18 @@ async fn stuck_setup_ends_at_the_deadline() {
 #[tokio::test]
 async fn late_task_is_not_started() {
     // By itself, not by the watchdog. It has two seconds, which a busy computer can take.
-    for _ in 0..3 {
-        if end_of_a_late_task().await < GRACE / 2 {
+    for _ in 0..5 {
+        let (greeted, took) = end_of_a_late_task().await;
+        if greeted && took < GRACE / 2 {
             return;
         }
     }
     panic!("it does not end by itself");
 }
 
-/// The time from the end of the late preparation to the end of the helper.
-async fn end_of_a_late_task() -> Duration {
+/// Whether the helper came to its greeting, and the time from the end of the late
+/// preparation to its end. The greeting is missing if the watchdog was faster.
+async fn end_of_a_late_task() -> (bool, Duration) {
     let task = ElevatedTask::Noop { hang: true };
     let by_hand = ByHand::new(&data_dir().join(TASK_DIR), &task, 0);
     let oplock = Oplock::take(&by_hand.file).unwrap();
@@ -317,11 +319,11 @@ async fn end_of_a_late_task() -> Duration {
     let ((messages, code), released) = tokio::join!(by_hand.run(), release);
     // Neither progress of the task nor a result.
     assert!(
-        matches!(messages[..], [HelperMessage::Hello { .. }]),
+        matches!(messages[..], [] | [HelperMessage::Hello { .. }]),
         "{messages:?}"
     );
     assert_eq!(code, CANCELLED);
-    released.elapsed()
+    (!messages.is_empty(), released.elapsed())
 }
 
 #[test]
