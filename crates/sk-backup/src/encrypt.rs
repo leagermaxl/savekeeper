@@ -31,9 +31,10 @@ const SYNC_BYTES: usize = 4 << 20;
 /// library: that one grows with the speed of the machine, up to 1 GiB and more, and a slow
 /// PC might not open the file.
 const WORK_FACTOR: u8 = 18;
-/// Largest work factor (log2) that `age -d` accepts. The limit of the library depends on
-/// how busy the machine is at the moment.
-const MAX_WORK_FACTOR: u8 = 22;
+/// Largest scrypt work factor (log2) of an encrypted backup that is opened, the same as
+/// `age -d` accepts (SPEC-10 §4.7). The limit of the library depends on how busy the machine
+/// is at the moment.
+pub const MAX_WORK_FACTOR: u8 = 22;
 
 /// Whether the passphrase has [`MIN_PASSPHRASE_CHARS`] characters, however many bytes.
 pub(crate) fn is_long_enough(passphrase: &Passphrase) -> bool {

@@ -19,7 +19,8 @@ mod stale;
 mod types;
 mod verify;
 
-pub use encrypt::MIN_PASSPHRASE_CHARS;
+pub use archive_path::is_valid_archive_path;
+pub use encrypt::{MAX_WORK_FACTOR, MIN_PASSPHRASE_CHARS};
 pub use error::BackupError;
 pub use estimate::{estimate, estimate_size};
 pub use exports::ExportRunner;

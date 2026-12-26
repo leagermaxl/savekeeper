@@ -169,6 +169,15 @@ pub(crate) fn escape_name(name: &str) -> Cow<'_, str> {
     out
 }
 
+/// Whether `path` can be a path in a backup (SPEC-10 §4.2): relative, separator `/`, and
+/// every name is one the backup writes without escaping. Such a path never leads out of
+/// the folder it is joined to: no `..`, drives, streams, devices, empty names or names that
+/// Windows shortens (`.. `). For readers of backups, which are untrusted input (SPEC-13 §5).
+pub fn is_valid_archive_path(path: &str) -> bool {
+    path.split('/')
+        .all(|name| !name.is_empty() && escape_name(name) == name)
+}
+
 /// Characters Windows forbids in names; zip readers on Windows choke on them too.
 fn is_forbidden_char(c: char) -> bool {
     matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') || u32::from(c) < 0x20
@@ -240,6 +249,37 @@ mod tests {
         assert_eq!(escape_name("tab\there"), "tab%09here");
         assert_eq!(escape_name("nul\u{0}"), "nul%00");
         assert_eq!(escape_name(""), "~sk");
+    }
+
+    #[test]
+    fn only_written_paths_are_valid() {
+        for path in [
+            "manifest.json",
+            "files/3fa2/SL2/ER0000.sl2",
+            "system/w/..~sk",
+        ] {
+            assert!(is_valid_archive_path(path), "{path}");
+        }
+        for path in [
+            "",
+            "/etc/passwd",
+            "files//a",
+            "files/a/",
+            "files/../../a",
+            "files/./a",
+            "files/.. /a",
+            "files/a.",
+            "..",
+            r"..\a",
+            r"\\server\share",
+            "C:/Windows/a",
+            "C:a",
+            "files/a:stream",
+            "files/NUL",
+            "files/a\0",
+        ] {
+            assert!(!is_valid_archive_path(path), "{path:?}");
+        }
     }
 
     #[test]
