@@ -39,18 +39,10 @@ jobs:
           command: check advisories
 
   test:
-    name: test (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            exclude: ""
-          # The Tauri app is built and tested on Windows only. Its tests also check that
-          # app/src/bindings.ts is current (`cargo xtask bindings`).
-          - os: ubuntu-latest
-            exclude: --exclude savekeeper-app
-    runs-on: ${{ matrix.os }}
+    name: test (windows-latest)
+    # The product is Windows only, so tests run only there (SPEC-12 §4.8). They also
+    # check that app/src/bindings.ts is current (`cargo xtask bindings`).
+    runs-on: windows-latest
     timeout-minutes: 30
     env:
       INSTA_UPDATE: "no"
@@ -60,7 +52,7 @@ jobs:
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo clippy --workspace ${{ matrix.exclude }} --all-targets --locked -- -D warnings
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - uses: actions/cache@v4
         with:
           path: target/fixtures-cache
@@ -72,7 +64,7 @@ jobs:
       # The materialized copies go to the runner temp folder, which no cache restores;
       # nothing in CI reads them, the step only validates profiles and fills the cache.
       - run: cargo xtask fixtures --out "${{ runner.temp }}/fixtures"
-      - run: cargo test --workspace ${{ matrix.exclude }} --locked
+      - run: cargo test --workspace --locked
 
   msrv:
     runs-on: ubuntu-latest

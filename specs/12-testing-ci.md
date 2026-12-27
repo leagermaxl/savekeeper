@@ -8,7 +8,7 @@
 | Крейт(ы) | все, `fixtures/`, `xtask/`, `.github/workflows/` |
 | Зависит от | SPEC-00, SPEC-01, SPEC-02 |
 | Используется в | все спеки (§6 «Тестирование» каждой спеки опирается на эту) |
-| Последнее изменение | 2026-12-26 (§4.8: `--locked` и bash в `build-windows` — T-12-10); 2026-12-26 (§4.8, §4.9, T-12-09: генератор `bindings.ts` — тест `savekeeper-app`, SPEC-11 T-11-02); 2026-12-26 (T-12-04: исключение лицензии для `target-lexicon` — SPEC-11 T-11-01); 2026-12-25 (`i18n-check`: таблица видов Журнала, T-12-09 — SPEC-11 §4.17); 2026-12-25 (§4.2: `is_manual_profile`, `ExpectedFinding`, `expected_findings`; §4.3: ключи `repeat_dirs`, `non_utf8`, `manual`, формат `expected/*.findings.yaml` и `known_gap`, тест recall — T-12-07); 2026-12-25 (§4.9: команда `bump` — SPEC-14 T-14-04); 2026-10-19 (§4.5: eval-набор — `fixtures/llm-eval/*.json` из SPEC-08 T-08-14); 2026-10-10 (§4.2: `RegTestKey::set_raw_value` — SPEC-02 T-02-11); 2026-10-04 (§4.3: маркеры `cargo xtask fixtures` и кэша фикстур, вывод в CI — исправление падения CI); 2026-10-03 (§4.3: образец `samples/epic` — T-05-04; T-04-11: проверки xtask i18n-check; T-05-01: API разбора манифеста, конкретные типы, параллельный разбор, бенч; §4.3: фикстура `samples/ludusavi/manifest-sample.yaml`); 2026-10-02 (§4.2: `mem_fixture`; §4.3: фикстуры `fixtures/fs/` для `MemFs` и их ключи; §4.2: `materialize_profile`; §4.3: ключи `git.unpushed`, `attrs: system`, правила `size`/`sample`/`launchers`, повторяемый `--profile`, ключ кэша, `samples/dev/node.gitignore`; §4.6: исключение `xtask` для `sk-testkit`; §4.2: `UnboundedReceiver` в `collect_ctx`/`drain_events`, API `RegTestKey` и `REG_TEST_PARENT`; §7: граница T-12-05/T-12-06 по ключам формата фикстур и кэшу; 2026-10-01: §4.4: снапшот TS-деклараций вместо JSON Schema для SPEC-02; §4.8: Node 24 LTS; §4.2: состав `sk-testkit`, `collect_ctx` со сканером, правило unit-тестов; §4.5: `MockClassifier` в `sk-llm`; §4.6: транзитивные рёбра, `xtask`; зависимости T-12-02/04/05/06; §4.8: MSRV 1.93) |
+| Последнее изменение | 2026-12-27 (FR-12-01, FR-12-06, §4.8, §5, §8: тесты в CI только на Windows, job `test` на Ubuntu убран); 2026-12-26 (§4.8: `--locked` и bash в `build-windows` — T-12-10); 2026-12-26 (§4.8, §4.9, T-12-09: генератор `bindings.ts` — тест `savekeeper-app`, SPEC-11 T-11-02); 2026-12-26 (T-12-04: исключение лицензии для `target-lexicon` — SPEC-11 T-11-01); 2026-12-25 (`i18n-check`: таблица видов Журнала, T-12-09 — SPEC-11 §4.17); 2026-12-25 (§4.2: `is_manual_profile`, `ExpectedFinding`, `expected_findings`; §4.3: ключи `repeat_dirs`, `non_utf8`, `manual`, формат `expected/*.findings.yaml` и `known_gap`, тест recall — T-12-07); 2026-12-25 (§4.9: команда `bump` — SPEC-14 T-14-04); 2026-10-19 (§4.5: eval-набор — `fixtures/llm-eval/*.json` из SPEC-08 T-08-14); 2026-10-10 (§4.2: `RegTestKey::set_raw_value` — SPEC-02 T-02-11); 2026-10-04 (§4.3: маркеры `cargo xtask fixtures` и кэша фикстур, вывод в CI — исправление падения CI); 2026-10-03 (§4.3: образец `samples/epic` — T-05-04; T-04-11: проверки xtask i18n-check; T-05-01: API разбора манифеста, конкретные типы, параллельный разбор, бенч; §4.3: фикстура `samples/ludusavi/manifest-sample.yaml`); 2026-10-02 (§4.2: `mem_fixture`; §4.3: фикстуры `fixtures/fs/` для `MemFs` и их ключи; §4.2: `materialize_profile`; §4.3: ключи `git.unpushed`, `attrs: system`, правила `size`/`sample`/`launchers`, повторяемый `--profile`, ключ кэша, `samples/dev/node.gitignore`; §4.6: исключение `xtask` для `sk-testkit`; §4.2: `UnboundedReceiver` в `collect_ctx`/`drain_events`, API `RegTestKey` и `REG_TEST_PARENT`; §7: граница T-12-05/T-12-06 по ключам формата фикстур и кэшу; 2026-10-01: §4.4: снапшот TS-деклараций вместо JSON Schema для SPEC-02; §4.8: Node 24 LTS; §4.2: состав `sk-testkit`, `collect_ctx` со сканером, правило unit-тестов; §4.5: `MockClassifier` в `sk-llm`; §4.6: транзитивные рёбра, `xtask`; зависимости T-12-02/04/05/06; §4.8: MSRV 1.93) |
 
 ## 1. Цель
 
@@ -36,12 +36,12 @@
 ## 3. Требования
 
 ### 3.1 Функциональные
-- **FR-12-01** — Каждый крейт, кроме `sk-cli`, имеет unit-тесты, которые проходят на Linux, macOS и Windows без реальной Windows-среды, за счёт `Environment::fake` (SPEC-02 §3.3) и фейкового `FsScanner` (SPEC-03 §4.1).
+- **FR-12-01** — Каждый крейт, кроме `sk-cli`, имеет unit-тесты, которые не зависят от состояния реальной Windows-среды, за счёт `Environment::fake` (SPEC-02 §3.3) и фейкового `FsScanner` (SPEC-03 §4.1). В CI тесты выполняются только на Windows; прохождение на Linux и macOS не гарантируется.
 - **FR-12-02** — Windows-специфичные тесты помечены `#[cfg(windows)]` и живут в `tests/win_*.rs` или модулях `win::tests`. Требующие прав администратора или изменяющие систему дополнительно помечены `#[ignore = "admin"]`/`#[ignore = "manual"]`.
 - **FR-12-03** — Фикстуры ФС генерируются детерминированно из YAML-описаний командой `cargo xtask fixtures`. Бинарные фикстуры в git не хранятся (кроме ≤ 100 КБ образцов форматов: `.vdf`, `.acf`, `.reg`).
 - **FR-12-04** — JSON-контракты (`ScanReport`, `Finding`, `BackupManifest`, конфиг) покрыты `insta`-снапшотами. Изменение контракта видно в PR как дифф `.snap`.
 - **FR-12-05** — LLM тестируется без сети: `MockClassifier` и `ReplayProvider` (воспроизведение записанных ответов). Реальная модель — только вручную (`cargo xtask llm-eval --provider ollama`).
-- **FR-12-06** — CI на каждый PR и push в `main`: fmt, clippy, тесты (Windows + Linux), cargo-deny, проверка графа крейтов, фронтенд lint/typecheck/test, актуальность `bindings.ts`, сборка release-exe (Windows).
+- **FR-12-06** — CI на каждый PR и push в `main`: fmt, clippy, тесты (Windows), cargo-deny, проверка графа крейтов, фронтенд lint/typecheck/test, актуальность `bindings.ts`, сборка release-exe (Windows).
 - **FR-12-07** — E2E smoke GUI запускается в CI на Windows (nightly и по метке PR `e2e`), не на каждый push.
 
 ### 3.2 Нефункциональные
@@ -219,11 +219,11 @@ jobs:
             "cargo xtask check-deps",
             "cargo deny check"]           # EmbarkStudios/cargo-deny-action
   test:
-    strategy: { matrix: { os: [windows-latest, ubuntu-latest] } }
+    runs-on: windows-latest   # только Windows: продукт под другие ОС не выпускается
     steps: [checkout, rust-toolchain, rust-cache (key: os + Cargo.lock),
-            "cargo clippy --workspace --all-targets --locked -- -D warnings",   # на windows — все крейты, на ubuntu — --exclude app
+            "cargo clippy --workspace --all-targets --locked -- -D warnings",
             "cargo xtask fixtures",
-            "cargo test --workspace --locked"]     # ubuntu: --exclude savekeeper-app
+            "cargo test --workspace --locked"]
     env: { INSTA_UPDATE: "no", RUST_BACKTRACE: "1" }
   msrv:            # ubuntu-latest, toolchain 1.93: cargo check --workspace --exclude savekeeper-app
   frontend:        # ubuntu-latest
@@ -262,7 +262,7 @@ jobs:
 
 | Ситуация | Поведение |
 |---|---|
-| На Linux нет `reg.exe`/`winget` | Соответствующие тесты под `#[cfg(windows)]`, заглушки `sk-system` возвращают `Unavailable`, и на Linux тестируется именно это. |
+| На Linux нет `reg.exe`/`winget` | Соответствующие тесты под `#[cfg(windows)]`, заглушки `sk-system` возвращают `Unavailable`. В CI под Linux проверяется только компиляция (job `msrv`). |
 | Флаки из-за mtime-разрешения ФС (FAT/exFAT 2 с) | Фикстуры только на NTFS/ext4 (temp раннера). В сравнениях mtime допуск 2 с. |
 | Non-UTF8 имена недоступны на Windows (NTFS — UTF-16, но возможны непарные суррогаты) | Отдельный Windows-тест с непарным суррогатом через `OsString::from_wide`. На Linux — невалидные байты. |
 | GitHub windows-latest сменил образ | Фиксировать `windows-2022` для e2e (версия WebView2/Edge driver), `windows-latest` для остального. |
@@ -278,7 +278,7 @@ jobs:
 ## 7. Задачи
 
 - [x] **T-12-01** — Крейт `xtask` с алиасом, подкоманда-заглушка для каждой команды §4.9. *Зависит:* T-01-01.
-- [x] **T-12-02** — CI `ci.yml`: jobs lint, test (win+linux), msrv. *Зависит:* T-12-01, T-12-03 (lint-job вызывает `check-deps`). Шаг `cargo xtask fixtures` подключается в T-12-06, `cargo deny check` — в T-12-04. *Готово, когда:* зелёный прогон на пустом workspace.
+- [x] **T-12-02** — CI `ci.yml`: jobs lint, test (win+linux; с 2026-12-27 только win), msrv. *Зависит:* T-12-01, T-12-03 (lint-job вызывает `check-deps`). Шаг `cargo xtask fixtures` подключается в T-12-06, `cargo deny check` — в T-12-04. *Готово, когда:* зелёный прогон на пустом workspace.
 - [x] **T-12-03** — `cargo xtask check-deps` по правилам §4.6. *Зависит:* T-12-01. *Готово, когда:* тест с запрещённым ребром.
 - [x] **T-12-04** — `deny.toml`: лицензии (allow: MIT, Apache-2.0, BSD-2/3, ISC, Zlib, Unicode-3.0, MPL-2.0), bans, advisories, sources (только crates.io) + шаг `cargo deny check` в lint-job `ci.yml`. Уточнение (T-11-01): `Apache-2.0 WITH LLVM-exception` разрешена только крейту `target-lexicon` — это зависимость сборки GTK под Linux, в релиз она не попадает. *Зависит:* T-12-02.
 - [x] **T-12-05** — `sk-testkit`: `FakeProfile` (ключи формата §4.3: `known_folders`, `tree` с `path`/`size`/`mtime`/`repeat`), `collect_ctx`, `drain_events`, `tree_hash`, `RegTestKey` (`MockClassifier` — в SPEC-08 T-08-01). *Зависит:* T-02-05, T-01-03. *Готово, когда:* тест детерминизма на встроенном YAML (две загрузки → одинаковый `tree_hash`).
@@ -293,7 +293,7 @@ jobs:
 ## 8. Критерии приёмки
 
 - [ ] PR с намеренной ошибкой форматирования, clippy-предупреждением, запрещённым ребром крейтов, устаревшим `bindings.ts` или отсутствующим i18n-ключом — каждый падает в CI на соответствующем шаге.
-- [ ] `cargo test --workspace` проходит на Windows и Linux, а на Linux не требует ни одной Windows-утилиты.
+- [ ] `cargo test --workspace` проходит на Windows, а `cargo check` кроссплатформенных крейтов — на Linux (job `msrv`).
 - [ ] Pipeline-тест на `gamer` и `developer` показывает recall 100% по `expected/*.findings.yaml` к концу P2.
 - [ ] Nightly e2e smoke зелёный 5 прогонов подряд перед релизом v0.1.0.
 
