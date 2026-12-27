@@ -1,7 +1,7 @@
 //! An application without a window whose events the test receives instead of a page.
 
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use tauri::test::{mock_app, MockRuntime};
@@ -77,6 +77,13 @@ impl Page {
     pub fn until_end(&self, job: JobId) -> Vec<Received> {
         let job = Value::from(job.to_string());
         self.until(|(name, payload)| *name == "sk://job-finished" && payload["job"] == job)
+    }
+
+    /// Everything that comes within `time`.
+    pub fn during(&self, time: Duration) -> Vec<Received> {
+        let end = Instant::now() + time;
+        let left = || end.saturating_duration_since(Instant::now());
+        std::iter::from_fn(|| self.events.recv_timeout(left()).ok()).collect()
     }
 
     /// Nothing comes for `time`.

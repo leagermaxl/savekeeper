@@ -436,8 +436,14 @@ mod locked {
         let _held = lock(&pc.source("a.txt"));
         let job = pc.start(OPTIONS, None).unwrap();
         asked(&pc);
-        // Nobody but the user ends the waiting.
-        assert!(pc.page.is_silent(Duration::from_millis(300)));
+        // Nobody but the user ends the waiting. Events of the engine from before the question
+        // may still come: they take another way to the page.
+        let events = pc.page.during(Duration::from_millis(300));
+        assert!(
+            events.iter().all(|(name, _)| *name == "sk://event"),
+            "{events:?}"
+        );
+        assert_eq!(pc.result(job), None);
         block_on(finalize_backup(pc.page.state(), job)).unwrap();
         // Only the first answer counts.
         let error = block_on(retry_locked(pc.page.state(), job)).unwrap_err();
