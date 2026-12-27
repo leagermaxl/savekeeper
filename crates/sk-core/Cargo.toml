@@ -46,6 +46,7 @@ windows = { workspace = true, features = [
     "Win32_System_IO",
     "Win32_System_JobObjects",
     "Win32_System_Ioctl",
+    "Win32_System_LibraryLoader",
     "Win32_System_Pipes",
     "Win32_System_Power",
     "Win32_System_Registry",
@@ -53,6 +54,7 @@ windows = { workspace = true, features = [
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_System_WindowsProgramming",
+    "Win32_UI_HiDpi",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
@@ -61,6 +63,11 @@ windows = { workspace = true, features = [
 # Build date in `build.rs` (SPEC-14 §4.6).
 time.workspace = true
 
+# Panics in the main thread: the test harness would catch them (SPEC-14 T-14-15).
+[[test]]
+name = "panic_log"
+harness = false
+
 [dev-dependencies]
 insta.workspace = true
 # Only in tests/ (SPEC-12 §4.2): unit tests would see a second copy of sk-core.
@@ -68,3 +75,7 @@ sk-testkit.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }
 time = { workspace = true, features = ["macros"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+# Pixels of the window icons.
+windows = { workspace = true, features = ["Win32_Graphics_Gdi"] }

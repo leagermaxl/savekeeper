@@ -29,6 +29,7 @@ pub(crate) mod system;
 pub(crate) mod volume;
 #[cfg(windows)]
 pub(crate) mod volumes;
+pub mod window_icon;
 
 #[cfg(windows)]
 use std::ffi::{OsStr, OsString};

@@ -4,6 +4,7 @@
 //! the user and machine names become `<redacted>`, so logs can be attached to
 //! bug reports.
 
+mod panic;
 mod redact;
 
 use std::fmt::Write as _;
@@ -19,9 +20,13 @@ use tracing_subscriber::{EnvFilter, Registry};
 
 use crate::env::Environment;
 use crate::events::{Event, EventSink, LogLevel};
+pub use panic::log_panics;
 pub use redact::LineRedactor;
 use redact::RedactingMakeWriter;
 
+/// A log file is `<prefix>.YYYY-MM-DD.<suffix>`, the date is in UTC.
+const FILE_PREFIX: &str = "savekeeper";
+const FILE_SUFFIX: &str = "log";
 /// Number of daily log files kept.
 const MAX_LOG_FILES: usize = 7;
 
@@ -73,8 +78,8 @@ fn build(
     std::fs::create_dir_all(logs_dir)?;
     let appender = Builder::new()
         .rotation(Rotation::DAILY)
-        .filename_prefix("savekeeper")
-        .filename_suffix("log")
+        .filename_prefix(FILE_PREFIX)
+        .filename_suffix(FILE_SUFFIX)
         .max_log_files(MAX_LOG_FILES)
         .build(logs_dir)
         .map_err(std::io::Error::other)?;

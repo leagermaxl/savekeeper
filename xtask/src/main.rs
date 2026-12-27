@@ -4,6 +4,7 @@ mod bindings;
 mod bump;
 mod check_deps;
 mod deps_rules;
+mod dist;
 mod fixtures;
 mod i18n_check;
 
@@ -30,8 +31,8 @@ enum Command {
     I18nCheck,
     /// Evaluate the LLM classifier on the eval dataset (SPEC-12 §4.5).
     LlmEval,
-    /// Build the portable distribution (SPEC-14).
-    Dist,
+    /// Build the portable distribution, then pack it with `--pack` (SPEC-14 §4.7).
+    Dist(dist::DistArgs),
     /// Set the project version in Cargo.toml, Cargo.lock and app/package.json (SPEC-14 §4.6).
     Bump(bump::BumpArgs),
 }
@@ -45,7 +46,7 @@ impl Command {
             Command::Bindings => "bindings",
             Command::I18nCheck => "i18n-check",
             Command::LlmEval => "llm-eval",
-            Command::Dist => "dist",
+            Command::Dist(_) => "dist",
             Command::Bump(_) => "bump",
         }
     }
@@ -58,7 +59,7 @@ impl Command {
             Command::Bindings => None,
             Command::I18nCheck => None,
             Command::LlmEval => Some("T-12-12"),
-            Command::Dist => Some("SPEC-14"),
+            Command::Dist(_) => None,
             Command::Bump(_) => None,
         }
     }
@@ -71,6 +72,7 @@ fn run(command: &Command) -> anyhow::Result<()> {
         Command::Fixtures(args) => fixtures::run(args),
         Command::I18nCheck => i18n_check::run(),
         Command::Bump(args) => bump::run(args),
+        Command::Dist(args) => dist::run(args),
         stub => bail!(
             "`cargo xtask {}` is not implemented yet ({})",
             stub.name(),
@@ -95,7 +97,7 @@ mod tests {
             Command::Bindings,
             Command::I18nCheck,
             Command::LlmEval,
-            Command::Dist,
+            Command::Dist(dist::DistArgs::default()),
             Command::Bump(bump::BumpArgs {
                 version: semver::Version::new(1, 2, 3),
             }),
@@ -141,6 +143,27 @@ mod tests {
             assert!(err.contains(command.name()), "{err}");
             assert!(err.contains(task), "{err}");
         }
+    }
+
+    #[test]
+    fn dist_packs_only_with_pack() {
+        let parse = |args: &[&str]| {
+            let args = ["xtask", "dist"].iter().chain(args);
+            Cli::try_parse_from(args).map(|cli| cli.command)
+        };
+        let target = ["--target", "aarch64-pc-windows-msvc"];
+        assert_eq!(
+            parse(&[&target[..], &["--pack", "--bundle-manifest"]].concat()).unwrap(),
+            Command::Dist(dist::DistArgs {
+                target: dist::Target::Aarch64,
+                pack: true,
+                bundle_manifest: true,
+                incomplete: false,
+            })
+        );
+        parse(&["--bundle-manifest"]).unwrap_err();
+        parse(&["--incomplete"]).unwrap_err();
+        parse(&["--target", "i686-pc-windows-msvc"]).unwrap_err();
     }
 
     #[test]

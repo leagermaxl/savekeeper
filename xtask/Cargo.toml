@@ -17,9 +17,17 @@ serde_json.workspace = true
 # `KNOWN_KEYS` and the kinds of `i18n-check`; without the embedded game manifest.
 sk-engine.workspace = true
 sk-testkit.workspace = true
+# `dist --pack`: the release zip and the dates of its files.
+time.workspace = true
+zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
+# The program finds the manifest that `dist --bundle-manifest` adds.
+sk-core.workspace = true
+sk-games.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
+tokio-util.workspace = true
 
 [lints]
 workspace = true

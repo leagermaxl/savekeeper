@@ -5522,6 +5522,7 @@ name = "savekeeper-app"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "ico",
  "insta",
  "serde",
  "serde_json",
@@ -8514,9 +8515,15 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sk-core",
  "sk-engine",
+ "sk-games",
  "sk-testkit",
  "tempfile",
+ "time",
+ "tokio",
+ "tokio-util",
+ "zip",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
-//! Windows resources of `savekeeper-cli.exe`: application manifest and VERSIONINFO
-//! (SPEC-14 §4.2). `tauri-build` does the same for `savekeeper.exe`.
+//! Windows resources of `savekeeper-cli.exe`: application manifest, VERSIONINFO
+//! and icon (SPEC-14 §4.2, §4.11). `tauri-build` does the same for `savekeeper.exe`.
 
 #[path = "../../app/src-tauri/windows/resources.rs"]
 mod resources;
@@ -23,7 +23,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .set("CompanyName", "Max Lyubchenko")
         .set("LegalCopyright", "Copyright (c) 2026 Max Lyubchenko")
         .set("OriginalFilename", "savekeeper-cli.exe")
-        .set_manifest(&resources::manifest(false)?);
+        .set_manifest(&resources::manifest(false)?)
+        .set_icon(&resources::icon()?.to_string_lossy());
     exe.compile()?;
     Ok(())
 }

@@ -1,5 +1,5 @@
 //! Windows resources of a built program (SPEC-14 §4.2): the application manifest, extracted with
-//! `mt.exe` of the Windows SDK, and VERSIONINFO, as Windows shows it.
+//! `mt.exe` of the Windows SDK, VERSIONINFO, as Windows shows it, and the icon (§4.11).
 //!
 //! The SDK is a part of the MSVC build tools that link our programs, so a missing `mt.exe` is an
 //! error, never a skipped test.
@@ -12,7 +12,7 @@ use sk_core::version;
 use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY};
 use winreg::RegKey;
 
-/// Checks the manifest and VERSIONINFO of `exe`, one of the SaveKeeper programs. `dpi_aware`: it
+/// Checks the manifest, VERSIONINFO and icon of `exe`, one of the SaveKeeper programs. `dpi_aware`: it
 /// has windows. Panics on a difference.
 pub fn assert_exe_resources(exe: &Path, description: &str, dpi_aware: bool) {
     let numbers = version::VERSION.split('-').next().unwrap_or_default();
@@ -35,6 +35,8 @@ pub fn assert_exe_resources(exe: &Path, description: &str, dpi_aware: bool) {
         dpi_aware,
         "{manifest}"
     );
+
+    assert_icon(exe);
 
     let info = version_info(exe);
     let field = |name: &str| info.get(name).map(String::as_str).unwrap_or_default();
@@ -62,6 +64,36 @@ pub fn assert_exe_resources(exe: &Path, description: &str, dpi_aware: bool) {
             "{name} is not {}: {info:?}",
             version::with_date()
         );
+    }
+}
+
+/// Checks that `exe` has every layer of `icon.ico`. A resource compiler copies the images as
+/// they are.
+fn assert_icon(exe: &Path) {
+    let read = |path: &Path| {
+        std::fs::read(path).unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()))
+    };
+    let ico =
+        read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src-tauri/icons/icon.ico"));
+    let exe = read(exe);
+    // Entries of 16 bytes after the header of 6; the length and the offset end an entry.
+    for entry in ico[6..]
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .take(usize::from(ico[4]))
+    {
+        let number = |at: usize| {
+            let bytes = [entry[at], entry[at + 1], entry[at + 2], entry[at + 3]];
+            u32::from_le_bytes(bytes) as usize
+        };
+        let image = &ico[number(12)..][..number(8)];
+        // Resources are aligned to 4 bytes at least.
+        let found = exe
+            .windows(image.len())
+            .step_by(4)
+            .any(|part| part == image);
+        assert!(found, "no icon layer of {} px", entry[0]);
     }
 }
 

@@ -1,4 +1,4 @@
-//! Application manifest and version text of the Windows resources (SPEC-14 §4.2), for the
+//! Application manifest, icon and version text of the Windows resources (SPEC-14 §4.2, §4.11), for the
 //! build scripts of `savekeeper.exe` and `savekeeper-cli.exe`.
 
 use std::env;
@@ -41,6 +41,13 @@ pub fn manifest(dpi_aware: bool) -> Result<String, Box<dyn Error>> {
         .filter(|line| dpi_aware || !line.contains(DPI))
         .map(|line| line.replace(VERSION, &version) + "\n")
         .collect())
+}
+
+/// The icon of both programs. The build script reruns when it changes.
+pub fn icon() -> Result<PathBuf, env::VarError> {
+    let path = root()?.join("app/src-tauri/icons/icon.ico");
+    println!("cargo:rerun-if-changed={}", path.display());
+    Ok(path)
 }
 
 /// Text of `FileVersion` and `ProductVersion`, the same as `sk_core::version::with_date()`. The
