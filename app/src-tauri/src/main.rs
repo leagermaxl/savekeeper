@@ -87,21 +87,25 @@ fn complain(text: &str) {
     let _ = writeln!(std::io::stderr(), "{text}");
 }
 
-/// Logging to the data folder. The program works without it too.
+/// Logging to the data folder, panics included: a release has no console for them. The
+/// program works without it too.
 fn start_log(
     data_dir: Result<DataDir, CmdError>,
     user: &Result<Environment, EnvError>,
 ) -> Result<LogGuard, String> {
     let data = data_dir.map_err(|error| format!("{}: {:?}", error.code, error.args))?;
     let env = user.as_ref().map_err(ToString::to_string)?;
-    logging::init(&data.logs(), env, None).map_err(|error| error.to_string())
+    let logs = data.logs();
+    let guard = logging::init(&logs, env, None).map_err(|error| error.to_string())?;
+    logging::log_panics(&logs, env);
+    Ok(guard)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The good case installs a global subscriber, so it is checked with the real program.
+    /// The good case installs a global subscriber: see `panics_go_to_the_log`.
     #[test]
     fn no_log_is_not_the_end() {
         let dir = tempfile::tempdir().unwrap();
@@ -118,5 +122,42 @@ mod tests {
         let error = start_log(Err(CmdError::new("no_data_dir")), &user).unwrap_err();
         assert!(error.starts_with("no_data_dir"), "{error}");
         assert!(start_log(Ok(data), &Err(EnvError::MissingHome)).is_err());
+    }
+
+    /// The log and the hook are one for the whole process, so the test starts itself again.
+    #[test]
+    fn panics_go_to_the_log() {
+        const DIR: &str = "SK_TEST_PANIC_DIR";
+        if let Some(root) = std::env::var_os(DIR) {
+            let root = std::path::PathBuf::from(root);
+            let mut user = Environment::fake(&root);
+            user.user_name = "maxim".to_owned();
+            let data = DataDir {
+                config_path: root.join("config.json"),
+                root,
+                portable: true,
+            };
+            let _log = start_log(Ok(data), &Ok(user)).unwrap();
+            let job = std::thread::spawn(|| panic!("broken job of maxim"));
+            assert!(job.join().is_err());
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::panics_go_to_the_log"])
+            .env(DIR, dir.path())
+            .env_remove("SK_LOG")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let text: String = std::fs::read_dir(dir.path().join("logs"))
+            .unwrap()
+            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect();
+        assert!(text.contains("SaveKeeper started"), "{text}");
+        assert!(
+            text.contains("ERROR panic: broken job of <redacted> location="),
+            "{text}"
+        );
     }
 }

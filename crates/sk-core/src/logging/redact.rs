@@ -42,6 +42,22 @@ impl LineRedactor {
         }
     }
 
+    /// Also replaces paths printed with `{:?}`, where every `\` is doubled.
+    pub(super) fn with_escaped_paths(mut self) -> Self {
+        let escaped: Vec<_> = self
+            .paths
+            .iter()
+            .filter(|(path, _)| path.contains(&'\\'))
+            .map(|(path, token)| {
+                let path: String = path.iter().collect();
+                (path.replace('\\', r"\\").chars().collect(), token.clone())
+            })
+            .collect();
+        // The order inside each kind is kept, and a path of one kind is not found in the other.
+        self.paths.extend(escaped);
+        self
+    }
+
     /// `line` without the paths and names.
     pub(crate) fn apply(&self, line: &str) -> String {
         redact_names(

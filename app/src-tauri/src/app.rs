@@ -77,7 +77,7 @@ fn configure<R: Runtime>(builder: Builder<R>, state: AppState) -> Builder<R> {
             // Without this `Event::emit` panics.
             api.mount_events(app);
             journal::announce(app.handle());
-            // Tauri answers with a panic, and its text goes to the console, not to the log.
+            // Tauri answers with a panic. It gets into the log too, but this says what failed.
             window::prepare(app)
                 .inspect_err(|error| tracing::error!(%error, "the window was not created"))?;
             Ok(())

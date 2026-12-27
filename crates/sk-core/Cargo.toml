@@ -61,6 +61,11 @@ windows = { workspace = true, features = [
 # Build date in `build.rs` (SPEC-14 §4.6).
 time.workspace = true
 
+# Panics in the main thread: the test harness would catch them (SPEC-14 T-14-15).
+[[test]]
+name = "panic_log"
+harness = false
+
 [dev-dependencies]
 insta.workspace = true
 # Only in tests/ (SPEC-12 §4.2): unit tests would see a second copy of sk-core.
