@@ -13,10 +13,12 @@ mod files;
 mod journal;
 mod left_out;
 mod look;
+mod moves;
 mod old_files;
 mod outcome;
 mod report;
 mod retry;
+mod rollback;
 mod temp;
 mod write;
 
@@ -39,11 +41,14 @@ use files::{FilePhase, Stop};
 use journal::{Journal, Lines, RESTORES};
 use old_files::{CreateDir, OldFiles};
 
+pub(crate) use old_files::is_in_old_files;
+
 pub use journal::{JournalAction, JournalRecord, JournalStatus, RestoreLog};
 pub use report::{
     FileCounts, NotRestored, RestoreErrorCode, RestoreIssue, RestoreReport, RestoreStatus,
     SkippedLink, StepResults, StepStatus,
 };
+pub use rollback::{rollback_files, RollbackReport, RollbackStatus, RollbackSummary};
 
 /// What to restore (FR-13-13).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -60,7 +65,7 @@ pub struct ApplySteps {
     pub drivers: bool,
 }
 
-/// What a restore works with.
+/// What a restore and its rollback work with.
 #[derive(Clone)]
 pub struct RestoreContext<'a> {
     /// The environment of the plan. `running_processes` are as they are now: files of a
@@ -68,13 +73,13 @@ pub struct RestoreContext<'a> {
     pub env: &'a Environment,
     /// The `savekeeper-data` folder, for the journal and the report.
     pub data_dir: &'a Path,
-    /// Drivers (SPEC-14 §4.5).
+    /// Drivers (SPEC-14 §4.5); a rollback does not need it.
     pub elevation: &'a dyn ElevationBroker,
     /// Retries for a file that another program holds (SPEC-10 FR-10-05).
     pub retry_locked: RetryPolicy,
     /// Progress.
     pub events: EventSink,
-    /// Stops the restore; what is restored stays.
+    /// Stops it; what is done stays.
     pub cancel: CancellationToken,
 }
 
@@ -88,7 +93,11 @@ struct Tools<'a> {
     create_dir: CreateDir<'a>,
     /// Adds a part of the content to a temporary file.
     write: &'a dyn Fn(&mut File, &[u8]) -> io::Result<()>,
+    sync: SyncFile<'a>,
 }
+
+/// Waits until a file is on the disk.
+type SyncFile<'a> = &'a dyn Fn(&File) -> io::Result<()>;
 
 /// Restores what `plan`, which was made for this `backup`, says.
 ///
@@ -107,15 +116,17 @@ pub async fn apply(
     steps: ApplySteps,
     ctx: &RestoreContext<'_>,
 ) -> Result<RestoreReport, RestoreError> {
-    let tools = Tools {
-        volume_of: &sk_core::fs::volume_info,
-        rename: &sk_core::fs::rename_new,
-        create_journal: &journal::create_file,
-        create_dir: &create_dir,
-        write: &|file, bytes| file.write_all(bytes),
-    };
-    apply_with(backup, plan, steps, ctx, &tools)
+    apply_with(backup, plan, steps, ctx, &TOOLS)
 }
+
+const TOOLS: Tools<'static> = Tools {
+    volume_of: &sk_core::fs::volume_info,
+    rename: &sk_core::fs::rename_new,
+    create_journal: &journal::create_file,
+    create_dir: &create_dir,
+    write: &|file, bytes| file.write_all(bytes),
+    sync: &File::sync_all,
+};
 
 fn create_dir(path: &Path) -> io::Result<()> {
     fs::create_dir(to_extended(path))
@@ -138,6 +149,7 @@ fn apply_with(
         restore_id: id,
         backup_id: backup.manifest.backup_id,
         owner: ctx.env.owner_tag(),
+        owner_names: report::names_tag(ctx.env),
         status: RestoreStatus::Running,
         started_at,
         finished_at: None,
@@ -155,6 +167,7 @@ fn apply_with(
         errors: Vec::new(),
         links: Vec::new(),
         interrupted_by: None,
+        rollback: None,
     };
 
     let dir = ctx.data_dir.join(RESTORES);
@@ -165,7 +178,7 @@ fn apply_with(
         .map_err(|e| journal_error(&journal_path, e))?;
     let report_path = dir.join(format!("{id}.json"));
     // Without an end: this is what a crash leaves.
-    write_report(&report_path, &report).map_err(|e| journal_error(&report_path, e))?;
+    write_report(&report_path, &report, tools.sync).map_err(|e| journal_error(&report_path, e))?;
 
     let mut stop = None;
     if steps.files {
@@ -188,7 +201,7 @@ fn apply_with(
     };
     report.interrupted_by = stop.and_then(|stop| stop.issue(ctx.env));
     report.finished_at = Some(OffsetDateTime::now_utc());
-    if let Err(e) = write_report(&report_path, &report) {
+    if let Err(e) = write_report(&report_path, &report, tools.sync) {
         // The files are restored, and the journal has them.
         report.status = RestoreStatus::Interrupted;
         let issue = report.interrupted_by.take();
@@ -199,11 +212,11 @@ fn apply_with(
 
 /// Replaces the report as a whole, so that a crash or a power loss leaves the old or the new
 /// one: the journal is of no use without it.
-fn write_report(path: &Path, report: &RestoreReport) -> io::Result<()> {
+fn write_report(path: &Path, report: &RestoreReport, sync: SyncFile<'_>) -> io::Result<()> {
     let temp = path.with_extension("json.tmp");
     let mut file = File::create(to_extended(&temp))?;
     file.write_all(&serde_json::to_vec_pretty(report)?)?;
-    file.sync_all()?;
+    sync(&file)?;
     drop(file);
     fs::rename(to_extended(&temp), to_extended(path))
 }

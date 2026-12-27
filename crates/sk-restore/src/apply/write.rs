@@ -11,6 +11,7 @@ use sk_core::path::to_extended;
 
 use super::files::{record, Draft, FilePhase, Stop, Written};
 use super::journal::{JournalAction, JournalRecord, JournalStatus, RecordId};
+use super::moves::{FileLook, Mover};
 use super::old_files::plain;
 use super::report::RestoreErrorCode;
 use super::retry::{code_of, is_locked, retry};
@@ -174,7 +175,7 @@ impl FilePhase<'_> {
                 // A new file replaces nothing: it is not worth the time (§4.3).
                 draft.is_synced = record.action == JournalAction::Overwrite;
                 let synced = match draft.is_synced {
-                    true => file.sync_all(),
+                    true => (self.tools.sync)(&file),
                     false => Ok(()),
                 };
                 return Ok(synced.err().map(|e| self.write_failed(folder, &e)));
@@ -209,7 +210,7 @@ impl FilePhase<'_> {
 
     /// Gives the temporary file its final name. Nothing is there, or it is not replaced.
     fn put(&mut self, temp: &Path, real: &Path, folder: &Path) -> Written {
-        match self.rename_new_file(temp, real) {
+        match self.mover().rename_waiting(temp, real) {
             Ok(()) => Written::Done,
             Err(e) if e.kind() == ErrorKind::AlreadyExists => Written::Changed,
             Err(e) => match self.check_folder(folder) {
@@ -219,26 +220,12 @@ impl FilePhase<'_> {
         }
     }
 
-    /// Moves a file; neither path may have a link. That is checked before every attempt: a
-    /// folder that became a link would lead the file to another place.
-    fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
-        for path in [from, to] {
-            let folder = path.parent().unwrap_or(path);
-            if self.guard.real_now(folder)? != *folder {
-                return Err(io::Error::other("its folder is another one now"));
-            }
+    fn mover(&self) -> Mover<'_> {
+        Mover {
+            guard: &self.guard,
+            rename: self.tools.rename,
+            retry_locked: &self.ctx.retry_locked,
         }
-        (self.tools.rename)(from, to)
-    }
-
-    /// Virus scanners hold new files for a moment. This cannot be cancelled: the old file may
-    /// be away.
-    fn rename_new_file(&self, from: &Path, to: &Path) -> io::Result<()> {
-        let is_temporary = |e: &io::Error| is_locked(e) || e.kind() == ErrorKind::PermissionDenied;
-        let policy = &self.ctx.retry_locked;
-        let rename = || self.rename(from, to);
-        retry(policy, None, is_temporary, rename)
-            .unwrap_or_else(|| Err(ErrorKind::Interrupted.into()))
     }
 
     /// Moves the old file away and puts the temporary one in its place. The journal is on the
@@ -281,12 +268,14 @@ impl FilePhase<'_> {
             return Ok(Written::Changed);
         }
         let ctx = self.ctx;
+        let look = FileLook::of(&old);
         let moved = retry(&ctx.retry_locked, Some(&ctx.cancel), is_locked, || {
-            self.rename(&old, &copy)
+            self.mover().rename(&old, &copy)
         });
         match moved {
             None => return Err(Stop::Cancelled),
-            Some(Ok(())) => {}
+            // It is kept as it was: a rollback brings back what it has now.
+            Some(Ok(())) => look.put_back(&copy),
             Some(Err(e)) if e.kind() == ErrorKind::NotFound => return Ok(Written::Changed),
             Some(Err(e)) if is_locked(&e) => return Ok(failed(&e)),
             Some(Err(e)) => {
@@ -294,11 +283,14 @@ impl FilePhase<'_> {
                 return Ok(changed.unwrap_or_else(|| self.save_failed(folder, &e)));
             }
         }
-        let Err(e) = self.rename_new_file(temp, real) else {
+        let Err(e) = self.mover().rename_waiting(temp, real) else {
             return Ok(Written::Done);
         };
-        match self.rename_new_file(&copy, &old) {
-            Ok(()) => Ok(self.write_failed(folder, &e)),
+        match self.mover().rename_waiting(&copy, &old) {
+            Ok(()) => {
+                look.put_back(&old);
+                Ok(self.write_failed(folder, &e))
+            }
             Err(back) => Ok(Written::OldFileMoved(format!(
                 "{e}; {back}; the old file is {}",
                 plain(&copy).display()

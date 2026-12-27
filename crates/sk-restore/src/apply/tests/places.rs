@@ -217,3 +217,40 @@ fn every_restore_has_its_own_folder() {
     let home = pc.env.known_folder(KnownFolder::Home).unwrap();
     assert_eq!(fs::read_dir(home.join(OLD_FILES)).unwrap().count(), 3);
 }
+
+/// A rollback could not tell a file restored there from the only copy of a file of the user, so
+/// the plan and the restore refuse it.
+#[test]
+fn nothing_is_restored_into_the_folder_for_old_files() {
+    for folder in [OLD_FILES, ".SaveKeeper-Restore-Backup"] {
+        let mut pc = Pc::new();
+        pc.save(ID, "a.txt", "saved");
+        let backup = pc.open();
+        let home = pc.env.known_folder(KnownFolder::Home).unwrap();
+        let root = home.join(folder).join("20260101-000000");
+        let mut opts = options(S::Overwrite);
+        opts.alt_roots.insert(id(ID), root.clone());
+        let plan = pc.try_plan(&backup, &opts).unwrap();
+        let reason = crate::BlockReason::ProtectedLocation;
+        assert_eq!(
+            plan.findings[0].status,
+            crate::PlanStatus::Blocked { reason }
+        );
+        Runner::new(&pc).run(&backup, &plan);
+        assert!(!root.exists());
+    }
+
+    // After the plan the folder has become a link to it.
+    let mut pc = Pc::new();
+    pc.save(ID, "sub/a.txt", "saved");
+    let backup = pc.open();
+    let plan = pc.try_plan(&backup, &options(S::Overwrite)).unwrap();
+    let home = pc.env.known_folder(KnownFolder::Home).unwrap();
+    let old_files = home.join(OLD_FILES);
+    fs::create_dir_all(&old_files).unwrap();
+    fs::create_dir_all(pc.at("")).unwrap();
+    link_folder(&pc.at("sub"), &old_files);
+    let report = Runner::new(&pc).run(&backup, &plan);
+    assert_eq!(codes(&report), [Code::ProtectedLocation]);
+    assert_eq!(fs::read_dir(old_files).unwrap().count(), 0);
+}

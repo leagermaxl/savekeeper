@@ -19,9 +19,9 @@ use crate::plan::ActionCount;
 use crate::OpenedBackup;
 
 /// Locked files checked for their processes between two checks of `cancel`.
-const LOCKERS_BATCH: usize = 16;
+pub(super) const LOCKERS_BATCH: usize = 16;
 /// Bytes of one file between two progress events.
-const STEP_BYTES: u64 = 8 << 20;
+pub(super) const STEP_BYTES: u64 = 8 << 20;
 
 /// The part of the report about files.
 pub(super) struct Outcome<'a> {
@@ -128,21 +128,11 @@ impl<'a> Outcome<'a> {
                 return;
             }
             let paths: Vec<PathBuf> = batch.iter().map(|(_, path)| path.clone()).collect();
-            let Ok(found) = find_lockers(&paths) else {
-                continue;
-            };
-            for ((index, _), (_, processes)) in batch.iter().zip(found) {
+            for ((index, _), processes) in batch.iter().zip(holders(&paths)) {
                 let Some(issue) = self.errors.get_mut(*index) else {
                     continue;
                 };
-                issue.processes = processes
-                    .into_iter()
-                    .map(|process| LockedProcess {
-                        name: process.name,
-                        pid: process.pid,
-                        app_name: process.app_name,
-                    })
-                    .collect();
+                issue.processes = processes;
                 let id = issue.finding_id.clone();
                 let all = id.and_then(|id| self.not_restored.get_mut(&(id, issue.code)));
                 if let Some(all) = all {
@@ -170,6 +160,19 @@ impl<'a> Outcome<'a> {
         report.errors = self.errors;
         report.links = self.links;
     }
+}
+
+/// The processes that hold each of `paths`; nothing if they cannot be found out.
+pub(super) fn holders(paths: &[PathBuf]) -> impl Iterator<Item = Vec<LockedProcess>> {
+    let found = find_lockers(paths).unwrap_or_default().into_iter();
+    found.map(|(_, processes)| {
+        let processes = processes.into_iter().map(|process| LockedProcess {
+            name: process.name,
+            pid: process.pid,
+            app_name: process.app_name,
+        });
+        processes.collect()
+    })
 }
 
 /// An issue of the whole restore.

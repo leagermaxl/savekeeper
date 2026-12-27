@@ -9,6 +9,7 @@ use std::path::{Component, Path, PathBuf};
 use sk_core::env::{Environment, KnownFolder};
 use sk_core::path::{starts_with_ci, to_extended, PathSet};
 
+use crate::apply::is_in_old_files;
 use crate::plan::BlockReason;
 
 /// Longest path of Windows, in UTF-16 units.
@@ -145,6 +146,20 @@ impl<'a> Guard<'a> {
     /// Finds out where `folder` is now, and whether a file `name` in it, or the folder itself,
     /// may be written. Nothing is remembered: since the plan a folder may have become a link.
     pub fn look(&self, folder: &Path, name: Option<&OsStr>) -> Result<Spot, BlockReason> {
+        self.look_with(folder, name, &|path| self.is_protected(path))
+    }
+
+    /// The same for a replaced file that a rollback takes from the folder for old files.
+    pub fn look_old_file(&self, folder: &Path, name: &OsStr) -> Result<Spot, BlockReason> {
+        self.look_with(folder, Some(name), &|path| self.is_system(&trimmed(path)))
+    }
+
+    fn look_with(
+        &self,
+        folder: &Path,
+        name: Option<&OsStr>,
+        is_protected: &dyn Fn(&Path) -> bool,
+    ) -> Result<Spot, BlockReason> {
         let mut missing = Vec::new();
         for ancestor in folder.ancestors().filter(|a| !a.as_os_str().is_empty()) {
             match self.disk.canonical(ancestor) {
@@ -156,7 +171,7 @@ impl<'a> Guard<'a> {
                         None => folder,
                     };
                     let (written, real) = (folder.to_path_buf(), spot.folder());
-                    let is_protected = |path| self.is_protected(&with_name(path));
+                    let is_protected = |path| is_protected(&with_name(path));
                     return if is_protected(written) || is_protected(real) {
                         Err(BlockReason::ProtectedLocation)
                     } else {
@@ -199,7 +214,11 @@ impl<'a> Guard<'a> {
 
     fn is_protected(&self, path: &Path) -> bool {
         let path = trimmed(path);
-        self.system.covers(&path) || (self.programs.covers(&path) && !self.launchers.covers(&path))
+        is_in_old_files(&path) || self.is_system(&path)
+    }
+
+    fn is_system(&self, path: &Path) -> bool {
+        self.system.covers(path) || (self.programs.covers(path) && !self.launchers.covers(path))
     }
 
     /// `path` with its folder as it really is.

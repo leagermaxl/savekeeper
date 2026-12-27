@@ -165,6 +165,17 @@ pub fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
     crate::win::fs::rename_new(from, to)
 }
 
+/// Deletes the file or the empty folder that `file` is open on (SPEC-13 §4.3: rollback).
+///
+/// On Windows it is deleted by the handle (`SetFileInformationByHandle`), not by the path: what
+/// was read through `file` is what goes away, even if something else has got its name. The
+/// handle needs the `DELETE` access; the name is free when it is closed. A read-only file is
+/// `PermissionDenied`, a folder that is not empty `DirectoryNotEmpty`. Outside Windows this
+/// deletes what is at `path`.
+pub fn remove_open(file: &std::fs::File, path: &Path) -> std::io::Result<()> {
+    crate::win::fs::remove_open(file, path)
+}
+
 /// The volume that holds a folder (SPEC-10 §4.6: backup target estimate).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VolumeInfo {

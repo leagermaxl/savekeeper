@@ -69,6 +69,10 @@ pub enum RestoreError {
         #[source]
         source: io::Error,
     },
+    /// The restore was made on another computer or by another user: its journal says nothing
+    /// about the files here.
+    #[error("the restore was made on another computer or by another user")]
+    OtherComputer,
     /// The user stopped the operation (`PlanOptions::cancel`).
     #[error("cancelled")]
     Cancelled,

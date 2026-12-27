@@ -18,12 +18,12 @@ pub(super) fn is_locked(e: &io::Error) -> bool {
 
 /// Runs `op` again while `is_temporary` says so. Without `cancel` it cannot be stopped.
 /// `None` if it was cancelled.
-pub(super) fn retry(
+pub(super) fn retry<T>(
     policy: &RetryPolicy,
     cancel: Option<&CancellationToken>,
     is_temporary: fn(&io::Error) -> bool,
-    mut op: impl FnMut() -> io::Result<()>,
-) -> Option<io::Result<()>> {
+    mut op: impl FnMut() -> io::Result<T>,
+) -> Option<io::Result<T>> {
     let mut attempt = 0;
     loop {
         match op() {

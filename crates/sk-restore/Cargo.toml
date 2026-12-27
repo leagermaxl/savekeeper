@@ -31,7 +31,10 @@ zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }
 [dev-dependencies]
 # Real backups made with `run_backup`.
 async-trait.workspace = true
+# The profile `gamer`, saved through the real file system.
+sk-scan.workspace = true
 sk-system.workspace = true
+sk-testkit.workspace = true
 tempfile.workspace = true
 time = { workspace = true, features = ["macros"] }
 tokio = { workspace = true, features = ["macros", "rt", "sync"] }

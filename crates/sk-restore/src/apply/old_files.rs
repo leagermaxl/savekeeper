@@ -108,6 +108,32 @@ impl<'a> OldFiles<'a> {
     }
 }
 
+/// Whether `copy` is a path that [`OldFiles::place`] gives to a file in `folder`: a rollback
+/// takes files from nowhere else, whatever the journal says.
+pub(super) fn is_copy_of(copy: &Path, folder: &Path) -> bool {
+    let relative = relative(folder);
+    let Some(copy_folder) = copy.parent().filter(|copy| copy.ends_with(&relative)) else {
+        return false;
+    };
+    let mut above = copy_folder
+        .components()
+        .rev()
+        .skip(relative.components().count());
+    let time = above.next();
+    matches!(time, Some(Component::Normal(_))) && above.next().is_some_and(is_old_files)
+}
+
+/// Whether `path` is the folder for old files or in it. Nothing is restored there: a rollback
+/// could not tell it from the only copy of a file of the user.
+pub(crate) fn is_in_old_files(path: &Path) -> bool {
+    path.components().any(is_old_files)
+}
+
+/// The user may have written the name in another case.
+fn is_old_files(component: Component<'_>) -> bool {
+    matches!(component, Component::Normal(name) if name.eq_ignore_ascii_case(OLD_FILES))
+}
+
 /// `C:\Users\max\a.txt` → `C\Users\max\a.txt`, so that no two files get one place.
 fn relative(real: &Path) -> PathBuf {
     let mut relative = PathBuf::new();
@@ -160,6 +186,26 @@ mod tests {
             (r"\\?\Volume{0-1}\a", r"Volume{0-1}\a"),
         ] {
             assert_eq!(relative(Path::new(path)), Path::new(expected));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn copies_are_recognized() {
+        let folder = Path::new(r"D:\Games\x");
+        for (copy, expected) in [
+            (r"D:\.savekeeper-restore-backup\2026\D\Games\x\a.txt", true),
+            (
+                r"C:\u\.savekeeper-restore-backup\2026\D\Games\x\a.txt",
+                true,
+            ),
+            (r"D:\.savekeeper-restore-backup\2026\D\Games\a.txt", false),
+            (r"D:\.savekeeper-restore-backup\D\Games\x\a.txt", false),
+            (r"D:\.SaveKeeper-Restore-Backup\2026\D\Games\x\a.txt", true),
+            (r"D:\other\2026\D\Games\x\a.txt", false),
+            (r"D\Games\x\a.txt", false),
+        ] {
+            assert_eq!(is_copy_of(Path::new(copy), folder), expected, "{copy}");
         }
     }
 

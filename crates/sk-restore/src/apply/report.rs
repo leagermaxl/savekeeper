@@ -2,10 +2,12 @@
 
 use serde::{Deserialize, Serialize};
 use sk_backup::LockedProcess;
+use sk_core::env::Environment;
 use sk_core::model::FindingId;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::rollback::RollbackSummary;
 use crate::plan::{BlockReason, EntryProblem};
 
 /// Result of [`apply`](crate::apply). Folders of the user in paths are tokens
@@ -19,6 +21,10 @@ pub struct RestoreReport {
     pub backup_id: Uuid,
     /// Tag of this computer and user (`Environment::owner_tag`).
     pub owner: Option<String>,
+    /// Hash of the names of the computer and the user: they are compared if the SID is not
+    /// known. `None` if a name was not known either.
+    #[serde(default)]
+    pub owner_names: Option<String>,
     /// How it ended.
     pub status: RestoreStatus,
     /// Start.
@@ -44,11 +50,35 @@ pub struct RestoreReport {
     pub links: Vec<SkippedLink>,
     /// Why the restore has the status [`RestoreStatus::Interrupted`].
     pub interrupted_by: Option<RestoreIssue>,
+    /// The rollback; `None` if there was none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rollback: Option<RollbackSummary>,
 }
 
 impl RestoreReport {
     /// Longest list of files in a report.
     pub const SHOWN: usize = 1000;
+
+    /// Whether the restore was made on this computer by this user.
+    pub(super) fn is_of(&self, env: &Environment) -> bool {
+        match (&self.owner, env.owner_tag()) {
+            (Some(owner), Some(now)) => *owner == now,
+            _ => self.owner_names.is_some() && self.owner_names == names_tag(env),
+        }
+    }
+}
+
+/// Tag of the names of the computer and the user, made like `Environment::owner_tag`.
+/// `None` if one of them is not known: an empty name is the same everywhere.
+pub(super) fn names_tag(env: &Environment) -> Option<String> {
+    let (computer, user) = (&env.machine_name, &env.user_name);
+    if computer.trim().is_empty() || user.trim().is_empty() {
+        return None;
+    }
+    let text = format!("savekeeper-owner-names-v1\n{computer}\n{user}");
+    let mut tag = blake3::hash(text.as_bytes()).to_hex().to_string();
+    tag.truncate(16);
+    Some(tag)
 }
 
 /// How a restore ended.
@@ -158,9 +188,13 @@ pub enum RestoreErrorCode {
     /// The old file is saved, but neither the new one could take its place nor the old one
     /// return there. The journal has the path of the old one.
     OldFileMoved,
+    /// Rollback: the saved old file is not there any more, so the restored one stays.
+    OldFileMissing,
+    /// Rollback: the file is only in the cloud, so it cannot be compared without a download.
+    CloudOnly,
     /// The backup cannot be read any more: its drive was removed.
     BackupUnavailable,
-    /// The journal cannot be written.
+    /// The journal cannot be written, or a record in it is not one that a restore writes.
     JournalFailed,
     /// Any other error of the OS.
     Io,

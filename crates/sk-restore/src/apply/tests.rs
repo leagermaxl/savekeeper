@@ -29,16 +29,18 @@ mod stops;
 mod windows;
 
 /// Restores a [`Pc`], with hooks.
-struct Runner<'a> {
+pub(super) struct Runner<'a> {
     pc: &'a Pc,
-    cancel: CancellationToken,
+    pub cancel: CancellationToken,
     /// Called before every move; an error is its result.
-    before_move: &'a dyn Fn(&Path, &Path) -> io::Result<()>,
+    pub before_move: &'a dyn Fn(&Path, &Path) -> io::Result<()>,
     /// Number of lines the journal takes.
-    journal_lines: usize,
+    pub journal_lines: usize,
+    /// The program ends when they are used up; `true` if the last one is written before.
+    pub journal_crash: Option<bool>,
     /// Called before a part of a content is written, and before a folder for old files is
     /// created; an error is its result.
-    before_write: &'a dyn Fn() -> io::Result<()>,
+    pub before_write: &'a dyn Fn() -> io::Result<()>,
     before_dir: &'a dyn Fn(&Path) -> io::Result<()>,
     events: RefCell<Option<UnboundedReceiver<Event>>>,
 }
@@ -47,26 +49,35 @@ struct Runner<'a> {
 struct LimitedLines {
     file: Box<dyn Lines>,
     left: usize,
+    crash: Option<bool>,
 }
 
 impl Lines for LimitedLines {
     fn write(&mut self, line: &[u8]) -> io::Result<()> {
+        if let (0, Some(is_written)) = (self.left, self.crash) {
+            if is_written {
+                self.file.write(line)?;
+            }
+            panic!("crash");
+        }
         self.left = self.left.checked_sub(1).ok_or(io::ErrorKind::StorageFull)?;
         self.file.write(line)
     }
 
     fn sync(&self) -> io::Result<()> {
-        self.file.sync()
+        // Slow on a busy disk, and no test takes the power away.
+        Ok(())
     }
 }
 
 impl<'a> Runner<'a> {
-    fn new(pc: &'a Pc) -> Self {
+    pub fn new(pc: &'a Pc) -> Self {
         Self {
             pc,
             cancel: CancellationToken::new(),
             before_move: &|_, _| Ok(()),
             journal_lines: usize::MAX,
+            journal_crash: None,
             before_write: &|| Ok(()),
             before_dir: &|_| Ok(()),
             events: RefCell::default(),
@@ -77,7 +88,7 @@ impl<'a> Runner<'a> {
         data_dir(self.pc)
     }
 
-    fn run(&self, backup: &OpenedBackup, plan: &RestorePlan) -> RestoreReport {
+    pub fn run(&self, backup: &OpenedBackup, plan: &RestorePlan) -> RestoreReport {
         let steps = ApplySteps {
             files: true,
             ..Default::default()
@@ -116,6 +127,7 @@ impl<'a> Runner<'a> {
                 Ok(Box::new(LimitedLines {
                     file: create_file(path)?,
                     left: self.journal_lines,
+                    crash: self.journal_crash,
                 }))
             },
             create_dir: &|path| {
@@ -126,16 +138,17 @@ impl<'a> Runner<'a> {
                 (self.before_write)()?;
                 file.write_all(bytes)
             },
+            sync: &|_| Ok(()),
         };
         apply_with(backup, plan, steps, &ctx, &tools).unwrap()
     }
 }
 
-fn data_dir(pc: &Pc) -> PathBuf {
+pub(super) fn data_dir(pc: &Pc) -> PathBuf {
     pc.dir.path().join("data")
 }
 
-fn options(strategy: S) -> PlanOptions {
+pub(super) fn options(strategy: S) -> PlanOptions {
     PlanOptions {
         default_strategy: strategy,
         ..Default::default()
@@ -143,7 +156,7 @@ fn options(strategy: S) -> PlanOptions {
 }
 
 /// Plans and restores.
-fn restore(pc: &Pc, strategy: S) -> RestoreReport {
+pub(super) fn restore(pc: &Pc, strategy: S) -> RestoreReport {
     let backup = pc.open();
     let plan = pc.try_plan(&backup, &options(strategy)).unwrap();
     let report = Runner::new(pc).run(&backup, &plan);
@@ -151,13 +164,13 @@ fn restore(pc: &Pc, strategy: S) -> RestoreReport {
     report
 }
 
-fn check_no_temp_files(pc: &Pc) {
+pub(super) fn check_no_temp_files(pc: &Pc) {
     for (path, ..) in snapshot(pc.dir.path()) {
         assert!(!path.to_string_lossy().contains(".sk-tmp"), "{path:?}");
     }
 }
 
-fn log(pc: &Pc, report: &RestoreReport) -> RestoreLog {
+pub(super) fn log(pc: &Pc, report: &RestoreReport) -> RestoreLog {
     RestoreLog::read(&data_dir(pc), report.restore_id).unwrap()
 }
 
@@ -169,13 +182,13 @@ fn log_after_crash(pc: &Pc) -> RestoreLog {
     RestoreLog::read(&data_dir(pc), id).unwrap()
 }
 
-fn read(path: impl AsRef<Path>) -> String {
+pub(super) fn read(path: impl AsRef<Path>) -> String {
     let path = path.as_ref();
     fs::read_to_string(to_extended(path)).unwrap_or_else(|e| panic!("{path:?}: {e}"))
 }
 
 /// `created, overwritten, renamed, skipped, identical, failed`.
-fn counts(report: &RestoreReport) -> [u64; 6] {
+pub(super) fn counts(report: &RestoreReport) -> [u64; 6] {
     let files = &report.files;
     [
         files.created,
@@ -198,7 +211,7 @@ fn not_restored(report: &RestoreReport) -> Vec<(FindingId, Code, u64)> {
     all
 }
 
-fn codes(report: &RestoreReport) -> Vec<Code> {
+pub(super) fn codes(report: &RestoreReport) -> Vec<Code> {
     report.errors.iter().map(|issue| issue.code).collect()
 }
 

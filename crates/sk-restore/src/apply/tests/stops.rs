@@ -248,6 +248,7 @@ fn without_a_data_folder_nothing_is_changed() {
         rename: &|_, _| panic!("a move"),
         create_journal: &create_file,
         create_dir: &|_| panic!("a folder"),
+        sync: &|_| Ok(()),
         write: &|_, _| panic!("a content"),
     };
     let steps = ApplySteps {

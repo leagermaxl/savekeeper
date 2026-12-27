@@ -33,6 +33,9 @@ pub const GRAPH: &[(&str, &[&str])] = &[
     ("sk-testkit", &["sk-core", "sk-scan"]),
 ];
 
+/// Edges that SPEC-01 §4.2 allows only as dev-dependencies.
+pub const DEV_EDGES: &[(&str, &str)] = &[("sk-restore", "sk-scan")];
+
 /// Test infrastructure: any crate may use it, but only as a dev-dependency.
 pub const TESTKIT: &str = "sk-testkit";
 
