@@ -3,6 +3,7 @@
 //! [`Environment`]. Used by [`FakeProfile`](crate::FakeProfile) and
 //! `cargo xtask fixtures`.
 
+use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufWriter, Write};
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -110,7 +111,7 @@ pub(crate) fn materialize(
     };
     let env = environment(&spec, dest)?;
     match cached {
-        Some(dir) => copy_tree(&dir, dest)?,
+        Some(dir) => copy_tree(&dir, dest, &described_attributes(&env, dest, &items)?)?,
         None => generate(&env, dest, &items, &samples)?,
     }
     apply_mtimes(&env, dest, &items)?;
@@ -301,9 +302,35 @@ fn copied_attributes(_: &fs::Metadata) -> u32 {
     0
 }
 
-/// Copies folders and files with their contents and (on Windows) attributes;
-/// modification times are not copied.
-pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
+/// Attributes given by `attrs`, by the path of the file under `root`. A cache
+/// restored in CI has lost them: `actions/cache` packs files with tar.
+fn described_attributes(
+    env: &Environment,
+    root: &Path,
+    items: &[Item],
+) -> Result<HashMap<PathBuf, u32>, String> {
+    let mut attributes = HashMap::new();
+    for item in items {
+        if let Item::File(file) = item {
+            if file.attrs.is_empty() {
+                continue;
+            }
+            if let Some(path) = file_path(env, root, file)? {
+                attributes.insert(path, win_attributes(&file.attrs));
+            }
+        }
+    }
+    Ok(attributes)
+}
+
+/// Copies folders and files with their contents and (on Windows) attributes,
+/// plus those that `attributes` has for the path of the copy; modification
+/// times are not copied.
+pub(crate) fn copy_tree(
+    from: &Path,
+    to: &Path,
+    attributes: &HashMap<PathBuf, u32>,
+) -> Result<(), String> {
     let entries = fs::read_dir(from).map_err(|e| format!("cannot read {}: {e}", from.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("cannot read {}: {e}", from.display()))?;
@@ -313,11 +340,12 @@ pub(crate) fn copy_tree(from: &Path, to: &Path) -> Result<(), String> {
             .map_err(|e| format!("cannot stat {}: {e}", src.display()))?;
         if meta.is_dir() {
             fs::create_dir(&dst).map_err(|e| format!("cannot create {}: {e}", dst.display()))?;
-            copy_tree(&src, &dst)?;
+            copy_tree(&src, &dst, attributes)?;
         } else if meta.is_file() {
             File::open(&src)
                 .and_then(|mut input| {
-                    let mut out = create_file(&dst, copied_attributes(&meta))?;
+                    let described = attributes.get(&dst).copied().unwrap_or(0);
+                    let mut out = create_file(&dst, copied_attributes(&meta) | described)?;
                     io::copy(&mut input, &mut out).map(drop)
                 })
                 .map_err(|e| format!("cannot copy {}: {e}", src.display()))?;

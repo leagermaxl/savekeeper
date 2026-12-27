@@ -183,7 +183,7 @@ tree:
     )
     .unwrap();
     let dest = tempfile::TempDir::new().unwrap();
-    copy_tree(src.root.path(), dest.path()).unwrap();
+    copy_tree(src.root.path(), dest.path(), &HashMap::new()).unwrap();
     assert_eq!(tree_hash(src.root.path()), tree_hash(dest.path()));
     let copy = dest.path().join("Users/user/a/b/old.txt");
     assert!(secs_from_now(&copy) < 60);
@@ -191,6 +191,27 @@ tree:
     assert!(dest.path().join("Users/user/Videos").is_dir());
     #[cfg(windows)]
     assert!(fs::metadata(&copy).unwrap().permissions().readonly());
+}
+
+/// `actions/cache` restores the fixture cache without hidden and system.
+#[cfg(windows)]
+#[test]
+fn attributes_lost_by_the_cache_are_set_again() {
+    use std::os::windows::fs::MetadataExt;
+    let plain = "tree:\n  - path: \"{DESKTOP}/desktop.ini\"\n    size: 10\n";
+    let src = FakeProfile::from_yaml(plain).unwrap();
+    let spec = ProfileSpec::parse(&format!("{plain}    attrs: [hidden, system]\n")).unwrap();
+    let items = spec
+        .items(OffsetDateTime::now_utc(), Format::Profile)
+        .unwrap();
+    let dest = tempfile::TempDir::new().unwrap();
+    let env = environment(&spec, dest.path()).unwrap();
+    let attributes = described_attributes(&env, dest.path(), &items).unwrap();
+    copy_tree(src.root.path(), dest.path(), &attributes).unwrap();
+    let copy = resolve(&env, dest.path(), "{DESKTOP}/desktop.ini").unwrap();
+    let meta = fs::metadata(copy).unwrap();
+    assert_eq!(meta.len(), 10);
+    assert_eq!(meta.file_attributes() & 0x7, 0x6);
 }
 
 #[test]
