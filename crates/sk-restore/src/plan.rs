@@ -5,6 +5,7 @@ pub(crate) mod claims;
 pub(crate) mod decide;
 pub(crate) mod folders;
 pub(crate) mod hash;
+pub(crate) mod registry;
 mod system;
 mod types;
 mod verify;
@@ -23,7 +24,7 @@ pub(crate) use types::Step;
 pub use types::{
     ActionCount, Conflict, ConflictKind, ConflictStrategy, EntryProblem, FailedEntry, FileAction,
     PlanActionsSummary, PlanOptions, PlanTotals, PlannedDrivers, PlannedFinding, PlannedProgram,
-    PlannedWifi, ProgramsPlan, RestorePlan,
+    PlannedRegistry, PlannedWifi, ProgramsPlan, RestorePlan,
 };
 
 /// Plans the restore of a backup to this computer. Only reads: nothing is created or changed
@@ -52,7 +53,7 @@ pub enum PlanStatus {
         reason: UnresolvedReason,
     },
     /// Files of it are damaged or missing in the backup ([`PlannedFinding::failed`],
-    /// FR-13-03). The others can be restored.
+    /// FR-13-03), or its registry file is, which is always checked. The others can be restored.
     Corrupted,
     /// It must not be restored there.
     Blocked {
@@ -84,7 +85,8 @@ pub enum UnresolvedReason {
 /// Why nothing may be written to a place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BlockReason {
-    /// The Windows folder, or Program Files without administrator rights (§4.2).
+    /// The Windows folder, or Program Files without administrator rights (§4.2). Of the
+    /// registry: policies, and a finding that has the whole hive (§4.4).
     ProtectedLocation,
     /// A registry hive other than `HKEY_CURRENT_USER` (§4.4).
     ForeignHive,
@@ -138,6 +140,12 @@ pub enum PlanWarning {
         /// Its running processes, lowercase names of the executables.
         processes: Vec<String>,
         /// Findings of the program that have something to restore.
+        findings: Vec<FindingId>,
+    },
+    /// These findings have registry keys whose values Windows may run as commands: autostart, or
+    /// what opens a file or a link.
+    StartsPrograms {
+        /// The findings.
         findings: Vec<FindingId>,
     },
     /// The files do not fit on a volume.

@@ -188,6 +188,7 @@ fn a_folder_record_deletes_only_empty_folders() {
         backup_copy: None,
         size: None,
         blake3: None,
+        backup_blake3: None,
         code: None,
     };
     let game = pc.at("");

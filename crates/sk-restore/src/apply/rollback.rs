@@ -7,7 +7,7 @@
 //! - At every moment an old file is in its own folder or in the one for old files.
 
 mod held;
-mod marks;
+pub(super) mod marks;
 mod undo;
 
 use std::cmp::Reverse;
@@ -102,8 +102,9 @@ struct Tools<'a> {
 /// not stop the others. Call this again after a crash, a stop or errors: it goes on. After
 /// [`RollbackStatus::Finished`] another call changes nothing.
 ///
-/// An error means that nothing was changed. The restore must not run any more. Registry keys,
-/// programs, Wi-Fi profiles and drivers are not touched.
+/// An error means that nothing was changed. The restore must not run any more. Registry keys are
+/// undone by [`rollback_registry`](crate::rollback_registry). Programs, Wi-Fi profiles and
+/// drivers are not touched.
 ///
 /// This blocks for long: call it on a thread for blocking work.
 pub async fn rollback_files(
@@ -182,7 +183,7 @@ fn rollback_with(
     Ok(result)
 }
 
-fn read_report(path: &Path, id: Uuid) -> Option<RestoreReport> {
+pub(super) fn read_report(path: &Path, id: Uuid) -> Option<RestoreReport> {
     let json = fs::read(to_extended(path)).ok()?;
     let report: RestoreReport = serde_json::from_slice(&json).ok()?;
     (report.restore_id == id).then_some(report)

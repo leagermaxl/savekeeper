@@ -37,14 +37,18 @@ pub struct RestoreReport {
     pub steps: StepResults,
     /// Numbers of files.
     pub files: FileCounts,
+    /// Numbers of registry keys.
+    #[serde(default)]
+    pub registry: RegistryCounts,
     /// The journal, relative to the data folder: `restores/<restore_id>.jsonl`.
     pub journal_path: String,
     /// Folders with the replaced files, one for each volume that has some.
     pub restore_backup_dirs: Vec<String>,
     /// What is not restored, by finding and reason; complete: `files.failed` and
-    /// `files.not_tried` together.
+    /// `files.not_tried` together, and the same of `registry`, with `files` = 0.
     pub not_restored: Vec<NotRestored>,
-    /// The first [`RestoreReport::SHOWN`] files of `files.failed`; the journal has all.
+    /// The first [`RestoreReport::SHOWN`] files of `files.failed` and keys of
+    /// `registry.failed`; the journal has all.
     pub errors: Vec<RestoreIssue>,
     /// The first [`RestoreReport::SHOWN`] links: they are only listed (§4.3).
     pub links: Vec<SkippedLink>,
@@ -53,6 +57,12 @@ pub struct RestoreReport {
     /// The rollback; `None` if there was none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rollback: Option<RollbackSummary>,
+    /// The rollback of the registry; `None` if there was none. `deleted` is always 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registry_rollback: Option<RollbackSummary>,
+    /// The keys that this rollback has left because they were changed after the restore.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub registry_kept_changed: Vec<String>,
 }
 
 impl RestoreReport {
@@ -156,6 +166,26 @@ pub struct FileCounts {
     pub without_metadata: u64,
 }
 
+/// Numbers of registry findings: a key, maybe with its subkeys.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct RegistryCounts {
+    /// Their values are set.
+    pub imported: u64,
+    /// The same values were there.
+    pub identical: u64,
+    /// They could not be restored.
+    pub failed: u64,
+    /// Nothing was tried: the key is blocked, or the restore ended before.
+    pub not_tried: u64,
+}
+
+impl RegistryCounts {
+    pub(super) fn tried(&self) -> u64 {
+        self.imported + self.identical + self.failed
+    }
+}
+
 /// Why something is not restored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -183,7 +213,8 @@ pub enum RestoreErrorCode {
     AccessDenied,
     /// The volume is full.
     InsufficientSpace,
-    /// The old file could not be saved, so it was not replaced (§4.3).
+    /// The old file, or the old values of a registry key, could not be saved, so nothing was
+    /// replaced (§4.3, §4.4).
     BackupCopyFailed,
     /// The old file is saved, but neither the new one could take its place nor the old one
     /// return there. The journal has the path of the old one.
@@ -192,6 +223,14 @@ pub enum RestoreErrorCode {
     OldFileMissing,
     /// Rollback: the file is only in the cloud, so it cannot be compared without a download.
     CloudOnly,
+    /// A policy of this computer forbids changes of the registry with `reg.exe`.
+    RegistryDisabled,
+    /// `reg.exe` cannot be started: it is missing or blocked.
+    RegistryToolMissing,
+    /// `reg.exe` has failed; a part of the values may be set.
+    RegistryImportFailed,
+    /// `reg.exe` did not end in time; a part of the values may be set.
+    RegistryTimeout,
     /// The backup cannot be read any more: its drive was removed.
     BackupUnavailable,
     /// The journal cannot be written, or a record in it is not one that a restore writes.
@@ -228,7 +267,7 @@ pub struct NotRestored {
     pub finding_id: FindingId,
     /// The reason.
     pub code: RestoreErrorCode,
-    /// Number of files.
+    /// Number of files; 0 for a registry key.
     pub files: u64,
     /// Names of the programs to close, sorted.
     pub processes: Vec<String>,

@@ -76,6 +76,9 @@ pub struct PlannedFinding {
     pub target_root: Option<PathBuf>,
     /// What to offer instead of the former folder (§4.2).
     pub suggested_root: Option<PathBuf>,
+    /// The registry key that gets the values, if this is a registry finding that was saved.
+    /// `strategy` has no effect on it.
+    pub registry: Option<PlannedRegistry>,
     /// What to do with files that exist and are different.
     pub strategy: ConflictStrategy,
     /// Numbers of files by action. A finding that has no place, or must not be restored,
@@ -88,6 +91,15 @@ pub struct PlannedFinding {
     pub failed: Vec<FailedEntry>,
     /// Every file and empty folder of the finding, in the order of the backup.
     pub(crate) entries: Vec<PlannedEntry>,
+}
+
+/// A registry key to restore.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlannedRegistry {
+    /// `HKCU\Software\…`.
+    pub key: String,
+    /// It exists here. Its values that the backup has too are replaced, others stay (§4.4).
+    pub exists: bool,
 }
 
 /// One file or empty folder.

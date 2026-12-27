@@ -24,6 +24,7 @@ use tokio::process::{Child, Command};
 use crate::error::ExportError;
 
 pub use decode::OutputEncoding;
+pub use runner::block_on;
 #[cfg(test)]
 pub(crate) use runner::FakeCmdRunner;
 pub(crate) use runner::{run_blocking, CmdRunner, SystemCmdRunner};

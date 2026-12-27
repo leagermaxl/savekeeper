@@ -250,6 +250,7 @@ fn without_a_data_folder_nothing_is_changed() {
         create_dir: &|_| panic!("a folder"),
         sync: &|_| Ok(()),
         write: &|_, _| panic!("a content"),
+        registry: &NoRegistry,
     };
     let steps = ApplySteps {
         files: true,

@@ -266,9 +266,11 @@ impl<'a> FilePhase<'a> {
         result
     }
 
-    pub fn finish(self, report: &mut RestoreReport) {
+    /// Fills the report and returns the journal for the next step.
+    pub fn finish(self, report: &mut RestoreReport) -> Journal {
         let old_files = self.old_files.folders();
         self.outcome.finish(report, old_files, &self.ctx.cancel);
+        self.journal
     }
 
     fn check_cancel(&self) -> Result<(), Stop> {
@@ -485,6 +487,7 @@ pub(super) fn record(
         target: PathBuf::from(plain(target).to_string_lossy().into_owned()),
         temp: None,
         backup_copy: None,
+        backup_blake3: None,
         size: None,
         blake3: None,
         code: None,

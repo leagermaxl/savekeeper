@@ -8,7 +8,7 @@
 use std::process::Command;
 
 use sk_core::model::RegHive;
-use sk_core::registry::{KeyState, RegData, RegValue, RegistryReader, SystemRegistry};
+use sk_core::registry::{ExactKey, KeyState, RegData, RegValue, RegistryReader, SystemRegistry};
 use sk_testkit::RegTestKey;
 
 /// A test key with values of each type and two subkeys.
@@ -207,4 +207,29 @@ fn values_lists_raw_values_of_each_type() {
         reg.values(RegHive::Hkcu, &format!(r"{}\NoSuchKey", key.subkey())),
         None
     );
+}
+
+#[test]
+fn exact_keys_have_no_other_spelling_and_lose_nothing() -> std::io::Result<()> {
+    let key = RegTestKey::new();
+    let long = "n".repeat(300);
+    let large = vec![7; 100_000];
+    key.set_raw_value(&long, 3, &large);
+    key.set_raw_value("Nul", 1, b"a\0\0\0b\0c");
+    key.set_raw_value("", 0, &[]);
+    key.key().create_subkey("a/b")?.0.set_value("in", &1u32)?;
+    key.key().create_subkey("c")?.0.create_subkey("d")?;
+    let open = |path: &str| ExactKey::open(RegHive::Hkcu, path);
+    let root = open(key.subkey())?.expect("the key is there");
+    assert_eq!(root.value(&long)?, Some((3, large)));
+    assert_eq!(root.value("NUL")?, Some((1, b"a\0\0\0b\0c".to_vec())));
+    assert_eq!(root.value("")?, Some((0, vec![])));
+    assert_eq!(root.value("none")?, None);
+    let below = |name: &str| open(&format!(r"{}\{name}", key.subkey()));
+    let slash = below("a/b")?.expect("the key is there");
+    assert_eq!(slash.value("in")?, Some((4, vec![1, 0, 0, 0])));
+    assert!(below(r"a\b")?.is_none());
+    assert!(below("c/d")?.is_none());
+    assert!(below(r"none\d")?.is_none());
+    Ok(())
 }

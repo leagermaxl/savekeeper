@@ -16,6 +16,7 @@ mod look;
 mod moves;
 mod old_files;
 mod outcome;
+mod registry;
 mod report;
 mod retry;
 mod rollback;
@@ -40,13 +41,17 @@ use crate::{OpenedBackup, RestoreError, RestorePlan};
 use files::{FilePhase, Stop};
 use journal::{Journal, Lines, RESTORES};
 use old_files::{CreateDir, OldFiles};
+use registry::access::{RegAccess, RegExe};
+use registry::files::RegFiles;
+use registry::RegistryPhase;
 
 pub(crate) use old_files::is_in_old_files;
 
 pub use journal::{JournalAction, JournalRecord, JournalStatus, RestoreLog};
+pub use registry::rollback::{rollback_registry, RegistryRollbackReport};
 pub use report::{
-    FileCounts, NotRestored, RestoreErrorCode, RestoreIssue, RestoreReport, RestoreStatus,
-    SkippedLink, StepResults, StepStatus,
+    FileCounts, NotRestored, RegistryCounts, RestoreErrorCode, RestoreIssue, RestoreReport,
+    RestoreStatus, SkippedLink, StepResults, StepStatus,
 };
 pub use rollback::{rollback_files, RollbackReport, RollbackStatus, RollbackSummary};
 
@@ -94,6 +99,7 @@ struct Tools<'a> {
     /// Adds a part of the content to a temporary file.
     write: &'a dyn Fn(&mut File, &[u8]) -> io::Result<()>,
     sync: SyncFile<'a>,
+    registry: &'a dyn RegAccess,
 }
 
 /// Waits until a file is on the disk.
@@ -107,7 +113,8 @@ type SyncFile<'a> = &'a dyn Fn(&File) -> io::Result<()>;
 /// the restore: they are in [`RestoreReport::status`], because the report is needed to undo
 /// what is done. An error means that nothing was changed.
 ///
-/// Only the files are restored yet; other requested steps are [`StepStatus::NotRun`].
+/// Files are restored first, then registry keys. After a stop the next step is not run. Other
+/// requested steps are not made yet: they are [`StepStatus::NotRun`].
 ///
 /// This blocks for long: call it on a thread for blocking work.
 pub async fn apply(
@@ -126,6 +133,7 @@ const TOOLS: Tools<'static> = Tools {
     create_dir: &create_dir,
     write: &|file, bytes| file.write_all(bytes),
     sync: &File::sync_all,
+    registry: &RegExe,
 };
 
 fn create_dir(path: &Path) -> io::Result<()> {
@@ -161,6 +169,7 @@ fn apply_with(
             drivers: requested(steps.drivers),
         },
         files: FileCounts::default(),
+        registry: RegistryCounts::default(),
         journal_path: format!("{RESTORES}/{id}.jsonl"),
         restore_backup_dirs: Vec::new(),
         not_restored: Vec::new(),
@@ -168,12 +177,14 @@ fn apply_with(
         links: Vec::new(),
         interrupted_by: None,
         rollback: None,
+        registry_rollback: None,
+        registry_kept_changed: Vec::new(),
     };
 
     let dir = ctx.data_dir.join(RESTORES);
     fs::create_dir_all(to_extended(&dir)).map_err(|e| journal_error(&dir, e))?;
     let journal_path = dir.join(format!("{id}.jsonl"));
-    let journal = (tools.create_journal)(&journal_path)
+    let mut journal = (tools.create_journal)(&journal_path)
         .map(Journal::new)
         .map_err(|e| journal_error(&journal_path, e))?;
     let report_path = dir.join(format!("{id}.json"));
@@ -186,13 +197,28 @@ fn apply_with(
         let old_files = OldFiles::new(tools.volume_of, tools.create_dir, home, stamp(started_at));
         let mut phase = FilePhase::new(backup, plan, ctx, tools, journal, old_files, id);
         let result = phase.run();
-        report.steps.files = match &result {
-            Ok(()) => StepStatus::Done,
-            Err(Stop::Cancelled) => StepStatus::Cancelled,
-            Err(_) => StepStatus::Failed,
-        };
-        phase.finish(&mut report);
+        report.steps.files = step_status(&result);
+        journal = phase.finish(&mut report);
         stop = result.err();
+    }
+    if steps.registry {
+        let mut phase = RegistryPhase {
+            backup,
+            ctx,
+            access: tools.registry,
+            sync: tools.sync,
+            files: RegFiles::new(ctx.data_dir, id),
+            journal,
+            counts: RegistryCounts::default(),
+            not_restored: Vec::new(),
+            errors: Vec::new(),
+        };
+        let result = phase.run(plan, stop.as_ref());
+        phase.finish(&mut report);
+        if stop.is_none() {
+            report.steps.registry = step_status(&result);
+            stop = result.err();
+        }
     }
     report.status = match stop {
         None => RestoreStatus::Finished,
@@ -208,6 +234,14 @@ fn apply_with(
         report.interrupted_by = issue.or_else(|| Stop::Journal(e).issue(ctx.env));
     }
     Ok(report)
+}
+
+fn step_status(result: &Result<(), Stop>) -> StepStatus {
+    match result {
+        Ok(()) => StepStatus::Done,
+        Err(Stop::Cancelled) => StepStatus::Cancelled,
+        Err(_) => StepStatus::Failed,
+    }
 }
 
 /// Replaces the report as a whole, so that a crash or a power loss leaves the old or the new

@@ -18,9 +18,10 @@ use sk_backup::{
     ManifestTarget,
 };
 use sk_core::env::{Environment, InstalledGame, KnownFolder};
-use sk_core::model::{FindingId, RegHive};
+use sk_core::model::FindingId;
 use sk_core::template::{PathTemplate, ResolveContext, Token};
 
+use crate::plan::registry::key_of;
 use crate::plan::{BlockReason, PlanStatus, UnresolvedReason};
 use guard::Disk;
 use steam::AccountChange;
@@ -152,17 +153,13 @@ impl<'a> Mapper<'a> {
     /// Where the files of `finding` go.
     pub fn finding(&mut self, finding: &ManifestFinding) -> MappedFinding {
         match &finding.target {
-            ManifestTarget::Registry {
-                hive: RegHive::Hklm,
-                ..
-            } => {
-                return MappedFinding::new(PlanStatus::Blocked {
-                    reason: BlockReason::ForeignHive,
+            ManifestTarget::Registry { .. } => {
+                return MappedFinding::new(match key_of(finding) {
+                    Some(Err(reason)) => PlanStatus::Blocked { reason },
+                    _ => PlanStatus::Ready,
                 })
             }
-            ManifestTarget::Registry { .. } | ManifestTarget::SystemExport { .. } => {
-                return MappedFinding::new(PlanStatus::Ready)
-            }
+            ManifestTarget::SystemExport { .. } => return MappedFinding::new(PlanStatus::Ready),
             ManifestTarget::FileSet { .. } | ManifestTarget::File { .. } => {}
         }
         if let Some(chosen) = self.alt_roots.get(&finding.id) {

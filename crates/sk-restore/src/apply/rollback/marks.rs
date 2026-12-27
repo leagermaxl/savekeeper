@@ -17,7 +17,7 @@ use super::super::journal::Lines;
 /// What became of one record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum Mark {
+pub(in crate::apply) enum Mark {
     /// The restored file is about to go and the old one to return. If the old one is not in
     /// its folder any more, it has returned.
     Returning,
@@ -46,16 +46,16 @@ struct Line {
 }
 
 /// Opens the file to add lines, and creates it if there is none.
-pub(super) type OpenLines<'a> = &'a dyn Fn(&Path) -> io::Result<Box<dyn Lines>>;
+pub(in crate::apply) type OpenLines<'a> = &'a dyn Fn(&Path) -> io::Result<Box<dyn Lines>>;
 
-pub(super) fn open_file(path: &Path) -> io::Result<Box<dyn Lines>> {
+pub(in crate::apply) fn open_file(path: &Path) -> io::Result<Box<dyn Lines>> {
     let mut options = OpenOptions::new();
     let options = options.append(true).create(true);
     Ok(Box::new(options.open(to_extended(path))?))
 }
 
 /// The marks of a restore.
-pub(super) struct Marks<'a> {
+pub(in crate::apply) struct Marks<'a> {
     path: PathBuf,
     open: OpenLines<'a>,
     lines: Option<Box<dyn Lines>>,

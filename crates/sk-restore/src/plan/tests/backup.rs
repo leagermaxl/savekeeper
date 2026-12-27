@@ -1,6 +1,7 @@
 //! The check of the backup, its exports, and running programs.
 
 use super::*;
+use crate::reg_file::tests::KEY;
 
 fn verified() -> PlanOptions {
     PlanOptions {
@@ -82,21 +83,23 @@ fn only_selected_files_are_checked() {
 fn registry_and_exports_are_checked() {
     let mut pc = Pc::new();
     pc.manifest["findings"] = json!([]);
-    let hash = blake3::hash(b"good").to_hex().to_string();
-    let target = json!({ "kind": "registry", "hive": "hkcu", "key": "X", "recursive": true });
+    let good = crate::reg_file::tests::file("\"a\"=\"b\"");
+    let evil: Vec<u8> = good.iter().rev().copied().collect();
+    let hash = blake3::hash(&good).to_hex().to_string();
+    let target = json!({ "kind": "registry", "hive": "hkcu", "key": KEY, "recursive": true });
     let export = json!({ "kind": "system_export", "exporter_id": "hosts", "params": {} });
     for (finding, target) in [(ID, target), (OTHER, export)] {
         pc.finding(finding, r"{DOCUMENTS}")["target"] = target;
     }
     let registry = &mut pc.manifest["findings"][0];
     registry["archive_path"] = json!(format!("registry/{ID}.reg"));
-    registry["size"] = json!(4);
+    registry["size"] = json!(good.len());
     registry["blake3"] = json!(hash);
     pc.push(
         "exports",
         json!({
             "finding_id": OTHER, "exporter_id": "hosts", "params": {},
-            "files": [{ "archive_path": "system/hosts/hosts", "size": 4, "blake3": hash }],
+            "files": [{ "archive_path": "system/hosts/hosts", "size": good.len(), "blake3": hash }],
             "status": "complete", "elevated": false
         }),
     );
@@ -104,9 +107,9 @@ fn registry_and_exports_are_checked() {
         fs::create_dir_all(pc.backup().join(folder)).unwrap();
     }
     let files = [format!("registry/{ID}.reg"), "system/hosts/hosts".into()];
-    for (content, status) in [("good", PlanStatus::Ready), ("evil", PlanStatus::Corrupted)] {
+    for (content, status) in [(good, PlanStatus::Ready), (evil, PlanStatus::Corrupted)] {
         for file in &files {
-            fs::write(pc.backup().join(file), content).unwrap();
+            fs::write(pc.backup().join(file), &content).unwrap();
         }
         let plan = pc.plan_with(&verified());
         let statuses: Vec<_> = plan.findings.iter().map(|f| f.status.clone()).collect();

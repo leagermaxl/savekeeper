@@ -8,7 +8,7 @@
 | Крейт(ы) | `sk-restore` (оркестрация — `sk-engine::RestoreJob`), экран в `app/` |
 | Зависит от | SPEC-01, SPEC-02, SPEC-06, SPEC-10, SPEC-11, SPEC-14 |
 | Используется в | — |
-| Последнее изменение | 2026-12-27 (T-13-05: §4.1 — `rollback_files`, `RollbackReport`; §4.3 — уточнения об откате; §4.6 — поле `rollback`); 2026-12-27 (T-13-04: §4.1 — `RestoreContext` в `apply`; §4.3, §4.6 — уточнения о записи файлов, журнале и отчёте); 2026-12-26 (T-13-03: §4.1 — отмена `plan`, `failed`, `strategy`, даты в `Conflict`; §4.2 — уточнения о плане; §4.7: строка о повреждённых файлах); 2026-12-26 (T-13-11: §4.1 — уточнения о `find_backups`, проверка конца zip и предел числа файлов в `open`); 2026-12-26 (T-13-02: §4.2 — уточнения о причинах, запрещённых местах, Steam, `{GAME_DIR}`, дисках и OneDrive; §4.1: `suggested_root`, состав `PlanWarning`; §4.7: строка об аккаунте Steam); 2026-12-26 (T-13-01: §4.1 — уточнения об `open`, `RestoreError`, `read_file`; NFR-13-02, §4.1, §4.7, §6, §8, T-13-11: `.zip.age` читается на лету, без расшифрованной копии на диске); 2026-12-25 (§3, §4.1, §4.3, §4.7, §5–§9: экран «Восстановление», поиск бэкапов, установка программ отдельно, откат не трогает изменённые файлы; новые T-13-11, T-13-12); 2026-12-24 (§4: драйверы из бэкапа на сетевом диске — SPEC-14 T-14-05); 2026-10-10 (§4.5, FR-13-11: профили Wi-Fi без `<sharedKey>`, если ключи не выгружались — SPEC-06 T-06-07); 2026-10-10 (FR-13-10: файл `winget.json`, как в SPEC-06 §4.3); 2026-10-03 (T-04-05: §4.2 — шаблон содержит конкретный id3 Steam); 2026-10-01 (закрыт вопрос по `environment.drives`: SPEC-02 §6) |
+| Последнее изменение | 2026-12-27 (T-13-06: §4.1 — `PlannedRegistry`, `rollback_registry`, `StartsPrograms`; §4.4, §4.6 — уточнения о реестре; §4.7: строка о командах в реестре); 2026-12-27 (T-13-05: §4.1 — `rollback_files`, `RollbackReport`; §4.3 — уточнения об откате; §4.6 — поле `rollback`); 2026-12-27 (T-13-04: §4.1 — `RestoreContext` в `apply`; §4.3, §4.6 — уточнения о записи файлов, журнале и отчёте); 2026-12-26 (T-13-03: §4.1 — отмена `plan`, `failed`, `strategy`, даты в `Conflict`; §4.2 — уточнения о плане; §4.7: строка о повреждённых файлах); 2026-12-26 (T-13-11: §4.1 — уточнения о `find_backups`, проверка конца zip и предел числа файлов в `open`); 2026-12-26 (T-13-02: §4.2 — уточнения о причинах, запрещённых местах, Steam, `{GAME_DIR}`, дисках и OneDrive; §4.1: `suggested_root`, состав `PlanWarning`; §4.7: строка об аккаунте Steam); 2026-12-26 (T-13-01: §4.1 — уточнения об `open`, `RestoreError`, `read_file`; NFR-13-02, §4.1, §4.7, §6, §8, T-13-11: `.zip.age` читается на лету, без расшифрованной копии на диске); 2026-12-25 (§3, §4.1, §4.3, §4.7, §5–§9: экран «Восстановление», поиск бэкапов, установка программ отдельно, откат не трогает изменённые файлы; новые T-13-11, T-13-12); 2026-12-24 (§4: драйверы из бэкапа на сетевом диске — SPEC-14 T-14-05); 2026-10-10 (§4.5, FR-13-11: профили Wi-Fi без `<sharedKey>`, если ключи не выгружались — SPEC-06 T-06-07); 2026-10-10 (FR-13-10: файл `winget.json`, как в SPEC-06 §4.3); 2026-10-03 (T-04-05: §4.2 — шаблон содержит конкретный id3 Steam); 2026-10-01 (закрыт вопрос по `environment.drives`: SPEC-02 §6) |
 
 ## 1. Цель
 
@@ -47,7 +47,7 @@
 - **FR-13-06** — Конфликты: цель существует. Классы: `identical` (тот же blake3 — пропуск без вопросов), `target_newer`, `target_older`, `type_mismatch` (файл/папка).
 - **FR-13-07** — Стратегии (глобально + переопределение на находку): `skip` (по умолчанию), `overwrite` (старый файл переносится в `.savekeeper-restore-backup/<timestamp>/` на том же диске, §4.3), `rename` (восстанавливаемый как `name (restored).ext`), `newer_wins` (по mtime).
 - **FR-13-08** — Выборочность: по находкам (чекбоксы как в SPEC-11 Results), с поиском.
-- **FR-13-09** — Реестр: перед `reg import` текущее состояние ветки экспортируется в `restore-backup/<timestamp>/registry/<id>.reg`. Импорт — `reg.exe import <file>`. HKLM-ветки не импортируются никогда (в бэкапе HKLM нет, но проверяем).
+- **FR-13-09** — Реестр: перед `reg import` прежние значения, которые он заменит, сохраняются в `restores/<restore_id>/registry/` (§4.4). Импорт — `reg.exe import <file>`. HKLM-ветки не импортируются никогда (в бэкапе HKLM нет, но проверяем).
 - **FR-13-10** — Программы: показывается список из `winget.json` с чекбоксами. `winget import --import-file <filtered.json> --accept-package-agreements --accept-source-agreements --disable-interactivity` запускается только после явного согласия. Пакеты без источника winget попадают в отчёт как «установить вручную» (ссылки текстом).
 - **FR-13-11** — Wi-Fi: `netsh wlan add profile filename="<xml>" user=current` для каждого выбранного профиля. Требуется служба WLAN (`wlansvc`). Если адаптера нет — `unavailable`.
 - **FR-13-12** — Драйверы: `pnputil /add-driver "<dir>\*.inf" /subdirs /install` через elevation-хелпер (SPEC-14 §4.5). Отказ UAC = `elevation_denied`.
@@ -93,7 +93,7 @@ pub struct RestorePlan {
     pub wifi: Vec<PlannedWifi>,
     pub drivers: Option<PlannedDrivers>,
     pub totals: PlanTotals,                       // bytes/files по действию
-    pub warnings: Vec<PlanWarning>,               // DifferentUser, DifferentDriveLetter, OneDriveMissing, OneDriveNew, SteamAccountChanged, IncompleteBackup, RunningApp{..}
+    pub warnings: Vec<PlanWarning>,               // DifferentUser, DifferentDriveLetter, OneDriveMissing, OneDriveNew, SteamAccountChanged, IncompleteBackup, RunningApp{..}, StartsPrograms{findings}
 }
 
 pub struct PlannedFinding {
@@ -102,6 +102,7 @@ pub struct PlannedFinding {
     pub target_root: Option<PathBuf>,              // всегда папка
     pub suggested_root: Option<PathBuf>,           // что предложить вместо прежней папки (§4.2)
     pub strategy: ConflictStrategy,                // действующая для находки
+    pub registry: Option<PlannedRegistry>,         // { key, exists } у находки реестра
     pub failed: Vec<FailedEntry>,                  // первые 200: повреждены, отсутствуют в бэкапе, запрещены
     pub actions: PlanActionsSummary,               // create N, overwrite N, skip N, rename N, identical N
     pub conflicts: Vec<Conflict>,                  // первые 200 для UI; полный список лениво (`plan_conflicts(id)`)
@@ -122,6 +123,7 @@ pub struct FoundBackup { pub path: PathBuf, pub size: u64, pub encrypted: bool, 
 pub fn find_backups(drives: &[DriveInfo], cancel: &CancellationToken) -> Vec<FoundBackup>; // новые первыми; у .age дата — из имени файла
 
 pub async fn rollback_files(log: &RestoreLog, ctx: &RestoreContext) -> Result<RollbackReport, RestoreError>;
+pub async fn rollback_registry(log: &RestoreLog, ctx: &RestoreContext) -> Result<RegistryRollbackReport, RestoreError>; // { status, restored, kept_changed, has_new, failed, errors }
 ```
 `ElevationBroker` — абстракция SPEC-14 §4.5 (запуск задачи в повышенном хелпере). В тестах мокается.
 - `find_backups` смотрит корень каждого `Fixed` и `Removable` диска и папки первого уровня, кроме `{WINDIR}` и Program Files. Кандидаты — `SaveKeeper-*.zip`, `*.zip.age` и папки с `manifest.json`. Из zip читается только манифест. Диск, не ответивший за 3 с, пропускается. `.partial` не показывается.
@@ -239,9 +241,24 @@ pub async fn rollback_files(log: &RestoreLog, ctx: &RestoreContext) -> Result<Ro
 - Старый файл сохраняет атрибуты и время создания и при замене, и при возврате. Сбой сразу после обратного переноса может оставить неверное время создания.
 
 ### 4.4 Реестр
-- Для каждого `registry/<id>.reg`: (1) `reg.exe export "HKCU\<key>" <restore-backup>/<id>.reg /y` (если ключ существует); (2) `reg.exe import <file>`.
+- Для каждого `registry/<id>.reg`: (1) прежние значения сохраняются в файл в data-dir (если ключ существует); (2) `reg.exe import <file>`.
 - Перед импортом `.reg` валидируется: только `HKEY_CURRENT_USER\...` в заголовках секций. Если есть другие ульи, файл отклоняется (`Blocked{reason:"foreign_hive"}`).
 - Откат реестра (опционально, кнопка): `reg import` сохранённого `.reg`. Ключи, созданные импортом и отсутствовавшие раньше, при откате не удаляются (ограничение, предупреждение).
+
+Уточнения (T-13-06):
+- `reg.exe` никогда не получает файл из бэкапа. Содержимое читается в память, сверяется с размером и blake3 из манифеста, разбирается, и программа пишет новый `.reg`: все данные — `hex(N):`, все ключи — внутри ключа находки. Пока идёт импорт, файл открыт так, что его нельзя изменить. Так возвращаются и строки с переносами, которые `reg.exe` выгружает, но сам импортировать не может.
+- Принимается только то, что пишут `reg export` и наш сериализатор. REGEDIT4, комментарии, лишние пробелы, `HKCU`, удаления, повторы ключей и значений, `REG_LINK`, ключ вне находки → `Corrupted`; другой улей → `Blocked { ForeignHive }`. Предел файла — 64 МиБ. Проверяется в `plan()` всегда и повторяется в `apply`.
+- `Software\Policies`, `…\CurrentVersion\Policies` и весь `HKCU` → `Blocked { ProtectedLocation }`. Места, откуда Windows запускает программы (`Run*`, `Software\Classes`, `Environment`, `Winlogon` и т. п.), не запрещены: их сохраняют и наши правила (`Software\Classes\vscode`). План предупреждает `StartsPrograms { findings }`.
+- Стратегия «Если файл уже есть» на реестр не действует: значения из бэкапа заменяют текущие, остальные остаются. Все значения уже такие → `identical`, импорта нет. Находки реестра не входят в `totals.findings`.
+- Прежнее состояние и импортированное — отдельные файлы в `restores/<restore_id>/registry/`. Имена строятся от номера записи журнала, а не от id находки: id из чужого бэкапа могли бы совпасть. Существующий файл не перезаписывается.
+- Прежнее и текущее состояние читается прямо из реестра (`sk_core::registry::ExactKey`), без `reg export`: он с кодом 0 молча теряет значения с именем от 256 символов и подключи от 255. Сохраняются только значения, которые импорт может заменить. Ошибка чтения — не «значения нет»: импорта нет (`access_denied` или `backup_copy_failed`), при откате находка — ошибка. После импорта значения читаются снова: установлены не все → `registry_import_failed`, запись остаётся `pending`. Символ `/` в имени подключа — часть имени, а не разделитель.
+- Находка с `recursive: false` сохраняется, сравнивается и возвращается без подключей: их содержимое на неё не влияет.
+- Порядок: прежние значения сброшены на диск → запись `pending` сброшена → импорт → `done`. Ключа не было → `backup_copy` нет. Не удалось сохранить → `backup_copy_failed`; нет доступа к ключу или подключу → `access_denied`; импорта в обоих случаях нет.
+- Начатому импорту после отмены даётся 5 с, затем он завершается; общий предел — 60 с. Запущенная программа → `app_running`.
+- Путь к импортируемому файлу длиннее 259 символов → `invalid_path`, ничего не меняется. Значение с переносом строки в имени импортировать нельзя → `registry_import_failed`.
+- Откат — отдельная `rollback_registry`. Возвращается не весь сохранённый файл, а только значения, где сейчас стоит восстановленное или значения нет. Изменённые после восстановления остаются, их ключи — в `kept_changed` (FR-13-19). Новые ключи и значения не удаляются: `has_new` → «Новые параметры в реестре останутся». Решает состояние реестра: после сбоя, отмены или ошибки откат можно повторить, после `finished` он ничего не меняет. Файлы из data-dir снова сверяются по blake3 и разбираются. Отметки — `restores/<id>.registry-rollback.jsonl`, `list_restores` их и подпапки пропускает.
+- `system/registry-user/*.reg` этим шагом не восстанавливается: у него `RestoreHint::Manual`.
+- Ограничения: в бэкапе `REG_SZ` обрезан на встроенном NUL (`reg export`); старые абсолютные пути внутри значений остаются как были; значение, которое программа изменила между чтением и импортом (доли секунды), заменяется, и его последняя версия не сохраняется.
 
 ### 4.5 Программы, Wi-Fi, драйверы
 - **winget:** проверка наличия `winget` (`winget --version`). Если нет, подсказка установить «App Installer» из Microsoft Store, путь отображается текстом. Фильтрация JSON по выбранным `PackageIdentifier`. Прогресс строится по stdout (`Found`, `Successfully installed`), парсинг best-effort. Итог по каждому пакету: installed / already_installed / failed (код).
@@ -269,6 +286,8 @@ pub async fn rollback_files(log: &RestoreLog, ctx: &RestoreContext) -> Result<Ro
 - Отмена, пропажа диска с бэкапом и сбой журнала — `Ok(report)`. `Err` из `apply` означает, что ничего не изменено.
 - Отчёт пишется в начале со статусом `running` и сбрасывается на диск до замены прежнего. Если он таким остался, восстановление прервано сбоем.
 - Коды `unresolved` и `cancelled`; счётчик `files.not_tried` — файлы находок без места или запрещённых и файлы, до которых не дошла очередь. Запланированные пропуски после остановки не перечисляются. Сумма `not_restored` = `failed` + `not_tried`.
+- Реестр (T-13-06): действие журнала `import_registry`, поле `backup_blake3`; в отчёте — `registry { imported, identical, failed, not_tried }` и `registry_rollback`. В `not_restored` у реестра `files` = 0. Коды: `registry_disabled`, `registry_tool_missing`, `registry_import_failed`, `registry_timeout`; после последних двух запись остаётся `pending`, часть значений могла записаться.
+- `registry_kept_changed` в отчёте — ключи, оставленные откатом реестра (нет, если пусто).
 - `owner_names` — хэш имён компьютера и пользователя, сравнивается при откате, если SID неизвестен (T-13-05).
 - Откат (T-13-05): поле `rollback` в отчёте — `status` (`running` | `finished` | `incomplete` | `cancelled`), `finished_at`, числа. «Вернули» — только `finished`, повторный вызов тогда ничего не меняет; иначе откат можно продолжить. Отметки о записях — `restores/<id>.rollback.jsonl`, журнал восстановления не меняется. Решает состояние диска, отметки лишь не дают повторному откату тронуть файлы более позднего восстановления. Не удалось записать отметку → откат продолжается: он может освободить место. `list_restores` этот файл пропускает.
 - Запрошенный, но не выполненный шаг — `not_run`, никогда `done`.
@@ -344,6 +363,7 @@ pub async fn rollback_files(log: &RestoreLog, ctx: &RestoreContext) -> Result<Ro
 | `OneDriveNew` | Здесь папки в OneDrive. Файлы вернутся туда. |
 | `DifferentDriveLetter` | Диск {{drive}}: сейчас другой. Проверьте, куда вернутся его файлы. |
 | `SteamAccountChanged` | Аккаунт Steam другой: файлы вернутся в {{to}}. |
+| `StartsPrograms` | Среди настроек есть команды, которые Windows может запускать: {{titles}}. Восстанавливайте их, только если это ваш бэкап. |
 | `InsufficientSpace` | На диске {{drive}}: не хватает {{size}}. («Восстановить» неактивна, пока выбрано больше) |
 
 *Программы*
@@ -479,9 +499,9 @@ async fn restore_close() -> Result<(), CmdError>;                               
 - [x] **T-13-03** — `plan()`: конфликты, стратегии, проверка хэшей, место на томах. *Зависит:* T-13-02.
 - [x] **T-13-04** — `apply(files)`: temp + rename, `.savekeeper-restore-backup`, атрибуты и время, журнал jsonl, копии заменённых файлов на том же диске (§4.3). *Зависит:* T-13-03.
 - [x] **T-13-05** — `rollback_files()`, правило FR-13-19. Тест `gamer` → `apply` → откат с `tree_hash` (§6). *Зависит:* T-13-04.
-- [ ] **T-13-06** — Реестр: экспорт текущего, валидация, `reg import`, откат. *Зависит:* T-13-03.
+- [x] **T-13-06** — Реестр: экспорт текущего, валидация, `reg import`, откат. *Зависит:* T-13-03.
 - [ ] **T-13-07** — Программы (winget фильтр + import + парсинг прогресса), Wi-Fi (netsh), драйверы (через `ElevationBroker`). *Зависит:* SPEC-06 §4.1, SPEC-14 T-14-05.
-- [ ] **T-13-08** — `sk-engine::RestoreJob` + CLI `restore --from <path> [--dry-run] [--strategy skip|overwrite|rename|newer] [--steps files,registry,...] [--verify]`. *Зависит:* T-13-04..07.
+- [ ] **T-13-08** — `sk-engine::RestoreJob` + CLI `restore --from <path> [--dry-run] [--strategy skip|overwrite|rename|newer] [--steps files,registry,...] [--verify]`. Заодно: ошибка `Io` от `import_registry` после запуска `reg.exe` должна оставлять запись `pending` (сейчас `failed`, и откат её пропустит). *Зависит:* T-13-04..07.
 - [ ] **T-13-09** — UI, шаги 1 и 2 (§4.7): выбор бэкапа, план, программы, команды до `restore_install_programs`. *Зависит:* T-13-08, T-13-11, T-11-07, T-11-10.
 - [ ] **T-13-10** — Golden-бэкапы v1 в `fixtures/backups/v1` и тест совместимости. *Зависит:* выпуск v0.1.0.
 - [x] **T-13-11** — `find_backups` (FR-13-20). *Зависит:* T-13-01, T-02-13. *Готово, когда:* тесты §6.

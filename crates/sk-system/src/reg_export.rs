@@ -6,6 +6,7 @@
 //! `reg.exe` cannot be used (blocked by policy, missing, not allowed to start), the own
 //! serializer of [`reg_file`] writes the same format (SPEC-06 §5, T-06-10).
 
+mod import;
 mod reg_file;
 #[cfg(test)]
 mod tests;
@@ -17,13 +18,15 @@ use std::sync::Arc;
 
 use sk_core::env::{Environment, KnownFolder};
 use sk_core::model::RegHive;
-use sk_core::registry::{normalize_key, KeyState, RegistryReader, SystemRegistry};
+use sk_core::registry::{normalize_key, KeyState, RegValue, RegistryReader, SystemRegistry};
 use sk_core::CancellationToken;
 
 use crate::cmd::{Cmd, CmdRunner, SystemCmdRunner};
 use crate::error::ExportError;
 use crate::exporter::ExportedFile;
 use crate::exporters::{describe_file, failure_text, write_file};
+
+pub use import::import_registry;
 
 /// Executable name of the registry console tool.
 pub(crate) const REG_EXE: &str = "reg.exe";
@@ -66,12 +69,28 @@ pub async fn export_registry(
     out_file: &Path,
     cancel: &CancellationToken,
 ) -> Result<ExportedFile, ExportError> {
-    let windir = std::env::var_os("SystemRoot")
-        .or_else(|| std::env::var_os("windir"))
-        .map(PathBuf::from);
+    let windir = system_windir();
     RegExport::system()
         .export(windir.as_deref(), hive, key, out_file, cancel)
         .await
+}
+
+/// The Windows folder of this computer, if the environment variables have it.
+fn system_windir() -> Option<PathBuf> {
+    let windir = std::env::var_os("SystemRoot").or_else(|| std::env::var_os("windir"));
+    windir.map(PathBuf::from)
+}
+
+/// The content of a `.reg` file (UTF-16LE with BOM) with these keys of `hive` and their values,
+/// for [`import_registry`]. [`RegData::Other`](sk_core::registry::RegData::Other) keeps the bytes
+/// of any type as they are.
+///
+/// `None` if a key or the name of a value has a line break: `.reg` cannot tell it apart from the
+/// end of the line.
+pub fn reg_keys_file(hive: RegHive, keys: &[(String, Vec<RegValue>)]) -> Option<Vec<u8>> {
+    Some(reg_file::encode_reg_file(&reg_file::serialize_keys(
+        hive, keys,
+    )?))
 }
 
 /// The content of a `.reg` file (UTF-16LE with BOM) with the values of `hive\key` alone,

@@ -35,7 +35,8 @@ pub struct JournalRecord {
     /// `archive_path` of the file or empty folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<String>,
-    /// Absolute path of the file, with the name it gets. A real path, without links.
+    /// Absolute path of the file, with the name it gets. A real path, without links. Of a
+    /// registry key: `HKEY_CURRENT_USER\Software\…`.
     pub target: PathBuf,
     /// The temporary file next to it. While the record is `pending` it may still exist.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -44,8 +45,14 @@ pub struct JournalRecord {
     /// may differ from it in case, or be its short name (`LONGNA~1.TXT`). So a rollback moves
     /// it into the folder of `target` under the name it has here. While the record is `pending` it may be at either
     /// path; without this field it was not touched.
+    ///
+    /// Of a registry key: the `.reg` file with its values before the restore, relative to the
+    /// data folder. Without this field there was no such key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub backup_copy: Option<PathBuf>,
+    /// BLAKE3 of the file `backup_copy`; only for registry keys.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_blake3: Option<String>,
     /// Size of the restored content.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<u64>,
@@ -69,6 +76,9 @@ pub enum JournalAction {
     Overwrite,
     /// A new file under another name than the saved one.
     Rename,
+    /// Values of a registry key are set. `size` and `blake3` are those of the imported `.reg`
+    /// file, `<number of the record>.restored.reg` in `restores/<restore_id>/registry`.
+    ImportRegistry,
     /// Another file is there and stays.
     Skip,
     /// The same content was there.
@@ -153,6 +163,11 @@ pub(super) struct Journal {
 impl Journal {
     pub fn new(lines: Box<dyn Lines>) -> Self {
         Self { lines, next: 1 }
+    }
+
+    /// The number that the next record gets; the first one is 1, and none is left out.
+    pub fn next_id(&self) -> RecordId {
+        self.next
     }
 
     /// Adds a record.

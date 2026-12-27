@@ -10,6 +10,7 @@ use sk_core::events::Event;
 use sk_core::model::FindingId;
 use sk_core::path::to_extended;
 use sk_core::win::elevation::MockBroker;
+use sk_system::ExportError;
 use time::Duration;
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
@@ -18,6 +19,7 @@ use super::old_files::OLD_FILES;
 use super::*;
 use crate::plan::tests::{id, link_folder, snapshot, Pc, ID, OTHER, SAVED};
 use crate::plan::{ConflictStrategy as S, PlanOptions, PlanWarning};
+use crate::reg_file::RegFile;
 use RestoreErrorCode as Code;
 
 mod changes;
@@ -42,7 +44,20 @@ pub(super) struct Runner<'a> {
     /// created; an error is its result.
     pub before_write: &'a dyn Fn() -> io::Result<()>,
     before_dir: &'a dyn Fn(&Path) -> io::Result<()>,
+    pub registry: &'a dyn RegAccess,
     events: RefCell<Option<UnboundedReceiver<Event>>>,
+}
+
+/// Tests of the files have nothing to do with the registry of this computer.
+struct NoRegistry;
+
+impl RegAccess for NoRegistry {
+    fn read(&self, _: &RegFile) -> io::Result<RegFile> {
+        unreachable!("no registry")
+    }
+    fn import(&self, _: &Path, _: &CancellationToken) -> Result<(), ExportError> {
+        unreachable!("no registry")
+    }
 }
 
 /// A journal on a disk that gets full.
@@ -80,6 +95,7 @@ impl<'a> Runner<'a> {
             journal_crash: None,
             before_write: &|| Ok(()),
             before_dir: &|_| Ok(()),
+            registry: &NoRegistry,
             events: RefCell::default(),
         }
     }
@@ -96,7 +112,7 @@ impl<'a> Runner<'a> {
         self.run_steps(backup, plan, steps)
     }
 
-    fn run_steps(
+    pub fn run_steps(
         &self,
         backup: &OpenedBackup,
         plan: &RestorePlan,
@@ -139,6 +155,7 @@ impl<'a> Runner<'a> {
                 file.write_all(bytes)
             },
             sync: &|_| Ok(()),
+            registry: self.registry,
         };
         apply_with(backup, plan, steps, &ctx, &tools).unwrap()
     }
@@ -175,7 +192,7 @@ pub(super) fn log(pc: &Pc, report: &RestoreReport) -> RestoreLog {
 }
 
 /// The only restore of a program that has crashed.
-fn log_after_crash(pc: &Pc) -> RestoreLog {
+pub(super) fn log_after_crash(pc: &Pc) -> RestoreLog {
     let mut found = fs::read_dir(data_dir(pc).join(RESTORES)).unwrap();
     let path = found.next().unwrap().unwrap().path();
     let id = path.file_stem().unwrap().to_string_lossy().parse().unwrap();
@@ -201,7 +218,7 @@ pub(super) fn counts(report: &RestoreReport) -> [u64; 6] {
 }
 
 /// Finding, code and number of files of everything that is not restored.
-fn not_restored(report: &RestoreReport) -> Vec<(FindingId, Code, u64)> {
+pub(super) fn not_restored(report: &RestoreReport) -> Vec<(FindingId, Code, u64)> {
     let all = report.not_restored.iter();
     let all: Vec<_> = all
         .map(|n| (n.finding_id.clone(), n.code, n.files))
@@ -250,7 +267,7 @@ async fn the_public_function_restores() {
     };
     let steps = ApplySteps {
         files: true,
-        registry: true,
+        wifi: true,
         drivers: true,
         ..Default::default()
     };
@@ -259,15 +276,15 @@ async fn the_public_function_restores() {
     let expected = StepResults {
         programs: StepStatus::Skipped,
         files: StepStatus::Done,
-        registry: StepStatus::NotRun,
-        wifi: StepStatus::Skipped,
+        registry: StepStatus::Skipped,
+        wifi: StepStatus::NotRun,
         drivers: StepStatus::NotRun,
     };
     assert_eq!(report.steps, expected);
     assert_eq!(report.status, RestoreStatus::Finished);
     assert_eq!(log(&pc, &report).report, report);
     let json = serde_json::to_value(&report).unwrap();
-    assert_eq!(json["steps"]["registry"], "not_run");
+    assert_eq!(json["steps"]["wifi"], "not_run");
     assert_eq!(
         json["journal_path"],
         format!("restores/{}.jsonl", report.restore_id)

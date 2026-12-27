@@ -29,7 +29,8 @@ impl FilePhase<'_> {
                 *files += 1;
             }
         }
-        // One without files is a registry key, or it has nothing to restore.
+        // One without files has nothing to restore, or is a registry key: these are listed by
+        // the registry step.
         for (id, (code, files)) in findings.into_iter().filter(|(_, (_, files))| *files > 0) {
             self.outcome.add_not_tried(id, code, files);
         }

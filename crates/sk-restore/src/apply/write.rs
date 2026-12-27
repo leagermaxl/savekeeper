@@ -321,6 +321,7 @@ impl FilePhase<'_> {
                 backup_copy: None,
                 size: None,
                 blake3: None,
+                backup_blake3: None,
                 code: None,
             };
             if let Some(ended) = self.create_folder(&folder, &record)? {
