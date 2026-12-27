@@ -6,7 +6,8 @@
 //!
 //! `SetFileAttributesW` is used only on files the backup wrote itself
 //! (SPEC-10 §4.3) and in tests, and `MoveFileExW` only on the finished backup
-//! (SPEC-10 FR-10-07); user files are never changed (principle P1).
+//! (SPEC-10 FR-10-07) and by a restore (SPEC-13 §4.3), whose rollback is the only one to delete; a scan and a backup never change
+//! user files (principle P1).
 
 use std::io;
 use std::path::Path;
@@ -97,6 +98,63 @@ pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
     std::fs::rename(from, to)
+}
+
+/// Marks the open file or empty folder for deletion. `FILE_DISPOSITION_FLAG_POSIX_SEMANTICS`
+/// frees the name as soon as `file` is closed, also if another program still reads the file;
+/// file systems without it get the plain deletion.
+#[cfg(windows)]
+pub(crate) fn remove_open(file: &std::fs::File, _: &Path) -> io::Result<()> {
+    use std::ffi::c_void;
+    use std::os::windows::io::AsRawHandle;
+
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        FileDispositionInfo, FileDispositionInfoEx, SetFileInformationByHandle,
+        FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS, FILE_DISPOSITION_INFO,
+        FILE_DISPOSITION_INFO_EX, FILE_DISPOSITION_INFO_EX_FLAGS,
+    };
+
+    let handle = HANDLE(file.as_raw_handle());
+    let info = FILE_DISPOSITION_INFO_EX {
+        Flags: FILE_DISPOSITION_INFO_EX_FLAGS(
+            FILE_DISPOSITION_FLAG_DELETE.0 | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS.0,
+        ),
+    };
+    // SAFETY: `handle` is open while `file` is borrowed; `info` has the type of this class and
+    // outlives the call.
+    let removed = unsafe {
+        SetFileInformationByHandle(
+            handle,
+            FileDispositionInfoEx,
+            std::ptr::from_ref(&info).cast::<c_void>(),
+            size_of_val(&info) as u32,
+        )
+    };
+    if removed.is_ok() {
+        return Ok(());
+    }
+    let info = FILE_DISPOSITION_INFO { DeleteFile: true };
+    // SAFETY: as above.
+    unsafe {
+        SetFileInformationByHandle(
+            handle,
+            FileDispositionInfo,
+            std::ptr::from_ref(&info).cast::<c_void>(),
+            size_of_val(&info) as u32,
+        )
+    }
+    .map_err(win32_error)
+}
+
+/// Stub for other OSes: there is no deletion by handle.
+#[cfg(not(windows))]
+pub(crate) fn remove_open(file: &std::fs::File, path: &Path) -> io::Result<()> {
+    if file.metadata()?.is_dir() {
+        std::fs::remove_dir(path)
+    } else {
+        std::fs::remove_file(path)
+    }
 }
 
 /// Stub for other OSes: only `FILE_ATTRIBUTE_READONLY` (0x1) has a counterpart,

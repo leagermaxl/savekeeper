@@ -9,7 +9,8 @@ use anyhow::{bail, Context};
 use serde::Deserialize;
 
 use crate::deps_rules::{
-    is_known, reachable, FORBIDDEN, NETWORK_ALLOWED, NETWORK_CRATE, SINGLE_VERSION, TESTKIT, XTASK,
+    is_known, reachable, DEV_EDGES, FORBIDDEN, NETWORK_ALLOWED, NETWORK_CRATE, SINGLE_VERSION,
+    TESTKIT, XTASK,
 };
 
 /// The subset of `cargo metadata --format-version 1` output used by the check.
@@ -152,7 +153,8 @@ fn check_internal_edge(from: &str, to: &str, kind: Option<DepKind>) -> Option<Vi
     } else if to == TESTKIT {
         (kind != Some(DepKind::Dev))
             .then(|| violation(subject(), "sk-testkit is allowed only as a dev-dependency"))
-    } else if reachable(from, to) {
+    } else if reachable(from, to) || (kind == Some(DepKind::Dev) && DEV_EDGES.contains(&(from, to)))
+    {
         None
     } else {
         Some(violation(subject(), "edge is not allowed by SPEC-01 §4.2"))
@@ -303,6 +305,24 @@ mod tests {
             subjects(&check(&m)),
             ["sk-core -> sk-scan", "sk-system -> sk-backup"]
         );
+    }
+
+    #[test]
+    fn a_dev_edge_is_only_for_tests() {
+        for (kind, expected) in [
+            (Some("dev"), vec![]),
+            (None, vec!["sk-restore -> sk-scan"]),
+            (Some("build"), vec!["sk-restore -> sk-scan"]),
+        ] {
+            let m = metadata(
+                vec![
+                    pkg("sk-restore", "0.1.0", &[("sk-scan", kind)]),
+                    pkg("sk-scan", "0.1.0", &[]),
+                ],
+                vec![],
+            );
+            assert_eq!(subjects(&check(&m)), expected);
+        }
     }
 
     #[test]

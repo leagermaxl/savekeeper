@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use sk_backup::{EntryKind, ManifestEntry, ManifestFinding, ManifestTarget};
 use sk_core::env::Environment;
 use sk_core::model::FindingId;
+use sk_core::registry::SystemRegistry;
 
 use super::claims::{key, restored_name, Claims, Key};
 use super::decide::{content, Decision};
@@ -17,12 +18,12 @@ use super::types::{
     PlannedFinding, RestorePlan, Step,
 };
 use super::verify::{verify, Damage};
-use super::{system, BlockReason, PlanStatus};
+use super::{registry, system, BlockReason, PlanStatus, PlanWarning};
 use crate::mapping::{self, LocalDisk, MappedFinding, Mapper};
 use crate::{OpenedBackup, RestoreError};
 
 /// Names that are tried for a renamed file.
-const MAX_NAMES: u32 = 1000;
+pub(crate) const MAX_NAMES: u32 = 1000;
 
 /// An entry with its place.
 struct Located {
@@ -94,8 +95,17 @@ pub(super) fn plan(
         totals: PlanTotals::default(),
         warnings: mapping::warnings(manifest, env, &mapped),
     };
+    let mut starting = Vec::new();
     for draft in drafts {
-        let finding = planner.finish(draft, &damage);
+        let saved = draft.finding;
+        let mut finding = planner.finish(draft, &damage);
+        if let Some(checked) = registry::check(backup, saved, &SystemRegistry, &opts.cancel)? {
+            if checked.starts_programs {
+                starting.push(finding.id.clone());
+            }
+            finding.registry = Some(checked.planned);
+            finding.status = checked.status.unwrap_or(finding.status);
+        }
         plan.totals.findings += u64::from(finding.actions.written().files > 0);
         plan.totals.actions.merge(&finding.actions);
         plan.findings.push(finding);
@@ -108,6 +118,10 @@ pub(super) fn plan(
     });
     let running = system::running_apps(env, to_write.map(|(_, saved)| *saved));
     plan.warnings.extend(running);
+    if !starting.is_empty() {
+        let findings = starting;
+        plan.warnings.push(PlanWarning::StartsPrograms { findings });
+    }
     plan.warnings.extend(planner.folders.insufficient_space());
     Ok(plan)
 }
@@ -397,6 +411,7 @@ impl<'a> Planner<'a> {
             },
             target_root: draft.mapped.target_root,
             suggested_root: draft.mapped.suggested_root,
+            registry: None,
             strategy: draft.strategy,
             actions: Default::default(),
             conflicts: Vec::new(),

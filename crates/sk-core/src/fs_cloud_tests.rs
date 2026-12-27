@@ -184,3 +184,58 @@ fn set_attributes_maps_readonly_outside_windows() {
     set_attributes(&path, 0).unwrap();
     assert!(!fs::metadata(&path).unwrap().permissions().readonly());
 }
+
+/// Opens a file or folder to delete it.
+fn open_to_remove(path: &Path) -> fs::File {
+    let mut options = fs::File::options();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const DELETE: u32 = 0x0001_0000;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        options.access_mode(DELETE);
+        options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    #[cfg(not(windows))]
+    options.read(true);
+    options.open(to_extended(path)).unwrap()
+}
+
+#[test]
+fn an_open_file_or_empty_folder_is_removed() {
+    let dir = temp_dir();
+    let folder = dir.path().join("folder");
+    fs::create_dir(&folder).unwrap();
+    let path = file(&folder, "a.sav");
+    let error = remove_open(&open_to_remove(&folder), &folder).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::DirectoryNotEmpty);
+    // Another program reads it: the name is free all the same.
+    let reader = fs::File::open(&path).unwrap();
+    remove_open(&open_to_remove(&path), &path).unwrap();
+    assert!(!path.exists());
+    remove_open(&open_to_remove(&folder), &folder).unwrap();
+    assert!(!folder.exists());
+    drop(reader);
+}
+
+/// The open file goes away, not the one that has got its name.
+#[cfg(windows)]
+#[test]
+fn a_file_is_removed_by_its_handle() {
+    let dir = temp_dir();
+    let path = file(dir.path(), "a.sav");
+    let open = open_to_remove(&path);
+    let moved = dir.path().join("b.sav");
+    fs::rename(&path, &moved).unwrap();
+    fs::write(&path, "new").unwrap();
+    remove_open(&open, &path).unwrap();
+    drop(open);
+    assert!(!moved.exists());
+    assert_eq!(fs::read(&path).unwrap(), b"new");
+
+    let path = file(dir.path(), "read-only.sav");
+    set_attributes(&path, 0x1).unwrap();
+    let error = remove_open(&open_to_remove(&path), &path).unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::PermissionDenied);
+    set_attributes(&path, 0).unwrap();
+}

@@ -1,6 +1,7 @@
 //! Places that a restore never writes to (SPEC-13 §4.2 step 4).
 
 use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, ErrorKind, Read};
 use std::path::{Component, Path, PathBuf};
@@ -8,6 +9,7 @@ use std::path::{Component, Path, PathBuf};
 use sk_core::env::{Environment, KnownFolder};
 use sk_core::path::{starts_with_ci, to_extended, PathSet};
 
+use crate::apply::is_in_old_files;
 use crate::plan::BlockReason;
 
 /// Longest path of Windows, in UTF-16 units.
@@ -49,7 +51,7 @@ enum Found {
 }
 
 /// Knows the protected folders, whatever way a path leads to them.
-pub(super) struct Guard<'a> {
+pub(crate) struct Guard<'a> {
     disk: &'a dyn Disk,
     /// Where a folder really is. Below one that is not found nothing is looked up.
     real: HashMap<PathBuf, (PathBuf, Found)>,
@@ -59,6 +61,24 @@ pub(super) struct Guard<'a> {
     programs: PathSet,
     /// … except for launchers and games, which let every user write to their folders.
     launchers: PathSet,
+}
+
+/// Where a folder really is at this moment.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Spot {
+    /// The part that exists, without links.
+    pub base: PathBuf,
+    /// Names below it that do not exist, or that nobody may look up.
+    pub missing: Vec<OsString>,
+}
+
+impl Spot {
+    /// The whole path of the folder.
+    pub fn folder(&self) -> PathBuf {
+        let mut folder = self.base.clone();
+        folder.extend(&self.missing);
+        folder
+    }
 }
 
 impl<'a> Guard<'a> {
@@ -123,6 +143,60 @@ impl<'a> Guard<'a> {
         Ok(())
     }
 
+    /// Finds out where `folder` is now, and whether a file `name` in it, or the folder itself,
+    /// may be written. Nothing is remembered: since the plan a folder may have become a link.
+    pub fn look(&self, folder: &Path, name: Option<&OsStr>) -> Result<Spot, BlockReason> {
+        self.look_with(folder, name, &|path| self.is_protected(path))
+    }
+
+    /// The same for a replaced file that a rollback takes from the folder for old files.
+    pub fn look_old_file(&self, folder: &Path, name: &OsStr) -> Result<Spot, BlockReason> {
+        self.look_with(folder, Some(name), &|path| self.is_system(&trimmed(path)))
+    }
+
+    fn look_with(
+        &self,
+        folder: &Path,
+        name: Option<&OsStr>,
+        is_protected: &dyn Fn(&Path) -> bool,
+    ) -> Result<Spot, BlockReason> {
+        let mut missing = Vec::new();
+        for ancestor in folder.ancestors().filter(|a| !a.as_os_str().is_empty()) {
+            match self.disk.canonical(ancestor) {
+                Ok(base) => {
+                    missing.reverse();
+                    let spot = Spot { base, missing };
+                    let with_name = |folder: PathBuf| match name {
+                        Some(name) => folder.join(name),
+                        None => folder,
+                    };
+                    let (written, real) = (folder.to_path_buf(), spot.folder());
+                    let is_protected = |path| is_protected(&with_name(path));
+                    return if is_protected(written) || is_protected(real) {
+                        Err(BlockReason::ProtectedLocation)
+                    } else {
+                        Ok(spot)
+                    };
+                }
+                Err(e) => match (e.kind(), ancestor.file_name()) {
+                    (
+                        ErrorKind::PermissionDenied
+                        | ErrorKind::NotFound
+                        | ErrorKind::NotADirectory,
+                        Some(name),
+                    ) => missing.push(name.to_owned()),
+                    _ => break,
+                },
+            }
+        }
+        Err(BlockReason::InvalidPath)
+    }
+
+    /// Where the existing `folder` is now, without links.
+    pub fn real_now(&self, folder: &Path) -> io::Result<PathBuf> {
+        self.disk.canonical(folder)
+    }
+
     /// Whether `path` is below a folder of Program Files that does not exist: its program is
     /// not installed yet.
     pub fn misses_program(&mut self, path: &Path) -> bool {
@@ -140,7 +214,11 @@ impl<'a> Guard<'a> {
 
     fn is_protected(&self, path: &Path) -> bool {
         let path = trimmed(path);
-        self.system.covers(&path) || (self.programs.covers(&path) && !self.launchers.covers(&path))
+        is_in_old_files(&path) || self.is_system(&path)
+    }
+
+    fn is_system(&self, path: &Path) -> bool {
+        self.system.covers(path) || (self.programs.covers(path) && !self.launchers.covers(path))
     }
 
     /// `path` with its folder as it really is.

@@ -60,6 +60,19 @@ pub enum RestoreError {
         /// The missing file.
         archive_path: String,
     },
+    /// The journal or the report in the data folder cannot be written or read (§4.6).
+    #[error("cannot use the restore journal {path}: {source}")]
+    Journal {
+        /// The file or folder.
+        path: PathBuf,
+        /// The OS error.
+        #[source]
+        source: io::Error,
+    },
+    /// The restore was made on another computer or by another user: its journal says nothing
+    /// about the files here.
+    #[error("the restore was made on another computer or by another user")]
+    OtherComputer,
     /// The user stopped the operation (`PlanOptions::cancel`).
     #[error("cancelled")]
     Cancelled,

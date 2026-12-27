@@ -27,7 +27,8 @@ use sk_core::template::PathTemplate;
 use sk_core::win::elevation::{ElevatedOutcome, ElevatedTask, MockBroker};
 use sk_core::CancellationToken;
 use sk_restore::{
-    open, plan, BackupSource, FileAction, PlanOptions, PlanStatus, PlanWarning, RestoreError,
+    apply, open, plan, ApplySteps, BackupSource, ConflictStrategy, FileAction, JournalAction,
+    PlanOptions, PlanStatus, PlanWarning, RestoreContext, RestoreError, RestoreLog, RestoreStatus,
 };
 use sk_system::{ExportError, ExportResult, ExportedFile, RestoreHint};
 use tempfile::TempDir;
@@ -327,5 +328,79 @@ async fn a_real_backup_is_planned() {
         assert_eq!((count.files, count.bytes), (1, 6));
         assert_eq!((other.files, actions.links), (0, 1));
         assert!(!dir.path().join("other").exists());
+    }
+}
+
+/// Backups of every kind are restored for another user: to an empty profile, once more, and
+/// over a file that is there.
+#[tokio::test]
+async fn a_real_backup_is_restored() {
+    for (format, passphrase) in [
+        (BackupFormat::Zip, None),
+        (BackupFormat::Dir, None),
+        (BackupFormat::Zip, Some(PASSPHRASE)),
+    ] {
+        let dir = temp();
+        let path = make_backup(dir.path(), format, passphrase).await;
+        let source = |env: &Environment| {
+            let template = PathTemplate::parse(r"{HOME}\.gitconfig").unwrap();
+            template.resolve(env, &Default::default()).remove(0)
+        };
+        let saved = source(&Environment::fake(&dir.path().join("pc")));
+        let backup = open(BackupSource {
+            path,
+            passphrase: passphrase.map(Into::into),
+        })
+        .unwrap();
+        let env = Environment::fake(&dir.path().join("other"));
+        let target = source(&env);
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        let data_dir = dir.path().join("data");
+        let (events, _receiver) = tokio::sync::mpsc::unbounded_channel();
+        let ctx = RestoreContext {
+            env: &env,
+            data_dir: &data_dir,
+            elevation: &MockBroker::new(),
+            retry_locked: RetryPolicy::default(),
+            events,
+            cancel: CancellationToken::new(),
+        };
+        let steps = ApplySteps {
+            files: true,
+            ..Default::default()
+        };
+        let opts = PlanOptions {
+            default_strategy: ConflictStrategy::Overwrite,
+            ..Default::default()
+        };
+        for (existing, expected) in [
+            (None, (1, 0, 0)),
+            (Some("[user]"), (0, 0, 1)),
+            (Some("[mine]"), (0, 1, 0)),
+        ] {
+            if let Some(existing) = existing {
+                fs::write(&target, existing).unwrap();
+            }
+            let plan = plan(&backup, &env, &opts).unwrap();
+            let report = apply(&backup, &plan, steps, &ctx).await.unwrap();
+            assert_eq!(report.status, RestoreStatus::Finished);
+            let files = report.files;
+            let counts = (files.created, files.overwritten, files.identical);
+            assert_eq!((counts, files.failed, files.links), (expected, 0, 1));
+            assert_eq!(fs::read_to_string(&target).unwrap(), "[user]");
+            if existing != Some("[user]") {
+                let time = |path| fs::metadata(path).unwrap().modified().unwrap();
+                assert_eq!(time(&target), time(&saved));
+            }
+            let log = RestoreLog::read(&data_dir, report.restore_id).unwrap();
+            assert_eq!(log.report, report);
+            let mut replaced = log.records.iter();
+            let replaced = replaced.find(|r| r.action == JournalAction::Overwrite);
+            assert_eq!(replaced.is_some(), files.overwritten == 1);
+            if let Some(copy) = replaced.and_then(|record| record.backup_copy.as_ref()) {
+                assert!(copy.starts_with(target.parent().unwrap()));
+                assert_eq!(fs::read_to_string(copy).unwrap(), "[mine]");
+            }
+        }
     }
 }

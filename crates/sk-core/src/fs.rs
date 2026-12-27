@@ -157,11 +157,23 @@ pub fn set_attributes(path: &Path, attrs: u32) -> std::io::Result<()> {
 /// [`std::io::ErrorKind::AlreadyExists`], unlike with [`std::fs::rename`], and both
 /// stay as they are.
 ///
-/// Only for what SaveKeeper wrote itself (principle P1). `MoveFileExW` on extended
-/// paths; the OS error is returned as is. Outside Windows the check and the rename are
-/// two steps, so something created in between may be replaced.
+/// Only for what SaveKeeper wrote itself (principle P1), and for the files of the user that
+/// a restore replaces and keeps (SPEC-13 §4.3). `MoveFileExW` on extended paths; the OS error
+/// is returned as is. Outside Windows the check and the rename are two steps, so something
+/// created in between may be replaced.
 pub fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
     crate::win::fs::rename_new(from, to)
+}
+
+/// Deletes the file or the empty folder that `file` is open on (SPEC-13 §4.3: rollback).
+///
+/// On Windows it is deleted by the handle (`SetFileInformationByHandle`), not by the path: what
+/// was read through `file` is what goes away, even if something else has got its name. The
+/// handle needs the `DELETE` access; the name is free when it is closed. A read-only file is
+/// `PermissionDenied`, a folder that is not empty `DirectoryNotEmpty`. Outside Windows this
+/// deletes what is at `path`.
+pub fn remove_open(file: &std::fs::File, path: &Path) -> std::io::Result<()> {
+    crate::win::fs::remove_open(file, path)
 }
 
 /// The volume that holds a folder (SPEC-10 §4.6: backup target estimate).

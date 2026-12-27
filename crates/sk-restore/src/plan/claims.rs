@@ -11,19 +11,33 @@ const MAX_NAME: usize = 255;
 
 /// A path without regard to case, short enough to keep millions of them. It is a part of a
 /// cryptographic hash, so a forged backup cannot make two paths look equal.
-pub(super) type Key = [u8; 16];
+pub(crate) type Key = [u8; 16];
 
 /// `real` is a path from [`Mapper::real`](crate::mapping::Mapper::real).
-pub(super) fn key(real: &Path) -> Key {
-    let hash = blake3::hash(real.to_string_lossy().to_lowercase().as_bytes());
+pub(crate) fn key(real: &Path) -> Key {
+    let hash = blake3::hash(folded(&real.to_string_lossy()).as_bytes());
     let mut key = Key::default();
     key.copy_from_slice(&hash.as_bytes()[..size_of::<Key>()]);
     key
 }
 
+/// `text` without regard to case, character by character as NTFS does it:
+/// [`str::to_lowercase`] gives a `Σ` at the end of a word another letter. No two names that
+/// are one for NTFS stay different; a few that are two, as with the kelvin sign, become equal.
+pub(crate) fn folded(text: &str) -> String {
+    let fold = |c: char| {
+        let mut lower = c.to_lowercase();
+        match (lower.next(), lower.next()) {
+            (Some(lower), None) => lower,
+            _ => c,
+        }
+    };
+    text.chars().map(fold).collect()
+}
+
 /// The paths of a plan.
 #[derive(Default)]
-pub(super) struct Claims {
+pub(crate) struct Claims {
     /// Places of all files, whatever happens to them, and the names chosen for renamed ones.
     files: HashSet<Key>,
     /// Folders that files and empty folders need.
@@ -92,7 +106,7 @@ impl Claims {
 }
 
 /// `save (restored).dat`, `save (restored 2).dat`, … The name is not longer than NTFS allows.
-pub(super) fn restored_name(name: &OsStr, number: u32, is_dir: bool) -> String {
+pub(crate) fn restored_name(name: &OsStr, number: u32, is_dir: bool) -> String {
     let name = name.to_string_lossy();
     let (stem, extension) = match name.rfind('.') {
         // `.gitconfig` and a folder `v1.2` have no extension.

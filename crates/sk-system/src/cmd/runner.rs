@@ -1,5 +1,7 @@
 //! Process abstraction for exporters (SPEC-06 §6): the real runner and a test fake.
 
+use std::future::Future;
+
 use async_trait::async_trait;
 use sk_core::CancellationToken;
 
@@ -27,10 +29,18 @@ impl CmdRunner for SystemCmdRunner {
 
 /// Runs `cmd` with `runner` from synchronous code, such as
 /// [`SystemExporter::detect`](crate::SystemExporter::detect).
-///
-/// The command runs on a current-thread runtime in a separate thread, so this works both
-/// inside and outside a Tokio runtime (`detect` is called from `spawn_blocking`).
 pub(crate) fn run_blocking(runner: &dyn CmdRunner, cmd: Cmd) -> Result<CmdOutput, ExportError> {
+    block_on(async move { runner.run(cmd, &CancellationToken::new()).await })
+}
+
+/// Waits for an async function of this crate, such as
+/// [`export_registry`](crate::export_registry), in synchronous code.
+///
+/// It runs on a current-thread runtime in a separate thread, so this works both inside and
+/// outside a Tokio runtime (`detect` is called from `spawn_blocking`).
+pub fn block_on<T: Send>(
+    future: impl Future<Output = Result<T, ExportError>> + Send,
+) -> Result<T, ExportError> {
     std::thread::scope(|scope| {
         let worker = std::thread::Builder::new()
             .name("sk-system-cmd".to_owned())
@@ -38,7 +48,7 @@ pub(crate) fn run_blocking(runner: &dyn CmdRunner, cmd: Cmd) -> Result<CmdOutput
                 let runtime = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()?;
-                runtime.block_on(runner.run(cmd, &CancellationToken::new()))
+                runtime.block_on(future)
             })?;
         match worker.join() {
             Ok(result) => result,

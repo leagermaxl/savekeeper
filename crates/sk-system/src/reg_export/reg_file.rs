@@ -70,6 +70,23 @@ pub(crate) fn serialize_values(
     serialize(registry, hive, key, false, &CancellationToken::new())
 }
 
+/// The `.reg` text of `keys` with their values; `None` if a name has a line break.
+pub(crate) fn serialize_keys(hive: RegHive, keys: &[(String, Vec<RegValue>)]) -> Option<String> {
+    let mut out = format!("{REG_FILE_HEADER}{CRLF}");
+    for (key, values) in keys {
+        if has_line_break(key) || values.iter().any(|value| has_line_break(&value.name)) {
+            return None;
+        }
+        let _ = write!(out, "{CRLF}[{}]{CRLF}", hive_path(hive, key));
+        for value in values {
+            write_value(&mut out, value);
+            out.push_str(CRLF);
+        }
+    }
+    out.push_str(CRLF);
+    Some(out)
+}
+
 fn serialize(
     registry: &dyn RegistryReader,
     hive: RegHive,

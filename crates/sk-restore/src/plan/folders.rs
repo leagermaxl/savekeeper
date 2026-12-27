@@ -10,7 +10,7 @@ use sk_core::fs::VolumeInfo;
 use sk_core::path::{eq_ci, to_extended};
 use time::OffsetDateTime;
 
-use super::{hash, PlanWarning};
+use super::{claims, hash, PlanWarning};
 
 /// A folder with fewer files of the plan is not listed: they are looked up one by one.
 const LIST_FROM: usize = 8;
@@ -20,11 +20,11 @@ const CLUSTER: u64 = 4096;
 const TINY: u64 = 700;
 
 /// Tells the volume of an existing folder.
-pub(super) type VolumeOf<'a> = &'a dyn Fn(&Path) -> io::Result<VolumeInfo>;
+pub(crate) type VolumeOf<'a> = &'a dyn Fn(&Path) -> io::Result<VolumeInfo>;
 
 /// What is at a path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Existing {
+pub(crate) enum Existing {
     Missing,
     /// A file, or something that cannot be looked at: then nothing is known about it.
     File {
@@ -40,14 +40,14 @@ pub(super) enum Existing {
 
 /// A folder that files go to.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Folder {
+pub(crate) struct Folder {
     pub state: FolderState,
     /// Its volume, or the one it would be created on; `None` if unknown.
     volume: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum FolderState {
+pub(crate) enum FolderState {
     Exists,
     Missing,
     /// It or a folder above is a file or leads nowhere, so it cannot be created.
@@ -61,7 +61,7 @@ struct Volume {
 }
 
 /// Folders and volumes that were looked up.
-pub(super) struct Folders<'a> {
+pub(crate) struct Folders<'a> {
     volume_of: VolumeOf<'a>,
     /// Folders below a missing one are not here.
     known: HashMap<PathBuf, Folder>,
@@ -169,7 +169,7 @@ impl<'a> Folders<'a> {
 }
 
 /// What is at `path`. A file is not opened for reading.
-pub(super) fn examine(path: &Path) -> Existing {
+pub(crate) fn examine(path: &Path) -> Existing {
     let path = to_extended(path);
     match fs::symlink_metadata(&path) {
         Ok(meta) => of_metadata(&meta, || path),
@@ -198,7 +198,7 @@ fn of_metadata(meta: &Metadata, path: impl FnOnce() -> PathBuf) -> Existing {
 }
 
 /// What the wanted names are in one folder.
-pub(super) struct Listing(Option<HashMap<String, Existing>>);
+pub(crate) struct Listing(Option<HashMap<String, Existing>>);
 
 impl Listing {
     /// Reads the existing folder `path` once instead of asking for every file.
@@ -236,5 +236,5 @@ impl Listing {
 }
 
 fn folded(name: &OsStr) -> String {
-    name.to_string_lossy().to_lowercase()
+    claims::folded(&name.to_string_lossy())
 }

@@ -20,20 +20,25 @@ serde_json.workspace = true
 # Manifest types and the rules for paths in a backup (SPEC-10 §4.2, §4.4).
 sk-backup.workspace = true
 sk-core.workspace = true
+# `reg.exe`: saves and imports registry keys (SPEC-13 §4.4).
+sk-system.workspace = true
 thiserror.workspace = true
 # Dates of the found backups; those in file names are local times (SPEC-13 §4.1).
 time = { workspace = true, features = ["local-offset"] }
+# `restore_id` (`v4`), `backup_id` in the report (SPEC-13 §4.6).
+uuid = { workspace = true, features = ["serde", "v4"] }
 # Reads `zip` backups: the same method as sk-backup writes.
 zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
 # Real backups made with `run_backup`.
 async-trait.workspace = true
-sk-system.workspace = true
+# The profile `gamer`, saved through the real file system.
+sk-scan.workspace = true
+sk-testkit.workspace = true
 tempfile.workspace = true
 time = { workspace = true, features = ["macros"] }
 tokio = { workspace = true, features = ["macros", "rt", "sync"] }
-uuid = { workspace = true, features = ["v4"] }
 
 [lints]
 workspace = true

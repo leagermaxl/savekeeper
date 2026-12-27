@@ -1,12 +1,11 @@
 //! `verify_hashes`: reads the selected files of the backup (SPEC-13 FR-13-03).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
 
 use sk_core::model::FindingId;
-use sk_core::path::to_extended;
 
 use super::hash::{parse, Hasher};
+use super::registry::check_backup;
 use super::EntryProblem;
 use crate::{OpenedBackup, RestoreError};
 
@@ -79,12 +78,6 @@ fn check(
         Err(RestoreError::MissingInArchive { .. }) => EntryProblem::MissingInArchive,
         Err(_) => EntryProblem::Corrupted,
     };
-    // Without the drive every file would look damaged.
-    match fs::metadata(to_extended(backup.path())) {
-        Ok(_) => Ok(Some(problem)),
-        Err(source) => Err(RestoreError::Io {
-            path: backup.path().to_path_buf(),
-            source,
-        }),
-    }
+    check_backup(backup)?;
+    Ok(Some(problem))
 }

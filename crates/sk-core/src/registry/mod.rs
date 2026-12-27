@@ -5,15 +5,18 @@
 //! on any OS: [`SystemRegistry`] reads the registry of this machine (Windows
 //! only, through `sk-core::win::registry`), [`MemRegistry`] is an in-memory
 //! fake for tests. Keys are only opened for reading (`KEY_READ`, principle
-//! P1); there is no registry write in `sk-core`.
+//! P1); there is no registry write in `sk-core`. [`ExactKey`] reads single
+//! values without any loss, for the restore.
 //!
 //! Keys are written with `\` or `/`; repeated, leading and trailing
 //! separators are ignored ([`normalize_key`]). The empty key is the root of
 //! the hive.
 
+mod exact;
 mod mem;
 pub(crate) mod value;
 
+pub use exact::ExactKey;
 pub use mem::MemRegistry;
 pub use value::{RegData, RegValue};
 
