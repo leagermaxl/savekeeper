@@ -243,6 +243,10 @@ impl Other {
     }
 }
 
+/// Read-only, hidden, system, archive: a backup has no others (SPEC-10 §4.4). In `target` new
+/// files also get "not content indexed" from the folder.
+const SAVED: u32 = 0x27;
+
 #[cfg(windows)]
 fn attributes(meta: &fs::Metadata) -> u32 {
     std::os::windows::fs::MetadataExt::file_attributes(meta)
@@ -287,7 +291,7 @@ async fn gamer_is_restored_and_rolled_back() {
     for file in [FILE, prefs] {
         let look = |env| {
             let meta = fs::metadata(resolve(env, file)).unwrap();
-            (meta.modified().unwrap(), attributes(&meta))
+            (meta.modified().unwrap(), attributes(&meta) & SAVED)
         };
         assert_eq!(look(&other.env), look(&source), "{file}");
     }
