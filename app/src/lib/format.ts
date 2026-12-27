@@ -3,6 +3,30 @@
 const SECOND = 1000;
 const DAY = 24 * 60 * 60 * SECOND;
 
+const UNITS: Record<string, string[]> = {
+  ru: ["Б", "КБ", "МБ", "ГБ", "ТБ"],
+  en: ["B", "KB", "MB", "GB", "TB"],
+};
+
+/** `3.1 GB`, `412 MB`: binary units like in Explorer, one decimal below 10. */
+export function formatBytes(bytes: number, language: string): string {
+  const units = UNITS[language] ?? UNITS["en"] ?? [];
+  const rounded = (value: number, unit: number) =>
+    unit > 0 && value < 9.95 ? Math.round(value * 10) / 10 : Math.round(value);
+  let value = bytes;
+  let unit = 0;
+  while (rounded(value, unit) >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${formatNumber(rounded(value, unit), language)}\u00a0${units[unit] ?? ""}`;
+}
+
+/** `12,290`, `3.1`. */
+export function formatNumber(value: number, language: string): string {
+  return new Intl.NumberFormat(language).format(value);
+}
+
 /** `2 min 14 sec`; hours and minutes only if there are any. */
 export function formatDuration(ms: number, language: string): string {
   const total = Math.max(0, Math.floor(ms / SECOND));
@@ -39,6 +63,15 @@ export function formatDate(date: Date, language: string): string {
 /** The date alone. */
 export function formatDay(date: Date, language: string): string {
   return new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(date);
+}
+
+/** The date alone, for a column: `26.12.2026`. */
+export function formatShortDay(date: Date, language: string): string {
+  return new Intl.DateTimeFormat(language, {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(date);
 }
 
 /** How long ago `date` was: by the calendar for the last 24 hours, `old` for everything else. */

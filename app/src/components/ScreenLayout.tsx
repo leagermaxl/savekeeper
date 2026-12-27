@@ -17,7 +17,10 @@ interface Props {
   banner?: ReactNode;
   /** Bar above the content. In the markup and for Tab it is last (SPEC-11 §4.15). */
   topBar?: ReactNode;
-  /** The content takes all the room and scrolls by itself. */
+  /**
+   * The content takes all the room and scrolls by itself. Without «Back» the title is only for
+   * screen readers.
+   */
   fill?: boolean;
   children?: ReactNode;
 }
@@ -71,6 +74,7 @@ export function ScreenLayout({
             </div>
           </div>
         )}
+        {fill && !onBack && <div className="sr-only">{h1}</div>}
         {fill ? (
           children
         ) : (

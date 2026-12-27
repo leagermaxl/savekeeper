@@ -113,7 +113,103 @@
     "open_journal": "Open journal"
   },
   "results": {
-    "title": "Results"
+    "title": "Results",
+    "loading": "Opening the results…",
+    "retry": "Try again",
+    "to_start": "To the start screen",
+    "old_scan": "Previous scan of {{date}}",
+    "rescan": "Scan again",
+    "search": "Search by name, app and path",
+    "search_hint": "Search  /",
+    "grouping": {
+      "label": "Groups:",
+      "category": "By category",
+      "app": "By app"
+    },
+    "filters": {
+      "title": "Filters",
+      "title_active": "Filters: {{count, number}}",
+      "categories": "Categories",
+      "sources": "How it is known",
+      "source": {
+        "rule": "Known apps",
+        "games": "Game database and launchers",
+        "system": "Windows settings",
+        "heuristic": "Looks like it by content",
+        "llm": "AI",
+        "user": "Added by you"
+      },
+      "other": "Only",
+      "only_selected": "Selected",
+      "only_sensitive": "Sensitive",
+      "size": "Size, MB",
+      "size_from": "from",
+      "size_to": "to",
+      "size_min": "Size from, MB",
+      "size_max": "Size to, MB",
+      "clear": "Clear filters"
+    },
+    "review": {
+      "title": "Worth checking",
+      "none": "No findings in doubt",
+      "unknown": "Unrecognized",
+      "too_large": "Very large",
+      "needs_elevation": "Need rights",
+      "conflict": "In doubt",
+      "selected": "{{count, number}} selected"
+    },
+    "warnings": "Scan warnings: {{count, number}}",
+    "tree": "Findings",
+    "column": {
+      "selected": "Selection",
+      "title": "Name",
+      "reason": "Why",
+      "size": "Size",
+      "date": "Changed",
+      "score": "Score",
+      "marks": "Marks"
+    },
+    "group": {
+      "selected": "{{selected, number}} of {{total, number}} selected",
+      "selected_size": "{{selected, number}} of {{total, number}} selected · {{size}}",
+      "total_size": "{{size}} total",
+      "hidden": "{{count, number}} more hidden by the filter",
+      "no_app": "Without an app"
+    },
+    "selected": "selected",
+    "not_selected": "not selected",
+    "part_of": "part of “{{parent}}”",
+    "instead_of": "another way to save “{{parent}}”",
+    "unknown_size": "size unknown",
+    "score": "Score {{value}}",
+    "mark": {
+      "sensitive": "Sensitive data",
+      "needs_rights": "Needs administrator rights",
+      "synced": "Synced with a cloud"
+    },
+    "total": "Selected: {{findings}}",
+    "findings_one": "{{count, number}} finding",
+    "findings_other": "{{count, number}} findings",
+    "sensitive_one": "{{count, number}} sensitive",
+    "sensitive_other": "{{count, number}} sensitive",
+    "hidden": "{{count, number}} of them hidden by the filter",
+    "show_hidden": "Show",
+    "nothing_selected": "Select at least one finding",
+    "reset": "Reset",
+    "reset_question": "Go back to the recommended selection? Your changes will be lost, also those hidden by the filter",
+    "reset_confirm": "Go back",
+    "to_backup": "To backup",
+    "nothing_found": "Nothing found",
+    "no_findings": "The scan found nothing",
+    "no_findings_hint": "What you need may be on another drive, or a part of the search was off.",
+    "change_scan": "Change what to search for",
+    "selection_failed": "Could not change the selection",
+    "status": {
+      "selected": "Selected: {{title}}. {{findings}} in total, {{size}}",
+      "left_out": "Left out: {{title}}. {{findings}} in total, {{size}}",
+      "reset": "The recommended selection is back. {{findings}} in total, {{size}}",
+      "found": "Shown: {{findings}}"
+    }
   },
   "backup": {
     "title": "Backup"

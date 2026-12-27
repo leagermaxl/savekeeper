@@ -3,6 +3,7 @@ import { useJobStore } from "../store/job";
 import { useJournalStore } from "../store/journal";
 import { useManifestStore } from "../store/manifest";
 import { journalQuery, manifestInfoQuery, queryClient } from "./queries";
+import { forgetResults } from "./results";
 
 let listening: Promise<unknown> = Promise.resolve();
 
@@ -22,6 +23,10 @@ export function listenToJobs(): () => void {
       takeProgress(payload);
     }),
     events.skJobFinished.listen(({ payload }) => {
+      if (payload.kind === "scan" && payload.outcome === "ok") {
+        // Before the screen opens: its old report is not the open one any more.
+        forgetResults();
+      }
       finish(payload);
       useManifestStore.getState().finish(payload);
     }),

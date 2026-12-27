@@ -4,6 +4,7 @@ import type { Screen } from "../store/app";
 import { About } from "./About";
 import { Journal } from "./Journal";
 import { Placeholder } from "./Placeholder";
+import { Results } from "./Results";
 import { ScanProgress } from "./ScanProgress";
 import { Settings } from "./Settings";
 import { Welcome } from "./Welcome";
@@ -12,7 +13,7 @@ import { Welcome } from "./Welcome";
 export const SCREENS: Record<Screen, ComponentType> = {
   welcome: Welcome,
   scanning: ScanProgress,
-  results: () => <Placeholder titleKey="screen.results.title" />,
+  results: Results,
   "backup-setup": () => <Placeholder titleKey="screen.backup.title" />,
   "backup-progress": () => <Placeholder titleKey="screen.backup.title" />,
   summary: () => <Placeholder titleKey="screen.summary.title" />,

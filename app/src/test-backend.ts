@@ -20,6 +20,7 @@ import {
   type SettingsDto,
   type StartInfoDto,
 } from "./bindings";
+import { report, selection } from "./test-findings";
 
 /** Answers of the commands by their names in Rust; a function gets the arguments. */
 export type Answers = Record<string, unknown>;
@@ -165,7 +166,8 @@ export function backend(answers: Answers = {}): [command: string, args: unknown]
     get_scan_progress: null,
     get_journal: journal({ kind: "none" }),
     get_environment: { os: { product: "Windows 10 Pro", build: "19045.5011" } },
-    get_selection: { changed: false },
+    get_report: report([]),
+    get_selection: selection(report([])),
     get_start_info: info,
     get_config: config(),
     list_drives: [drive("C", { label: "Windows" }), drive("D", { label: "Data" })],

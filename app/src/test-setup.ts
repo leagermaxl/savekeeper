@@ -7,7 +7,9 @@ import { useAppStore } from "./store/app";
 import { useJobStore } from "./store/job";
 import { useManifestStore } from "./store/manifest";
 import { useJournalStore } from "./store/journal";
+import { useResultsStore } from "./store/results";
 import { useScanChoice } from "./store/scan-choice";
+import { useToastStore } from "./store/toast";
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true);
@@ -15,6 +17,9 @@ beforeEach(() => {
   useJournalStore.setState(useJournalStore.getInitialState(), true);
   useManifestStore.setState(useManifestStore.getInitialState(), true);
   useScanChoice.setState(useScanChoice.getInitialState(), true);
+  useResultsStore.getState().close();
+  useResultsStore.setState(useResultsStore.getInitialState(), true);
+  useToastStore.setState(useToastStore.getInitialState(), true);
 });
 
 afterEach(async () => {

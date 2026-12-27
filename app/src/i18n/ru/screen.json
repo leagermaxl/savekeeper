@@ -115,7 +115,107 @@
     "open_journal": "Открыть журнал"
   },
   "results": {
-    "title": "Результаты"
+    "title": "Результаты",
+    "loading": "Открываем результаты…",
+    "retry": "Повторить",
+    "to_start": "На стартовый экран",
+    "old_scan": "Прошлый скан от {{date}}",
+    "rescan": "Сканировать заново",
+    "search": "Поиск по названию, программе и пути",
+    "search_hint": "Поиск  /",
+    "grouping": {
+      "label": "Группы:",
+      "category": "По категориям",
+      "app": "По программам"
+    },
+    "filters": {
+      "title": "Фильтры",
+      "title_active": "Фильтры: {{count, number}}",
+      "categories": "Категории",
+      "sources": "Откуда известно",
+      "source": {
+        "rule": "Известные программы",
+        "games": "База игр и лаунчеры",
+        "system": "Настройки Windows",
+        "heuristic": "Похоже по содержимому",
+        "llm": "ИИ",
+        "user": "Добавлено вами"
+      },
+      "other": "Только",
+      "only_selected": "Выбранные",
+      "only_sensitive": "Чувствительные",
+      "size": "Размер, МБ",
+      "size_from": "от",
+      "size_to": "до",
+      "size_min": "Размер от, МБ",
+      "size_max": "Размер до, МБ",
+      "clear": "Сбросить фильтры"
+    },
+    "review": {
+      "title": "Стоит проверить",
+      "none": "Спорных находок нет",
+      "unknown": "Не распознано",
+      "too_large": "Слишком большие",
+      "needs_elevation": "Нужны права",
+      "conflict": "Спорные",
+      "selected": "выбрано {{count, number}}"
+    },
+    "warnings": "Предупреждения скана: {{count, number}}",
+    "tree": "Находки",
+    "column": {
+      "selected": "Выбор",
+      "title": "Название",
+      "reason": "Почему",
+      "size": "Размер",
+      "date": "Изменено",
+      "score": "Оценка",
+      "marks": "Отметки"
+    },
+    "group": {
+      "selected": "выбрано {{selected, number}} из {{total, number}}",
+      "selected_size": "выбрано {{selected, number}} из {{total, number}} · {{size}}",
+      "total_size": "Всего {{size}}",
+      "hidden": "ещё {{count, number}} скрыто фильтром",
+      "no_app": "Без программы"
+    },
+    "selected": "выбрано",
+    "not_selected": "не выбрано",
+    "part_of": "входит в «{{parent}}»",
+    "instead_of": "другой способ сохранить «{{parent}}»",
+    "unknown_size": "размер неизвестен",
+    "score": "Оценка {{value}}",
+    "mark": {
+      "sensitive": "Чувствительные данные",
+      "needs_rights": "Нужны права администратора",
+      "synced": "Синхронизируется с облаком"
+    },
+    "total": "Выбрано: {{findings}}",
+    "findings_one": "{{count, number}} находка",
+    "findings_few": "{{count, number}} находки",
+    "findings_many": "{{count, number}} находок",
+    "findings_other": "{{count, number}} находки",
+    "sensitive_one": "{{count, number}} чувствительная",
+    "sensitive_few": "{{count, number}} чувствительные",
+    "sensitive_many": "{{count, number}} чувствительных",
+    "sensitive_other": "{{count, number}} чувствительной",
+    "hidden": "из них {{count, number}} скрыто фильтром",
+    "show_hidden": "Показать",
+    "nothing_selected": "Выберите хотя бы одну находку",
+    "reset": "Сбросить",
+    "reset_question": "Вернуть рекомендуемый выбор? Ваши отметки пропадут, в том числе скрытые фильтром",
+    "reset_confirm": "Вернуть",
+    "to_backup": "К бэкапу",
+    "nothing_found": "Ничего не найдено",
+    "no_findings": "Скан ничего не нашёл",
+    "no_findings_hint": "Возможно, нужное лежит на другом диске или часть поиска была выключена.",
+    "change_scan": "Изменить, что искать",
+    "selection_failed": "Не удалось изменить выбор",
+    "status": {
+      "selected": "Выбрано: {{title}}. Всего {{findings}}, {{size}}",
+      "left_out": "Снято: {{title}}. Всего {{findings}}, {{size}}",
+      "reset": "Рекомендуемый выбор возвращён. Всего {{findings}}, {{size}}",
+      "found": "Показано: {{findings}}"
+    }
   },
   "backup": {
     "title": "Бэкап"
