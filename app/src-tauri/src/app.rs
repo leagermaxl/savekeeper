@@ -35,6 +35,8 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
         .commands(collect_commands![
             commands::config::get_config,
             commands::config::llm_health_check,
+            commands::findings::add_user_finding::<tauri::Wry>,
+            commands::findings::ignore_unknown,
             commands::games::get_manifest_info,
             commands::games::update_manifest::<tauri::Wry>,
             commands::jobs::cancel_job,
@@ -63,6 +65,7 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             events::JobEvent,
             events::JournalChanged,
             events::ManifestUpdated,
+            events::UserFinding,
         ])
 }
 

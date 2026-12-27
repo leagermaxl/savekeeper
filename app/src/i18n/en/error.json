@@ -13,10 +13,12 @@
   "manifest_unreadable": "Couldn't read the game save database: {{error}}",
   "no_data_dir": "There is no folder where the app can write its data. Move SaveKeeper to a folder you can write to and start it again.",
   "no_report": "No scan is open. Start a new one or open the previous one.",
+  "not_unknown": "Only an unrecognized folder that is in the list can be ignored.",
   "nothing_to_scan": "Choose what to search for.",
   "open_failed": "Couldn't open in Explorer: {{error}}",
   "scan_environment": "Windows folders could not be found.",
   "scan_internal": "Internal error.",
   "scan_unreadable": "The previous scan could not be opened.",
+  "unknown_finding": "This finding is no longer in the list.",
   "unknown_scan": "This scan is not among the saved ones."
 }

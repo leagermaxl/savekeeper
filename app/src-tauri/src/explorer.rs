@@ -1,4 +1,4 @@
-//! Shows a file or a folder of the program in Explorer (SPEC-11 §4.1, §4.8). The page names
+//! Shows a file or a folder of the program, or a finding, in Explorer (SPEC-11 §4.1, §4.8). The page names
 //! what to show, the path comes from here.
 
 use std::io;
@@ -12,7 +12,7 @@ use sk_core::config::DataDir;
 pub enum Place {
     /// A folder of the program, opened. It is created if it is not there yet.
     Folder(PathBuf),
-    /// A file, selected in its folder.
+    /// A file or a folder that must be there, selected in its folder.
     File(PathBuf),
 }
 

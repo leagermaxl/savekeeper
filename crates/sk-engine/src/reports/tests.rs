@@ -110,6 +110,24 @@ fn save_writes_the_report_and_its_summary() {
     assert_eq!(scans.names().len(), 2);
 }
 
+/// A new scan would remove the oldest report here.
+#[test]
+fn a_changed_scan_replaces_only_itself() {
+    let scans = Scans::new();
+    scans.put_own(1..=12);
+    let mut changed = report(2, Some(OWN));
+    changed.app_version = "changed".to_owned();
+    save_changed_scan(scans.dir(), &changed).unwrap();
+    let id = changed.scan_id;
+    assert_eq!(read_scan(scans.dir(), OWN, id).unwrap(), Some(changed));
+    assert!((1..=12).all(|n| scans.has(n)));
+    assert_eq!(scans.names().len(), 36, "no temporary files");
+
+    let gone = scans.dir().join("gone");
+    assert!(save_changed_scan(&gone, &report(1, Some(OWN))).is_err());
+    assert!(!gone.exists());
+}
+
 #[test]
 fn list_has_only_own_scans_newest_first() {
     let scans = Scans::new();

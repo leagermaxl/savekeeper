@@ -70,6 +70,37 @@ export async function open(findings: Finding[] | ScanReport = FINDINGS, answers:
   return calls;
 }
 
+/** The screen with a backend whose report and selection the test changes. */
+export async function openChanging(findings: Finding[] = FINDINGS, answers: Answers = {}) {
+  let dto: ScanReport = report(findings);
+  let selected = selection(dto).selected;
+  const calls = await open(dto, {
+    get_report: () => dto,
+    get_selection: () => selection(dto, selected),
+    update_selection: (args: unknown) => {
+      const { changes } = args as { changes: { id: string; selected: boolean }[] };
+      for (const { id, selected: now } of changes) {
+        selected = selected.filter((it) => it !== id);
+        if (now) {
+          selected.push(id);
+        }
+      }
+      return selection(dto).totals;
+    },
+    ...answers,
+  });
+  return {
+    calls,
+    count: (command: string) => calls.filter(([it]) => it === command).length,
+    /** What Rust has now. */
+    change: (next: Finding[], select: string[] = []) => {
+      dto = report(next);
+      selected = [...selected, ...select].filter((id) => next.some((it) => it.id === id));
+    },
+    selected: () => selected,
+  };
+}
+
 export const plain = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
 export const grid = () => screen.getByRole("treegrid");
 /** Rows in the page without the header. */

@@ -1,9 +1,10 @@
 import { commands, events } from "../bindings";
+import { useAddFolderStore } from "../store/add-folder";
 import { useJobStore } from "../store/job";
 import { useJournalStore } from "../store/journal";
 import { useManifestStore } from "../store/manifest";
 import { journalQuery, manifestInfoQuery, queryClient } from "./queries";
-import { forgetResults } from "./results";
+import { forgetResults, takeUserFinding } from "./results";
 
 let listening: Promise<unknown> = Promise.resolve();
 
@@ -29,6 +30,10 @@ export function listenToJobs(): () => void {
       }
       finish(payload);
       useManifestStore.getState().finish(payload);
+      useAddFolderStore.getState().finish(payload);
+    }),
+    events.skUserFinding.listen(({ payload: { outcome } }) => {
+      takeUserFinding(outcome);
     }),
     events.skManifestUpdated.listen(({ payload }) => {
       useManifestStore.getState().takeOutcome(payload);

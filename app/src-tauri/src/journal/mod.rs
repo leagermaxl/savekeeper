@@ -179,6 +179,11 @@ impl Journal {
         self.changed.notify_one();
     }
 
+    /// The user has changed the open report. To be called under its lock.
+    pub fn report_changed(&self) {
+        self.changed.notify_one();
+    }
+
     /// The error of the last scan is forgotten.
     pub fn scan_forgotten(&self) {
         self.changed.notify_one();

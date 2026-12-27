@@ -28,6 +28,8 @@ interface Props extends CheckState {
   top: number;
   /** The only row Tab leads to. */
   tabStop: boolean;
+  /** Its details are open. */
+  inDetails: boolean;
   title: string;
   /** The reason of a finding. */
   reason: string;
@@ -38,6 +40,7 @@ interface Props extends CheckState {
   onFocus: (node: Node) => void;
   onToggle: (node: Node) => void;
   onOpen: (node: Node, open: boolean) => void;
+  onDetails: (node: Node) => void;
 }
 
 /** One row of the tree. It has the focus itself, its cells never do (SPEC-11 §4.10). */
@@ -45,7 +48,7 @@ export const TreeRow = memo(function TreeRow(props: Props) {
   const { row, rowIndex, top, tabStop, title, checked, disabled, onFocus, onToggle, onOpen } = props;
   const { t } = useTranslation();
   const { node, level, position, siblings, open } = row;
-  const { numbers, partOf, reason } = props;
+  const { numbers, partOf, reason, inDetails, onDetails } = props;
   const group = node.kind === "group";
   const category = group ? node.category : node.finding.category;
   const muted = category !== undefined && isRestorable(category);
@@ -70,7 +73,7 @@ export const TreeRow = memo(function TreeRow(props: Props) {
       data-key={node.key}
       data-return-focus={tabStop ? "results-tree" : undefined}
       style={{ transform: `translateY(${String(top)}px)`, height: group ? GROUP_HEIGHT : ITEM_HEIGHT }}
-      className={`${GRID} absolute inset-x-0 top-0 pr-3 -outline-offset-2 hover:bg-hover ${muted ? "text-text-secondary" : ""}`}
+      className={`${GRID} absolute inset-x-0 top-0 pr-3 -outline-offset-2 ${inDetails ? "bg-selected" : "hover:bg-hover"} ${muted ? "text-text-secondary" : ""}`}
       onFocus={() => {
         onFocus(node);
       }}
@@ -80,7 +83,9 @@ export const TreeRow = memo(function TreeRow(props: Props) {
         event.currentTarget.focus({ preventScroll: true });
       }}
       onClick={() => {
-        if (group && open !== undefined) {
+        if (!group) {
+          onDetails(node);
+        } else if (open !== undefined) {
           onOpen(node, !open);
         }
       }}

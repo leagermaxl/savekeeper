@@ -6,6 +6,7 @@ import i18n from "../i18n";
 import type { TextIndex } from "../lib/fuzzy";
 import { countFilters, NO_FILTERS, visibleItems, type Filters } from "../lib/results/filters";
 import type { ReviewKind } from "../lib/results/finding";
+import { focusAfter } from "../lib/results/focus";
 import {
   count,
   groupChange,
@@ -59,21 +60,30 @@ export interface ResultsStore {
   sort: Sort;
   /** Key of the row with the focus. */
   focused: string | undefined;
-  /** The row is to get the focus as soon as it is on the screen. */
-  grabFocus: boolean;
+  /**
+   * The row is to get the focus as soon as it is on the screen. `polite`: the user has not asked
+   * for it just now, whoever is typing goes on.
+   */
+  grabFocus: boolean | "polite";
+  /** The details of the row with the focus are open. */
+  details: boolean;
   /** Rows the user has opened. */
   opened: ReadonlySet<string>;
   /** While there is a filter everything is open but these. */
   closed: ReadonlySet<string>;
   /** Where the list is scrolled to; the screen itself keeps it. */
   scrollTop: number;
-  /** A finding to show as soon as there is a report. */
-  wanted: FindingId | undefined;
+  /**
+   * A finding to show as soon as the report comes; `added` is one the user has just added. It
+   * gives way to one the user has asked for in the Journal.
+   */
+  wanted: { id: FindingId; added: boolean } | undefined;
   view: View | undefined;
 
   /**
    * The report and the selection of the backend. `asked` is `selected` when it was asked for: if
-   * the user has changed it since, the answer is old.
+   * the user has changed it since, the answer is old. If findings were added to the open report
+   * or taken out of it, everything the user has set up stays (SPEC-11 §4.13).
    */
   load: (report: ScanReport, selected: FindingId[], asked: Selection) => void;
   /** Another report is open in the backend. */
@@ -95,8 +105,17 @@ export interface ResultsStore {
   saved: () => Promise<boolean>;
   /** The language is another one: titles, reasons and everything that depends on them. */
   translate: () => void;
-  /** Shows a finding and gives it the focus, whatever is hidden now. */
-  reveal: (id: FindingId) => void;
+  /**
+   * Shows a finding and gives it the focus. The filters go away; for one that was `added` only
+   * if they hide it.
+   */
+  reveal: (id: FindingId, added?: boolean) => void;
+  /** `reveal` for a finding that comes with the next answer of the backend. */
+  revealAdded: (id: FindingId) => void;
+  /** Shows the details of a finding; they stay open for other rows. */
+  openDetails: (key: string) => void;
+  /** The focus goes back to the row. */
+  closeDetails: () => void;
 }
 
 const FRESH = {
@@ -106,6 +125,7 @@ const FRESH = {
   focusedId: undefined,
   focused: undefined,
   grabFocus: false,
+  details: false,
   opened: new Set<string>(),
   closed: new Set<string>(),
   scrollTop: 0,
@@ -179,51 +199,58 @@ export const useResultsStore = create<ResultsStore>()((set, get) => {
     view: undefined,
 
     load: (report, ids, asked) => {
-      const { view, selected: shown, wanted, grouping, close } = get();
-      const recommended =
-        view?.report === report
-          ? view.recommended
-          : new Set(report.findings.filter((it) => it.default_selected).map(({ id }) => id));
+      const { view, selected: shown, wanted, close } = get();
       if (view?.report === report) {
         // The answer is about the same report: only the selection may be another one.
         const same = ids.length === shown.size && ids.every((id) => shown.has(id));
         if (shown === asked && !same) {
           view.queue.abandon();
-          set({ view: { ...view, queue: newQueue(ids, recommended) } });
+          set({ view: { ...view, queue: newQueue(ids, view.recommended) } });
           select(new Set(ids));
         }
       } else {
-        close();
+        if (view?.report.scan_id === report.scan_id) {
+          view.queue.abandon();
+        } else {
+          close();
+        }
         const selected = new Set(ids);
-        const queue = newQueue(ids, recommended);
+        const recommended = new Set(
+          report.findings.filter((it) => it.default_selected).map(({ id }) => id),
+        );
+        const { grouping, sort, query, filters } = get();
         const tree = buildTree(report, grouping);
         const texts = treeTexts(tree);
+        const index = searchIndex(tree, texts);
+        const found = index.search(query);
+        const visible = visibleItems(tree, filters, found, selected);
         show(
           { selected },
           {
             report,
             recommended,
-            queue,
+            queue: newQueue(ids, recommended),
             tree,
             texts,
-            order: new Order(texts, get().sort),
-            index: searchIndex(tree, texts),
-            // `close` has cleared the filters.
-            found: undefined,
-            visible: undefined,
-            numbers: count(tree, selected, undefined),
+            order: new Order(texts, sort),
+            index,
+            found,
+            visible,
+            numbers: count(tree, selected, visible),
             rows: [],
           },
         );
       }
-      if (wanted !== undefined) {
+      if (wanted) {
         set({ wanted: undefined });
-        get().reveal(wanted);
+        get().reveal(wanted.id, wanted.added);
       }
     },
     close: () => {
-      get().view?.queue.abandon();
-      set({ ...FRESH, view: undefined });
+      const { view, wanted } = get();
+      view?.queue.abandon();
+      // What was added is in the old report; what the Journal has asked for may be in the new one.
+      set({ ...FRESH, view: undefined, wanted: wanted?.added ? undefined : wanted });
     },
     setGrouping: (grouping) => {
       const { view, selected, sort } = get();
@@ -327,27 +354,49 @@ export const useResultsStore = create<ResultsStore>()((set, get) => {
         show({}, { ...view, texts, index, order: new Order(texts, sort), found, visible, numbers });
       }
     },
-    reveal: (id) => {
-      const { view, opened } = get();
+    reveal: (id, added = false) => {
+      const { view, opened, closed, revealAdded } = get();
       if (!view) {
-        set({ wanted: id });
+        if (added) {
+          revealAdded(id);
+        } else {
+          set({ wanted: { id, added } });
+        }
         return;
       }
+      set({ wanted: undefined });
       const item = view.tree.byId.get(id);
       if (!item) {
         return;
       }
-      const keys = new Set(opened);
+      const above: string[] = [];
       for (let it = item.above; it; it = it.above) {
-        keys.add(it.key);
+        above.push(it.key);
       }
       for (let it: Item["group"] | undefined = item.group; it; it = it.above) {
-        keys.add(it.key);
+        above.push(it.key);
       }
-      // Before the filters go: they put the focus on a row they have not hidden.
-      set({ opened: keys, focused: id, focusedId: id });
-      filter(NO_FILTERS, "");
-      set({ grabFocus: true });
+      // Before the filters change: they put the focus on a row they have not hidden.
+      set({ focused: id, focusedId: id, opened: new Set([...opened, ...above]) });
+      if (added && view.visible?.[item.index] !== 0) {
+        show({ closed: new Set([...closed].filter((key) => !above.includes(key))) }, view);
+      } else {
+        filter(NO_FILTERS, "");
+      }
+      set({ grabFocus: added ? "polite" : true });
+    },
+    revealAdded: (id) => {
+      const { wanted } = get();
+      if (!wanted || wanted.added) {
+        set({ wanted: { id, added: true } });
+      }
+    },
+    openDetails: (key) => {
+      get().focus(key);
+      set({ details: true });
+    },
+    closeDetails: () => {
+      set({ details: false, grabFocus: true });
     },
   };
 });
@@ -360,37 +409,6 @@ i18n.on("languageChanged", () => {
 /** Whether there is a filter or a search. */
 export function isFiltered({ filters, query }: Pick<ResultsStore, "filters" | "query">): boolean {
   return filters.review !== undefined || countFilters(filters) > 0 || query.trim() !== "";
-}
-
-/**
- * The focus after a change of the rows. In a closed group its row leaves it to the closest one
- * above; if a filter has hidden the row, the next one that is still there has it (SPEC-11 §4.10).
- */
-function focusAfter(
-  focused: string | undefined,
-  before: Row[],
-  { tree, rows, visible, numbers }: View,
-): Pick<ResultsStore, "focused" | "focusedId"> | object {
-  if (focused === undefined || rows.some(({ node }) => node.key === focused)) {
-    return {};
-  }
-  const keys = new Set(rows.map(({ node }) => node.key));
-  let next: Node | undefined = tree.byId.get(focused) ?? tree.groups.find((it) => it.key === focused);
-  const filtered =
-    next?.kind === "item"
-      ? visible?.[next.index] === 0
-      : next !== undefined && numbers.groups[next.index]?.visible === 0;
-  if (filtered) {
-    next = undefined;
-  }
-  while (next && !keys.has(next.key)) {
-    next = next.above ?? (next.kind === "item" ? next.group : undefined);
-  }
-  if (!next) {
-    const at = before.findIndex(({ node }) => node.key === focused);
-    next = at === -1 ? undefined : before.slice(at).find(({ node }) => keys.has(node.key))?.node;
-  }
-  return { focused: next?.key, focusedId: next?.kind === "item" ? next.key : undefined };
 }
 
 function withKey(keys: ReadonlySet<string>, key: string, present: boolean): ReadonlySet<string> {

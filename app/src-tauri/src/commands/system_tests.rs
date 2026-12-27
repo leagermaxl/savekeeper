@@ -2,10 +2,12 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use serde_json::json;
+use sk_core::model::Category;
 use tauri::async_runtime::block_on;
 
 use super::*;
 use crate::jobs::test_page::Page;
+use crate::test_report::{finding, report};
 use crate::test_state::state;
 
 /// A page with an Explorer that only remembers what it was asked for.
@@ -69,4 +71,48 @@ fn unknown_targets_are_refused() {
     ] {
         assert!(serde_json::from_value::<OpenTarget>(target).is_err());
     }
+}
+
+#[test]
+fn explorer_shows_a_finding_of_the_open_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let (page, shown) = page(dir.path());
+    let open = |id: &FindingId| {
+        block_on(open_path(
+            page.state(),
+            OpenTarget::Finding { id: id.clone() },
+        ))
+        .map_err(|error| error.code)
+    };
+    let folder = dir.path().join("Saves");
+    std::fs::create_dir(&folder).unwrap();
+    let at = |template: &str, path: &Path| {
+        let mut found = finding(template, Category::UserFiles);
+        if let Target::FileSet { resolved, .. } = &mut found.target {
+            *resolved = path.to_path_buf();
+        }
+        found
+    };
+    let saves = at(r"{HOME}\Saves", &folder);
+    let gone = at(r"{HOME}\Gone", &dir.path().join("Gone"));
+    let mut export = finding(r"{HOME}\Export", Category::SystemSettings);
+    export.target = Target::SystemExport {
+        exporter_id: "wifi".to_owned(),
+        params: json!({}),
+    };
+    assert_eq!(open(&saves.id), Err("no_report".to_owned()));
+    let findings = vec![saves.clone(), gone.clone(), export.clone()];
+    (page.state()).open_report(report(findings), std::collections::BTreeSet::new());
+    assert_eq!(open(&saves.id), Ok(()));
+    for (id, code) in [
+        (&gone.id, "file_missing"),
+        (&export.id, "file_missing"),
+        (
+            &finding(r"{HOME}\Unknown", Category::UserFiles).id,
+            "unknown_finding",
+        ),
+    ] {
+        assert_eq!(open(id), Err(code.to_owned()));
+    }
+    assert_eq!(*shown.lock().unwrap(), [Place::File(folder)]);
 }

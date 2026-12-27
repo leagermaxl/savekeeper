@@ -13,6 +13,17 @@ export const commands = {
 	 *  a server that does not answer is a result, not an error.
 	 */
 	llmHealthCheck: (mode: LlmMode) => __TAURI_INVOKE<LlmHealth>("llm_health_check", { mode }),
+	/**
+	 *  Measures a folder of the user and puts it into the open report. What came of it is told by
+	 *  `sk://user-finding`.
+	 */
+	addUserFinding: (path: string) => __TAURI_INVOKE<string>("add_user_finding", { path }),
+	/**
+	 *  Takes an unknown folder with everything nested in it out of the open report, and out of the
+	 *  next scans. If the config must not be written (`config_read_only`), only the next scans are
+	 *  not changed.
+	 */
+	ignoreUnknown: (id: FindingId) => __TAURI_INVOKE<SelectionTotals>("ignore_unknown", { id }),
 	/**  The game database as it is now. Nothing is asked over the network. */
 	getManifestInfo: () => __TAURI_INVOKE<ManifestInfoDto>("get_manifest_info"),
 	/**
@@ -102,7 +113,7 @@ export const commands = {
 	 *  the window, an external disk may have been plugged in.
 	 */
 	listDrives: () => __TAURI_INVOKE<DriveInfo[]>("list_drives"),
-	/**  Shows a file or a folder of the program in Explorer. */
+	/**  Shows a file or a folder of the program, or a finding, in Explorer. */
 	openPath: (target: OpenTarget) => __TAURI_INVOKE<null>("open_path", { target }),
 	/**
 	 *  Shows the window, which starts hidden: the page calls it after its first paint
@@ -118,6 +129,7 @@ export const events = {
 	skJournalChanged: makeEvent<JournalChanged>("sk://journal-changed"),
 	skManifestUpdated: makeEvent<ManifestUpdated>("sk://manifest-updated"),
 	skScanProgress: makeEvent<ScanProgressDto>("sk://scan-progress"),
+	skUserFinding: makeEvent<UserFinding>("sk://user-finding"),
 };
 
 /* Types */
@@ -1312,6 +1324,10 @@ export type Marker =
  *  (SPEC-11 §4.1, §4.8).
  */
 export type OpenTarget = 
+/**  The folder or the file of a finding in the open report, selected in its folder. */
+{ kind: "finding"; 
+/**  The finding. */
+id: FindingId } | 
 /**  `savekeeper-data`. */
 { kind: "data_dir" } | 
 /**  The folder with the logs. */
@@ -1860,6 +1876,34 @@ export type UpdatesConfig = {
 	/**  Days between checks. */
 	interval_days: number,
 };
+
+/**
+ *  `sk://user-finding`: a folder was measured and is in the open report (SPEC-11 §4.13). It
+ *  comes before `sk://job-finished`; a job that was stopped or has failed sends only that one.
+ */
+export type UserFinding = {
+	/**  The job. */
+	job: string,
+	/**  What came of it. */
+	outcome: UserFindingOutcome,
+};
+
+/**  What came of a folder of the user; [`sk_engine::UserFindingOutcome`] for the page. */
+export type UserFindingOutcome = 
+/**  It is in the report and selected. */
+{ kind: "added"; 
+/**  The finding. */
+id: FindingId; 
+/**  Findings inside the folder that were not selected before and are now. */
+also_selected: number } | 
+/**  The report already had a finding for the whole folder; it is selected. */
+{ kind: "already_listed"; 
+/**  That finding. */
+id: FindingId } | 
+/**  A selected finding saves the whole folder already; nothing has changed. */
+{ kind: "already_included"; 
+/**  That finding. */
+parent: FindingId };
 
 /**  H-USR parameters. */
 export type UsrHeuristicConfig = {

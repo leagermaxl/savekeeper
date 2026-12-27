@@ -25,7 +25,7 @@ export function Data({ settings }: TabProps) {
           </div>
         )}
         <Buttons>
-          <OpenPath target="data_dir" label={t("screen.common.open_folder")} />
+          <OpenPath target={{ kind: "data_dir" }} label={t("screen.common.open_folder")} />
         </Buttons>
       </Part>
       <Part title={t("screen.settings.data.journal")}>
@@ -38,14 +38,14 @@ export function Data({ settings }: TabProps) {
           >
             {t("screen.scan.open_journal")}
           </Button>
-          <OpenPath target="log_file" label={t("screen.common.open_logs")} />
+          <OpenPath target={{ kind: "log_file" }} label={t("screen.common.open_logs")} />
         </Buttons>
       </Part>
       <Part title={t("screen.settings.data.config")}>
         <PathText path={config_path} />
         <p className="mt-1 text-text-secondary">{t("screen.settings.config_file_hint")}</p>
         <Buttons>
-          <OpenPath target="config_file" label={t("screen.settings.data.show_config")} />
+          <OpenPath target={{ kind: "config_file" }} label={t("screen.settings.data.show_config")} />
         </Buttons>
       </Part>
     </div>

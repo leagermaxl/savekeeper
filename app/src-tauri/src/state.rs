@@ -59,7 +59,8 @@ pub struct AppState {
     pub selection: RwLock<BTreeSet<FindingId>>,
     /// Where the selections are saved.
     pub selection_files: SelectionFiles,
-    /// Held while a saved scan is being opened: one at a time.
+    /// Held while a saved scan is being opened or the open report is being changed: one at a
+    /// time.
     pub loading: Mutex<()>,
     /// Running jobs, and the last failed scan.
     pub jobs: Jobs,

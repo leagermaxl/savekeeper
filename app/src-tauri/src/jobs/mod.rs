@@ -5,6 +5,7 @@
 
 mod bridge;
 mod feed;
+pub mod folder;
 pub mod manifest;
 pub mod scan;
 #[cfg(test)]
@@ -40,7 +41,6 @@ pub enum JobKind {
     #[cfg_attr(not(test), expect(dead_code, reason = "`start_backup`, T-11-11"))]
     Backup,
     /// Measuring a folder of the user.
-    #[cfg_attr(not(test), expect(dead_code, reason = "`add_user_finding`, T-11-08"))]
     AddFolder,
     /// Download of the game database.
     Manifest,

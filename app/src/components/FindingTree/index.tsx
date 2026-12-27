@@ -15,6 +15,8 @@ interface Props {
   view: View;
   /** The checkbox of a row has been used. */
   onToggled: (title: string, selected: boolean) => void;
+  /** The details of a finding have been opened. */
+  onDetails: (title: string) => void;
   /** The filter has hidden the row with the focus and all rows after it. */
   onFocusLost: () => void;
 }
@@ -23,12 +25,13 @@ interface Props {
 const FIRST_RECT = { width: 1000, height: 600 };
 
 /** The findings in groups (SPEC-11 §4.10): only the rows on the screen are in the page. */
-export function FindingTree({ view, onToggled, onFocusLost }: Props) {
+export function FindingTree({ view, onToggled, onDetails, onFocusLost }: Props) {
   const { t } = useTranslation();
   const { rows, texts, order, numbers } = view;
   const selected = useResultsStore((state) => state.selected);
   const focused = useResultsStore((state) => state.focused);
-  const { focus, setOpen, toggle } = useResultsStore.getState();
+  const details = useResultsStore((state) => state.details);
+  const { focus, setOpen, toggle, openDetails } = useResultsStore.getState();
   const scroller = useScroller();
   /** One of the rows has the focus of the page, or had it when it was removed. */
   const hasFocus = useRef(false);
@@ -80,6 +83,14 @@ export function FindingTree({ view, onToggled, onFocusLost }: Props) {
       }
     },
     [toggle, onToggled, texts],
+  );
+
+  const onDetailsOf = useCallback(
+    (node: Node) => {
+      openDetails(node.key);
+      onDetails(textOf(node, texts));
+    },
+    [openDetails, onDetails, texts],
   );
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -144,7 +155,9 @@ export function FindingTree({ view, onToggled, onFocusLost }: Props) {
         onToggle(node);
       },
       Enter: () => {
-        if (node.kind === "group" && open !== undefined) {
+        if (node.kind === "item") {
+          onDetailsOf(node);
+        } else if (open !== undefined) {
           setOpen(node, !open);
         }
       },
@@ -173,7 +186,8 @@ export function FindingTree({ view, onToggled, onFocusLost }: Props) {
       role="treegrid"
       aria-label={t("screen.results.tree")}
       aria-rowcount={rows.length + 1}
-      className="h-full overflow-y-auto bg-surface"
+      // The header stays above a row that is scrolled to.
+      className="h-full scroll-pt-8 overflow-y-auto bg-surface"
       onKeyDown={onKeyDown}
       onFocus={(event) => {
         hasFocus.current = event.target.closest("[data-key]") !== null;
@@ -194,11 +208,13 @@ export function FindingTree({ view, onToggled, onFocusLost }: Props) {
               rowIndex={index + 2}
               top={start - HEADER_HEIGHT}
               tabStop={index === current}
+              inDetails={details && node.key === focused}
               title={textOf(node, texts)}
               {...detailsOf(node, texts, numbers, selected)}
               onFocus={onRowFocus}
               onToggle={onToggle}
               onOpen={setOpen}
+              onDetails={onDetailsOf}
             />
           );
         })}

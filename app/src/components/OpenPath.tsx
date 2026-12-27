@@ -4,9 +4,9 @@ import { commands, type OpenTarget } from "../bindings";
 import { Button } from "./Button";
 import { ErrorText } from "./ErrorText";
 
-/** Shows a file or a folder of the program in Explorer. The path stays in Rust. */
-export function OpenPath({ target, label }: { target: OpenTarget["kind"]; label: string }) {
-  const open = useMutation({ mutationFn: () => commands.openPath({ kind: target }) });
+/** Shows a file or a folder of the program, or a finding, in Explorer. The path stays in Rust. */
+export function OpenPath({ target, label }: { target: OpenTarget; label: string }) {
+  const open = useMutation({ mutationFn: () => commands.openPath(target) });
   return (
     <>
       <Button

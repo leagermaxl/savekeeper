@@ -19,6 +19,7 @@ import {
   type ScanProgressDto,
   type SettingsDto,
   type StartInfoDto,
+  type UserFindingOutcome,
 } from "./bindings";
 import { report, selection } from "./test-findings";
 
@@ -180,6 +181,8 @@ export function backend(answers: Answers = {}): [command: string, args: unknown]
     check_extra_roots: [],
     get_manifest_info: { games: 19342, checked_at: "2026-12-20T09:00:00Z", embedded_date: null },
     open_path: null,
+    add_user_finding: JOB,
+    ignore_unknown: null,
     ...answers,
   };
   const calls: [string, unknown][] = [];
@@ -220,6 +223,11 @@ export async function changeJournal(change: JournalChanged): Promise<void> {
 /** Rust tells what came of an update of the game database. */
 export async function tellManifest(outcome: ManifestOutcome, job = JOB): Promise<void> {
   await act(() => events.skManifestUpdated.emit({ job, outcome }));
+}
+
+/** Rust tells what came of a folder of the user. */
+export async function tellFolder(outcome: UserFindingOutcome, job = JOB): Promise<void> {
+  await act(() => events.skUserFinding.emit({ job, outcome }));
 }
 
 /** Rust ends the job, a scan if nothing else is said. */

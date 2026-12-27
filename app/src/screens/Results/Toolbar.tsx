@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type { Grouping } from "../../lib/results/tree";
 import { useResultsStore } from "../../store/results";
+import { AddFolderButton } from "./AddFolder";
 import { FilterMenu } from "./FilterMenu";
 
 const GROUPINGS: Grouping[] = ["category", "app"];
@@ -12,33 +13,36 @@ interface Props {
   search: RefObject<HTMLInputElement>;
 }
 
-/** Search, grouping and filters. */
+/** Search, «Add folder…», grouping and filters. */
 export function Toolbar({ search }: Props) {
   const { t } = useTranslation();
   const id = useId();
   const grouping = useResultsStore((state) => state.grouping);
   const { setGrouping } = useResultsStore.getState();
   return (
-    <div className="flex items-center gap-3 px-6 py-3">
+    <div className="flex flex-wrap items-center gap-3 px-6 py-3">
       <SearchField search={search} />
-      <label htmlFor={id} className="ml-auto text-text-secondary">
-        {t("screen.results.grouping.label")}
-      </label>
-      <select
-        id={id}
-        value={grouping}
-        className="h-8 rounded-control border border-control bg-surface px-2 hover:bg-hover"
-        onChange={(event) => {
-          setGrouping(event.target.value as Grouping);
-        }}
-      >
-        {GROUPINGS.map((it) => (
-          <option key={it} value={it}>
-            {t(`screen.results.grouping.${it}`)}
-          </option>
-        ))}
-      </select>
-      <FilterMenu />
+      <AddFolderButton />
+      <div className="ml-auto flex items-center gap-3">
+        <label htmlFor={id} className="text-text-secondary">
+          {t("screen.results.grouping.label")}
+        </label>
+        <select
+          id={id}
+          value={grouping}
+          className="h-8 rounded-control border border-control bg-surface px-2 hover:bg-hover"
+          onChange={(event) => {
+            setGrouping(event.target.value as Grouping);
+          }}
+        >
+          {GROUPINGS.map((it) => (
+            <option key={it} value={it}>
+              {t(`screen.results.grouping.${it}`)}
+            </option>
+          ))}
+        </select>
+        <FilterMenu />
+      </div>
     </div>
   );
 }
@@ -64,7 +68,7 @@ function SearchField({ search }: Props) {
     useResultsStore.getState().setQuery(text);
   };
   return (
-    <div className="relative w-80 min-w-0">
+    <div className="relative w-80 min-w-48 shrink">
       <Search
         aria-hidden
         className="pointer-events-none absolute top-2 left-2 size-4 text-text-secondary"
@@ -72,6 +76,7 @@ function SearchField({ search }: Props) {
       <input
         ref={search}
         type="search"
+        data-results-search
         aria-label={t("screen.results.search")}
         placeholder={t("screen.results.search_hint")}
         value={draft ?? query}

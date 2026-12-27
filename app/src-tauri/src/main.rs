@@ -15,6 +15,7 @@ mod folders;
 mod jobs;
 mod journal;
 mod links;
+mod open_report;
 mod progress;
 mod selection;
 mod settings;

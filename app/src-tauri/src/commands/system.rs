@@ -2,11 +2,12 @@
 
 use std::collections::BTreeMap;
 use std::io;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use sk_core::env::{DriveInfo, KnownFolder};
-use sk_core::model::EnvironmentSnapshot;
+use sk_core::model::{EnvironmentSnapshot, FindingId, Target};
 use sk_core::version::AppInfo;
 use specta::Type;
 use tauri::async_runtime::spawn_blocking;
@@ -65,6 +66,11 @@ pub async fn list_drives() -> Result<Vec<DriveInfo>, CmdError> {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum OpenTarget {
+    /// The folder or the file of a finding in the open report, selected in its folder.
+    Finding {
+        /// The finding.
+        id: FindingId,
+    },
     /// `savekeeper-data`.
     DataDir,
     /// The folder with the logs.
@@ -73,13 +79,14 @@ pub enum OpenTarget {
     ConfigFile,
 }
 
-/// Shows a file or a folder of the program in Explorer.
+/// Shows a file or a folder of the program, or a finding, in Explorer.
 #[tauri::command]
 #[specta::specta]
 pub async fn open_path(state: State<'_, AppState>, target: OpenTarget) -> Result<(), CmdError> {
     let shown = async {
         let data = state.data_dir.as_ref().map_err(CmdError::clone)?;
         let place = match target {
+            OpenTarget::Finding { id } => Place::File(finding_path(&state, &id)?),
             OpenTarget::DataDir => Place::data(data),
             OpenTarget::LogFile => Place::logs(data),
             OpenTarget::ConfigFile => Place::config(data),
@@ -107,6 +114,22 @@ pub async fn open_path(state: State<'_, AppState>, target: OpenTarget) -> Result
         }
     };
     state.command(shown).await
+}
+
+/// Where the finding `id` of the open report is on this computer.
+fn finding_path(state: &AppState, id: &FindingId) -> Result<PathBuf, CmdError> {
+    let report = state.report().ok_or_else(|| CmdError::new("no_report"))?;
+    let finding = report.findings.iter().find(|finding| finding.id == *id);
+    match finding.map(|finding| &finding.target) {
+        Some(Target::FileSet { resolved, .. } | Target::File { resolved, .. }) => {
+            Ok(resolved.clone())
+        }
+        // The page has no button for them.
+        Some(Target::Registry { .. } | Target::SystemExport { .. }) => {
+            Err(CmdError::new("file_missing"))
+        }
+        None => Err(CmdError::new("unknown_finding")),
+    }
 }
 
 #[cfg(test)]

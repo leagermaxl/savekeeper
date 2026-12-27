@@ -73,13 +73,26 @@ pub fn list_scans(dir: &Path, owner: &str) -> Vec<ScanSummary> {
 /// offered on the start screen, and an old report left over is removed next time.
 pub(crate) fn save(dir: &Path, report: &ScanReport) -> io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
+    let path = write(dir, report)?;
+    cleanup::remove_old(dir, report);
+    Ok(path)
+}
+
+/// Writes a report that the user has changed, and its summary, over the saved ones
+/// (SPEC-11 §4.1), each atomically. Unlike a new scan it removes no old reports. If all of
+/// `dir` is gone (an unplugged drive), that is an error.
+pub fn save_changed_scan(dir: &Path, report: &ScanReport) -> io::Result<()> {
+    write(dir, report).map(drop)
+}
+
+/// The report and its summary; only a failure of the report is an error.
+fn write(dir: &Path, report: &ScanReport) -> io::Result<PathBuf> {
     let path = file(dir, report.scan_id, REPORT);
     write_json(&path, report)?;
     let summary = file(dir, report.scan_id, SUMMARY);
     if let Err(error) = write_json(&summary, &ScanSummary::of(report)) {
         tracing::warn!(%error, "the summary of the scan is not saved");
     }
-    cleanup::remove_old(dir, report);
     Ok(path)
 }
 

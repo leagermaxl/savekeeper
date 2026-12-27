@@ -5531,6 +5531,8 @@ dependencies = [
  "sk-games",
  "sk-llm",
  "sk-scan",
+ "sk-score",
+ "sk-system",
  "sk-testkit",
  "specta",
  "specta-serde",
