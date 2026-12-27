@@ -1,7 +1,16 @@
-/** What the backup screens ask the backend. Never a password: it is only in its field. */
+/** What the backup screens ask the backend. No query or mutation ever gets a password. */
 import { queryOptions } from "@tanstack/react-query";
 
-import { commands, type BackupOptionsDto, type Finding, type ScanReport } from "../bindings";
+import {
+  commands,
+  type BackupOptionsDto,
+  type BackupTargetDto,
+  type Finding,
+  type ScanReport,
+} from "../bindings";
+import type { SetupChoice } from "../screens/Backup/choice";
+import { useBackupStore } from "../store/backup";
+import { whenListening } from "./events";
 import { queryClient } from "./queries";
 
 /**
@@ -84,6 +93,27 @@ export const findingsQuery = queryOptions({
   staleTime: "static",
   gcTime: 0,
 });
+
+/**
+ * Starts a backup and opens its screen. Not a mutation of React Query: that would keep the
+ * password in its cache (SPEC-11 §4.8).
+ */
+export async function startBackup(
+  target: BackupTargetDto,
+  options: BackupOptionsDto,
+  password: string | null,
+  verify: boolean,
+  choice: SetupChoice,
+): Promise<void> {
+  await whenListening();
+  useBackupStore.setState({ starting: true });
+  try {
+    const job = await commands.startBackup(target, options, password);
+    useBackupStore.getState().begin(job, { verify, encrypt: options.encrypt }, choice);
+  } finally {
+    useBackupStore.setState({ starting: false });
+  }
+}
 
 /** Looks at the target again. */
 export function refreshEstimate(): Promise<void> {

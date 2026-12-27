@@ -1,8 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { estimateQuery, runningAppsQuery, setupQuery, sizeQuery } from "../../api/backup";
+import {
+  estimateQuery,
+  refreshEstimate,
+  runningAppsQuery,
+  setupQuery,
+  sizeQuery,
+  startBackup,
+} from "../../api/backup";
 import { drivesQuery } from "../../api/queries";
 import type { BackupFormat, BackupOptionsDto } from "../../bindings";
 import { Button } from "../../components/Button";
@@ -10,6 +17,8 @@ import { ErrorText } from "../../components/ErrorText";
 import { ScreenLayout } from "../../components/ScreenLayout";
 import { formatBytes } from "../../lib/format";
 import { useAppStore } from "../../store/app";
+import { useBackupStore } from "../../store/backup";
+import { DEFAULT_SETUP } from "./choice";
 import { Encryption, type PasswordCheck } from "./Encryption";
 import { NameFormat } from "./NameFormat";
 import { unconfirmed, Warnings, type Confirmed } from "./Notes";
@@ -17,7 +26,7 @@ import { places, type Target } from "./places";
 import { Targets, type Said } from "./Targets";
 
 /** Why the last press of «Start backup» did not start one, if that is not said at a field. */
-type Notice = "target" | "wait" | "huge" | "unavailable";
+type Notice = "target" | "wait" | "huge";
 
 /**
  * The settings of a backup (SPEC-11 §4.14). What the user has not changed is `undefined` and
@@ -29,14 +38,21 @@ export function BackupSetup() {
   const drives = useQuery(drivesQuery);
   const apps = useQuery(runningAppsQuery).data ?? [];
 
-  const [target, setTarget] = useState<Target>();
-  const [folder, setFolder] = useState<string>();
+  // After a backup that has failed the choice is as it was. Only once.
+  const [before] = useState(() => useBackupStore.getState().choice ?? DEFAULT_SETUP);
+  useEffect(() => {
+    useBackupStore.setState({ choice: undefined });
+  }, []);
+  const [target, setTarget] = useState<Target | undefined>(before.target);
+  const [folder, setFolder] = useState(before.folder);
   const [said, setSaid] = useState<Said>();
-  const [ownFormat, setFormat] = useState<BackupFormat>();
-  const [ownEncrypt, setEncrypt] = useState<boolean>();
-  const [ownName, setName] = useState("");
-  const [confirmed, setConfirmed] = useState<Confirmed>({});
+  const [ownFormat, setFormat] = useState<BackupFormat | undefined>(before.format);
+  const [ownEncrypt, setEncrypt] = useState(before.encrypt);
+  const [ownName, setName] = useState(before.name);
+  const [confirmed, setConfirmed] = useState<Confirmed>(before.confirmed);
   const [notice, setNotice] = useState<Notice>();
+  const [starting, setStarting] = useState(false);
+  const [refusal, setRefusal] = useState<unknown>();
   const list = useRef<HTMLDivElement>(null);
   const whole = useRef<HTMLDivElement>(null);
   const password = useRef<PasswordCheck>(null);
@@ -78,14 +94,16 @@ export function BackupSetup() {
   };
 
   const start = () => {
-    if (!ready || blocked) {
+    if (!setup.data || blocked || starting) {
       return;
     }
     setNotice(undefined);
+    setRefusal(undefined);
+    let secret: string | null = null;
     if (dir === undefined) {
       setNotice("target");
       focusList();
-    } else if (encrypt && password.current?.check() == null) {
+    } else if (encrypt && (secret = password.current?.check() ?? null) === null) {
       // The field says what is wrong and has the focus.
     } else if (!estimate) {
       setNotice("wait");
@@ -94,14 +112,30 @@ export function BackupSetup() {
       const boxes = [...(whole.current?.querySelectorAll<HTMLInputElement>("[data-huge]") ?? [])];
       boxes.find((box) => !box.checked)?.focus();
     } else {
-      // T-11-11 calls `start_backup` here with the password from `check`.
-      setNotice("unavailable");
+      const huge = warnings.some(({ kind }) => kind === "huge_file");
+      const { verify } = setup.data.config.backup;
+      const choice = { target, folder, format: ownFormat, encrypt: ownEncrypt, name: ownName };
+      setStarting(true);
+      startBackup(
+        { parent_dir: dir, name },
+        // All of them are confirmed.
+        { ...options, huge_file_confirmed: huge },
+        secret,
+        verify,
+        { ...choice, confirmed },
+      ).catch((error: unknown) => {
+        setStarting(false);
+        setRefusal(error);
+        // Something has changed since the last check: its reason is shown at the place.
+        void refreshEstimate();
+      });
+      password.current?.clear();
     }
   };
 
   // A notice goes away with its reason.
   const waiting = notice === "wait" && dir !== undefined && !estimate && error === null;
-  const shown = waiting ? "wait" : notice === "unavailable" && !blocked ? "unavailable" : undefined;
+  const shown = starting ? "starting" : waiting ? "wait" : undefined;
   const bytes = (value: number) => formatBytes(value, i18n.language);
   const failed = setup.error ?? size.error ?? drives.error;
   return (
@@ -110,6 +144,7 @@ export function BackupSetup() {
       title={t("screen.backup.title")}
       footer={
         <div className="flex flex-col gap-2">
+          {refusal !== undefined && !blocked && <ErrorText error={refusal} />}
           <p id={noticeId} role="status" className="empty:hidden">
             {blocked ? t("screen.backup.blocked") : shown && t(`screen.backup.notice.${shown}`)}
           </p>
@@ -130,7 +165,7 @@ export function BackupSetup() {
             </Button>
             <Button
               variant="primary"
-              aria-disabled={!ready || blocked}
+              aria-disabled={!ready || blocked || starting}
               aria-describedby={noticeId}
               onClick={start}
             >

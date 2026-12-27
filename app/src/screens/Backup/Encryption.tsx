@@ -10,6 +10,8 @@ import { lengthOf, MIN_PASSWORD, strength } from "./strength";
 export interface PasswordCheck {
   /** The password, or `null` after showing what is wrong and taking the focus there. */
   check: () => string | null;
+  /** Empties the fields: the password has been used. */
+  clear: () => void;
 }
 
 interface Props {
@@ -95,6 +97,11 @@ const Passwords = forwardRef<PasswordCheck>(function Passwords(_, ref) {
         return null;
       }
       return password;
+    },
+    clear: () => {
+      setPassword("");
+      setRepeat("");
+      setChecked(NOT_CHECKED);
     },
   }));
 

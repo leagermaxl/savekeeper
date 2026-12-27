@@ -37,7 +37,12 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             commands::backup::delete_stale_partial,
             commands::backup::estimate_backup,
             commands::backup::estimate_size,
+            commands::backup::finalize_backup,
+            commands::backup::get_backup_result,
+            commands::backup::get_locked,
             commands::backup::get_running_apps,
+            commands::backup::retry_locked,
+            commands::backup::start_backup::<tauri::Wry>,
             commands::config::get_config,
             commands::config::llm_health_check,
             commands::games::get_manifest_info,
@@ -63,6 +68,8 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             commands::window::show_window::<tauri::Wry>,
         ])
         .events(collect_events![
+            events::BackupFinished,
+            events::BackupLocked,
             events::JobFinished,
             progress::ScanProgressDto,
             events::JobEvent,

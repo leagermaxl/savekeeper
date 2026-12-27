@@ -84,6 +84,26 @@ fn busy() {
     }
 }
 
+/// Unfinished backups are deleted without the lock: a new one must not start meanwhile.
+#[test]
+fn a_deletion_and_a_backup_exclude_each_other() {
+    let jobs = Jobs::default();
+    let busy = CmdError::new("busy");
+    let (one, two) = (
+        jobs.begin_deletion().unwrap(),
+        jobs.begin_deletion().unwrap(),
+    );
+    drop(one);
+    let answer = jobs.begin(JobKind::Backup, None).map(|_| ());
+    assert_eq!(answer, Err(busy.clone()));
+    assert!(jobs.begin(JobKind::Scan, None).is_ok());
+    drop(two);
+    let backup = jobs.begin(JobKind::Backup, None).unwrap().id;
+    assert_eq!(jobs.begin_deletion().map(|_| ()), Err(busy));
+    jobs.end(backup, None, Instant::now());
+    assert!(jobs.begin_deletion().is_ok());
+}
+
 #[test]
 fn an_ended_job_blocks_nobody() {
     for kind in KINDS {

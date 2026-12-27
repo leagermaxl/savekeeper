@@ -3,10 +3,12 @@ import type { ComponentType } from "react";
 import type { Screen } from "../store/app";
 import { About } from "./About";
 import { BackupSetup } from "./Backup";
+import { BackupProgress } from "./BackupProgress";
 import { Journal } from "./Journal";
 import { Placeholder } from "./Placeholder";
 import { ScanProgress } from "./ScanProgress";
 import { Settings } from "./Settings";
+import { Summary } from "./Summary";
 import { Welcome } from "./Welcome";
 
 /** What each state of `store/app.ts` shows. */
@@ -15,8 +17,8 @@ export const SCREENS: Record<Screen, ComponentType> = {
   scanning: ScanProgress,
   results: () => <Placeholder titleKey="screen.results.title" />,
   "backup-setup": BackupSetup,
-  "backup-progress": () => <Placeholder titleKey="screen.backup.title" />,
-  summary: () => <Placeholder titleKey="screen.summary.title" />,
+  "backup-progress": BackupProgress,
+  summary: Summary,
   settings: Settings,
   journal: Journal,
   about: About,

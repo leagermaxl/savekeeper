@@ -252,6 +252,18 @@ describe("«Scan again»", () => {
   });
 });
 
+test("the report of a backup opens from its record", async () => {
+  const lost = record("backup_not_saved", {
+    id: "backup:backup_not_saved",
+    origin: "backup",
+    action: { kind: "open_report", job: JOB },
+  });
+  const { calls } = await open(journal(REPORT, [lost]));
+  press("Открыть отчёт: в бэкап попало не всё");
+  await settled();
+  expect(calls.at(-1)).toEqual(["open_path", { target: { kind: "report", job: JOB } }]);
+});
+
 describe("the settings a record leads to", () => {
   const off = record("exclusions_off", { action: { kind: "settings", tab: "search" } });
 

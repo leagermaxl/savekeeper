@@ -158,6 +158,42 @@ fn arguments_of_commands_do_not_get_into_the_journal() {
     assert_eq!(environment["os"]["product"], "Windows 11 Pro");
 }
 
+/// The arguments have the names the page uses, and the password is in no answer.
+#[test]
+fn the_page_reaches_the_commands_of_backups() {
+    let (app, window) = window();
+    let env = sk_core::env::Environment::fake(Path::new("/pc"));
+    let state = app.state::<AppState>();
+    assert!(state.env.set(std::sync::Arc::new(env)).is_ok());
+    let start = |passphrase: Value| {
+        let options = json!({ "format": "zip", "encrypt": true, "huge_file_confirmed": false });
+        let target = json!({ "parent_dir": "relative", "name": "backup" });
+        json!({ "target": target, "options": options, "passphrase": passphrase })
+    };
+    let job = json!({ "job": jobs::JobId::nil() });
+    for (cmd, args, code) in [
+        ("start_backup", start(Value::Null), "passphrase_required"),
+        (
+            "start_backup",
+            start(json!("hunter2")),
+            "passphrase_required",
+        ),
+        ("retry_locked", job.clone(), "not_waiting"),
+        ("finalize_backup", job.clone(), "not_waiting"),
+    ] {
+        let error = invoke_with(&window, cmd, args).unwrap_err();
+        assert_eq!(error["code"], code, "{cmd}: {error}");
+    }
+    // Long enough, but there is no report.
+    let error = invoke_with(&window, "start_backup", start(json!("hunter2 hunter2"))).unwrap_err();
+    assert!(!error.to_string().contains("hunter2"), "{error}");
+    let journal = invoke(&window, "get_journal").unwrap();
+    assert!(!journal.to_string().contains("hunter2"), "{journal}");
+    for cmd in ["get_locked", "get_backup_result"] {
+        assert_eq!(invoke_with(&window, cmd, job.clone()), Ok(Value::Null));
+    }
+}
+
 /// A change right before the program is closed.
 #[test]
 fn the_end_of_the_program_saves_the_selection() {

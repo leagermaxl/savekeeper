@@ -255,7 +255,10 @@ async fn failure_at_every_step_keeps_the_plain_backup() {
             })
             .await;
             let error = result.unwrap_err();
-            let BackupError::NotEncrypted { partial, source } = error else {
+            let BackupError::NotEncrypted {
+                partial, source, ..
+            } = error
+            else {
                 panic!("{error:?}");
             };
             assert_eq!(source.kind(), ErrorKind::StorageFull);

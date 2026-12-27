@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
+use std::path::Path;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -12,8 +13,10 @@ use specta::Type;
 use tauri::async_runtime::spawn_blocking;
 use tauri::State;
 
+use crate::backup_result::BackupEnded;
 use crate::error::CmdError;
 use crate::explorer::Place;
+use crate::jobs::JobId;
 use crate::links::AppLink;
 use crate::state::{data_dir, AppState};
 
@@ -71,6 +74,25 @@ pub enum OpenTarget {
     LogFile,
     /// The config file, selected in its folder.
     ConfigFile,
+    /// The last backup, selected in its folder. Of another one nothing is known any more:
+    /// `file_missing`, as if it was deleted.
+    BackupOutput {
+        /// The backup.
+        job: JobId,
+    },
+    /// A file the last backup could not remove, selected in its folder: a copy without
+    /// encryption or something temporary.
+    BackupLeftover {
+        /// The backup.
+        job: JobId,
+        /// As its result has it.
+        path: String,
+    },
+    /// `report.html` of the last backup, if it is not inside an archive, in the browser.
+    Report {
+        /// The backup.
+        job: JobId,
+    },
     /// An unfinished backup from the last `estimate_backup`, selected in its folder. Any other
     /// path is refused with `unknown_partial`.
     StalePartial {
@@ -84,11 +106,24 @@ pub enum OpenTarget {
 #[specta::specta]
 pub async fn open_path(state: State<'_, AppState>, target: OpenTarget) -> Result<(), CmdError> {
     let shown = async {
-        let data = state.data_dir.as_ref().map_err(CmdError::clone)?;
+        let data = || state.data_dir.as_ref().map_err(CmdError::clone);
+        let missing = || CmdError::new("file_missing");
         let place = match target {
-            OpenTarget::DataDir => Place::data(data),
-            OpenTarget::LogFile => Place::logs(data),
-            OpenTarget::ConfigFile => Place::config(data),
+            OpenTarget::DataDir => Place::data(data()?),
+            OpenTarget::LogFile => Place::logs(data()?),
+            OpenTarget::ConfigFile => Place::config(data()?),
+            OpenTarget::BackupOutput { job } => {
+                let output = |ended: &BackupEnded| ended.output().map(Path::to_path_buf);
+                Place::File(state.jobs.ended_backup(job, output).ok_or_else(missing)?)
+            }
+            OpenTarget::BackupLeftover { job, path } => {
+                let left = |ended: &BackupEnded| ended.left(&path).map(Path::to_path_buf);
+                Place::File(state.jobs.ended_backup(job, left).ok_or_else(missing)?)
+            }
+            OpenTarget::Report { job } => {
+                let report = state.jobs.ended_backup(job, BackupEnded::report);
+                Place::Document(report.ok_or_else(missing)?)
+            }
             OpenTarget::StalePartial { path } => {
                 let known = state.leftovers.find(&path);
                 Place::File(known.ok_or_else(|| CmdError::new("unknown_partial"))?)
@@ -112,7 +147,7 @@ pub async fn open_path(state: State<'_, AppState>, target: OpenTarget) -> Result
             .unwrap_or_else(|error| Err(io::Error::other(error)))
         {
             Ok(true) => Ok(()),
-            Ok(false) => Err(CmdError::new("file_missing")),
+            Ok(false) => Err(missing()),
             Err(error) => Err(CmdError::new("open_failed").with_arg("error", error.to_string())),
         }
     };

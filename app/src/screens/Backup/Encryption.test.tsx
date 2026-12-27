@@ -3,7 +3,8 @@ import { expect, test, vi } from "vitest";
 
 import { queryClient } from "../../api/queries";
 import { useAppStore } from "../../store/app";
-import { settled } from "../../test-backend";
+import { useBackupStore } from "../../store/backup";
+import { refuse, settled } from "../../test-backend";
 import {
   about,
   alerts,
@@ -87,9 +88,7 @@ test("start takes the focus to the first wrong field", async () => {
   expect(focused()).toBe(field("Повтор"));
   expect(alerts()).toEqual(["Пароли не совпадают"]);
   await type("Повтор", PASSWORD);
-  await press(START);
   expect(alerts()).toEqual([]);
-  expect(page()).toContain("Ничего не сохранено");
 });
 
 test("a folder cannot be encrypted; the way back switches it on again", async () => {
@@ -121,11 +120,16 @@ test("the password is nowhere but in its fields, and gone with the screen", asyn
   const logs = (["log", "info", "warn", "error", "debug"] as const).map((name) =>
     vi.spyOn(console, name),
   );
-  const { calls } = await open({}, 1);
+  const { calls } = await open({ start_backup: refuse("busy") }, 1);
   await choose(/^E:/);
   await type("Пароль", PASSWORD);
   await type("Повтор", PASSWORD);
   await press(START);
+  // Only the command has it, and after a refusal it must be typed again.
+  const started = calls.findIndex(([name]) => name === "start_backup");
+  expect(calls.splice(started, 1)[0]?.[1]).toMatchObject({ passphrase: PASSWORD });
+  expect([field("Пароль").value, field("Повтор").value]).toEqual(["", ""]);
+  expect(alerts()).toHaveLength(1);
   const cache = [
     ...queryClient.getQueryCache().getAll(),
     ...queryClient.getMutationCache().getAll(),
@@ -134,6 +138,7 @@ test("the password is nowhere but in its fields, and gone with the screen", asyn
     calls,
     cache,
     useAppStore.getState(),
+    useBackupStore.getState(),
     Object.entries(sessionStorage),
     Object.entries(localStorage),
     logs.map((log) => log.mock.calls),
@@ -141,6 +146,7 @@ test("the password is nowhere but in its fields, and gone with the screen", asyn
   expect(kept).toContain("estimate_backup");
   expect(kept).not.toContain(PASSWORD);
 
+  await type("Пароль", PASSWORD);
   await press("Назад");
   act(() => {
     useAppStore.getState().go("backup-setup");

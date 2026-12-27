@@ -6,13 +6,15 @@ use std::sync::Arc;
 
 use sk_core::config::{Config, DataDir};
 use sk_core::env::Environment;
+use sk_core::registry::MemRegistry;
+use sk_core::win::elevation::MockBroker;
 use sk_llm::{ApiKeyState, EnvStore};
 use tokio::sync::OnceCell;
 
 use crate::state::AppState;
 
-/// The data in `dir`, the fake computer in `dir/pc`, no cloud key, no running programs, and an
-/// Explorer that fails.
+/// The data in `dir`, the fake computer in `dir/pc`, no cloud key, no running programs, an empty
+/// registry, no UAC prompts and an Explorer that fails.
 /// The config file does not exist until something changes.
 pub fn state(dir: &Path) -> AppState {
     let data = DataDir {
@@ -25,6 +27,11 @@ pub fn state(dir: &Path) -> AppState {
         secrets: |_| Box::new(EnvStore::new()),
         key_state: |_| ApiKeyState::None,
         running_processes: Vec::new,
+        adjust_backup: |backup| {
+            backup
+                .with_registry(Arc::new(MemRegistry::new()))
+                .with_elevation(Arc::new(MockBroker::new()))
+        },
         explorer: Arc::new(|_, _| Err(io::Error::other("no Explorer"))),
         ..AppState::new(Ok(data), None)
     }

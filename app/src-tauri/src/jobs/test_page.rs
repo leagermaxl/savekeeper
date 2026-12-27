@@ -36,6 +36,8 @@ impl Page {
             "sk://event",
             "sk://scan-progress",
             "sk://manifest-updated",
+            "sk://backup-locked",
+            "sk://backup-finished",
             "sk://job-finished",
         ] {
             let tx = tx.clone();

@@ -3,7 +3,7 @@ use std::io;
 use std::path::PathBuf;
 
 use async_trait::async_trait;
-use sk_backup::{EstimateBlocker, ExportRunner, FsLimitSubject};
+use sk_backup::{BackupManifest, EstimateBlocker, ExportRunner, FsLimitSubject};
 use sk_core::config::Config;
 use sk_core::model::{
     Category, CollectorToggles, EnvironmentSnapshot, Finding, LlmMode, ScanOptionsSnapshot,
@@ -93,6 +93,22 @@ fn report() -> ScanReport {
         totals: Totals::default(),
         owner: None,
     }
+}
+
+/// Of an empty backup.
+fn manifest() -> BackupManifest {
+    let report = report();
+    serde_json::from_value(serde_json::json!({
+        "format": BackupManifest::FORMAT, "schema_version": BackupManifest::SCHEMA_VERSION,
+        "status": "complete", "backup_id": report.scan_id, "scan_id": report.scan_id,
+        "app_version": "1.0.0", "created_at": "2026-09-28T14:30:00Z",
+        "finished_at": "2026-09-28T14:30:00Z", "environment": report.environment,
+        "container": { "format": "zip", "encrypted": true, "compression_level": 1 },
+        "findings": [], "entries": [], "exports": [], "locked": [], "errors": [],
+        "totals": { "files": 0, "bytes": 0, "archive_bytes": 0, "locked": 0, "errors": 0 },
+        "verification": { "performed": false, "ok": false, "checked_files": 0, "mismatches": [] },
+    }))
+    .unwrap()
 }
 
 fn target(parent_dir: &Path) -> BackupTarget {
@@ -204,6 +220,7 @@ fn everything_left_on_the_disk_is_named() {
         (
             BackupError::NotEncrypted {
                 partial: path("p"),
+                manifest: Box::new(manifest()),
                 source: source(),
             },
             &["UNENCRYPTED"],
@@ -212,6 +229,7 @@ fn everything_left_on_the_disk_is_named() {
             BackupError::Rename {
                 partial: path("p"),
                 unencrypted_copy: Some(path("plain")),
+                manifest: Box::new(manifest()),
                 source: source(),
             },
             &["p", "plain"],

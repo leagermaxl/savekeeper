@@ -1,4 +1,5 @@
 import { commands, events } from "../bindings";
+import { useBackupStore } from "../store/backup";
 import { useJobStore } from "../store/job";
 import { useJournalStore } from "../store/journal";
 import { useManifestStore } from "../store/manifest";
@@ -13,16 +14,27 @@ export function whenListening(): Promise<unknown> {
 
 /**
  * Brings the events of jobs and of the Journal into the stores and, after a reload of the page,
- * the scan that is running (SPEC-11 §4.2). Returns how to stop.
+ * the scan or the backup that is running (SPEC-11 §4.2). Returns how to stop.
  */
 export function listenToJobs(): () => void {
   const { takeProgress, finish, restore } = useJobStore.getState();
+  const backup = useBackupStore.getState();
   const listeners = Promise.all([
+    events.skEvent.listen(({ payload }) => {
+      backup.takeEvent(payload);
+    }),
+    events.skBackupLocked.listen(({ payload }) => {
+      backup.takeLocked(payload);
+    }),
+    events.skBackupFinished.listen(({ payload }) => {
+      backup.takeResult(payload);
+    }),
     events.skScanProgress.listen(({ payload }) => {
       takeProgress(payload);
     }),
     events.skJobFinished.listen(({ payload }) => {
       finish(payload);
+      backup.finish(payload);
       useManifestStore.getState().finish(payload);
     }),
     events.skManifestUpdated.listen(({ payload }) => {
@@ -48,7 +60,9 @@ export function listenToJobs(): () => void {
     .then((progress) => {
       if (!stopped) {
         restore(progress);
+        return restoreBackup();
       }
+      return undefined;
     })
     .catch((error: unknown) => {
       // Whoever starts a job gets the same refusal from `whenListening`.
@@ -65,6 +79,16 @@ export function listenToJobs(): () => void {
       () => undefined,
     );
   };
+}
+
+/** The running backup, or the summary of the last one, for a page that has been reloaded. */
+async function restoreBackup(): Promise<void> {
+  const { reopen, restore } = useBackupStore.getState();
+  const job = reopen();
+  if (job !== undefined) {
+    const result = await commands.getBackupResult(job);
+    restore(result, result ? null : await commands.getLocked(job));
+  }
 }
 
 /** The numbers of warnings for a page that has been reloaded. */

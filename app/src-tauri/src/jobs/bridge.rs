@@ -144,8 +144,8 @@ impl<R: Runtime> Bridge<R> {
         self.finished(outcome, error);
     }
 
-    /// The last event of the job. The user who has left for another window learns that a scan
-    /// is over from the taskbar (SPEC-11 §4.18).
+    /// The last event of the job. The user who has left for another window learns from the
+    /// taskbar that a scan or a backup is over (SPEC-11 §4.18).
     fn finished(&self, outcome: JobOutcome, error: Option<CmdError>) {
         self.emit(&JobFinished {
             job: self.id,
@@ -153,7 +153,8 @@ impl<R: Runtime> Bridge<R> {
             outcome,
             error,
         });
-        if self.kind == JobKind::Scan && outcome != JobOutcome::Cancelled {
+        if matches!(self.kind, JobKind::Scan | JobKind::Backup) && outcome != JobOutcome::Cancelled
+        {
             crate::window::attract_attention(&self.app);
         }
     }

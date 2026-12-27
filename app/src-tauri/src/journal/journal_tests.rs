@@ -49,6 +49,7 @@ fn a_recorded_error_leads_to_its_record() {
 #[test]
 fn expected_refusals_are_not_recorded() {
     let mut codes = [
+        "backup_blocked",
         "busy",
         "cancelled",
         "unknown_partial",

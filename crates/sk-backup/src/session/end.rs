@@ -57,6 +57,7 @@ impl BackupSession {
                 return Err(BackupError::Rename {
                     partial: self.partial.path().to_path_buf(),
                     unencrypted_copy: None,
+                    manifest: Box::new(manifest),
                     source,
                 });
             }

@@ -6,8 +6,9 @@ use sk_core::events::Event as EngineEvent;
 use specta::Type;
 use tauri_specta::Event;
 
+use crate::backup_result::BackupResultDto;
 use crate::error::CmdError;
-use crate::jobs::{JobId, JobKind};
+use crate::jobs::{JobId, JobKind, LockedAppDto, LockedRetryDto};
 
 /// `sk://event`: an event of the engine with the job it belongs to.
 #[derive(Debug, Clone, PartialEq, Serialize, Type, Event)]
@@ -31,6 +32,29 @@ pub struct JobFinished {
     pub outcome: JobOutcome,
     /// Why it failed; only with [`JobOutcome::Error`].
     pub error: Option<CmdError>,
+}
+
+/// `sk://backup-locked`: the backup waits for `retry_locked` or `finalize_backup`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type, Event)]
+#[tauri_specta(event_name = "sk://backup-locked")]
+pub struct BackupLocked {
+    /// The backup.
+    pub job: JobId,
+    /// Who holds which files, like `get_locked`.
+    pub apps: Vec<LockedAppDto>,
+    /// What came of the last «Try again»; `None` the first time.
+    pub retried: Option<LockedRetryDto>,
+}
+
+/// `sk://backup-finished`: how the backup ended, whatever came of it. It comes before
+/// `sk://job-finished`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type, Event)]
+#[tauri_specta(event_name = "sk://backup-finished")]
+pub struct BackupFinished {
+    /// The backup.
+    pub job: JobId,
+    /// The same as from `get_backup_result`.
+    pub result: BackupResultDto,
 }
 
 /// `sk://manifest-updated`: how an update of the game database ended. It comes before

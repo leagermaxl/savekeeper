@@ -4,7 +4,8 @@
     "cancel": "Cancel",
     "close": "Close",
     "open_folder": "Open folder",
-    "open_logs": "Open logs"
+    "open_logs": "Open logs",
+    "open_report": "Open report"
   },
   "welcome": {
     "title": "Find what matters before reinstalling Windows",
@@ -141,7 +142,7 @@
     "blocked": "The backup can't be saved to the chosen place. The reason is shown below it",
     "notice": {
       "wait": "Wait, the chosen place is still being checked",
-      "unavailable": "Writing a backup is not ready in this build yet. Nothing was saved"
+      "starting": "Checking the place and starting…"
     },
     "close_first": "Close before you start: {{apps}}",
     "blocker": {
@@ -204,7 +205,9 @@
       },
       "lost_password": "You can't open the backup without this password. It can't be reset or recovered.",
       "store_elsewhere": "Keep it somewhere other than this PC: on your phone, in a synced password manager, or on paper.",
-      "temp_copy": "An unencrypted copy is kept on the destination drive while the backup is being written. It is deleted after verification, but can sometimes be recovered from an SSD or USB drive."
+      "temp_copy": "An unencrypted copy is kept on the destination drive while the backup is being written. It is deleted after verification, but can sometimes be recovered from an SSD or USB drive.",
+      "summary_reminder": "The backup is encrypted. Make sure the password is saved somewhere other than this PC.",
+      "copy_left": "An unencrypted copy is still on the drive: {{path}}."
     },
     "name_format": "Name and format: {{name}}, {{format}}",
     "name": "Name",
@@ -212,10 +215,87 @@
       "title": "Format",
       "zip": "ZIP",
       "dir": "Folder"
+    },
+    "progress": {
+      "title": "Backing up",
+      "hint": "You can minimize this window. The taskbar icon will flash when the backup is done or needs your answer.",
+      "stage": {
+        "system": "System data and registry",
+        "files": "Files",
+        "verify": "Verification",
+        "encrypt": "Encryption"
+      },
+      "of": "{{done}} of {{total}}",
+      "speed": "{{size}}/s",
+      "left": "about {{time}} left",
+      "check_encrypted": "Checking the encrypted file",
+      "finishing": "Finishing…",
+      "stop": "Stop",
+      "stop_question": "Stop the backup? What has been written will be deleted.",
+      "keep_going": "Keep backing up",
+      "stopping": "Stopping…"
+    },
+    "locked": {
+      "title": "Files still in use: {{count, number}}. The backup is waiting for your answer.",
+      "close": "Close {{app}}",
+      "unknown": "Unknown program",
+      "files_one": "{{count, number}} file",
+      "files_other": "{{count, number}} files",
+      "show": "Show files",
+      "hide": "Hide files",
+      "saved": "Files saved: {{count, number}}.",
+      "failed": "No longer in use, but could not be read: {{count, number}}.",
+      "answered": "Continuing…",
+      "finish": "Finish without them",
+      "retry": "Try again"
     }
   },
   "summary": {
-    "title": "Summary"
+    "title": "Summary",
+    "verdict": {
+      "failed": "The backup was not completed",
+      "cancelled": "The backup was stopped",
+      "not_encrypted": "The backup is written but not encrypted",
+      "not_renamed": "The backup is written but still has a temporary name",
+      "verify_failed": "Verification failed: don't rely on this backup",
+      "with_issues": "The backup is ready, but not everything was saved",
+      "not_verified": "The backup is ready but not verified",
+      "complete": "The backup is ready and verified"
+    },
+    "findings_one": "{{count, number}} finding",
+    "findings_other": "{{count, number}} findings",
+    "verified": "verified",
+    "encrypted": "encrypted",
+    "leftovers": "Temporary files of the backup could not be deleted. They may contain Wi-Fi passwords: delete them yourself.",
+    "not_saved": "Not saved: {{count, number}}",
+    "more": "and {{count, number}} more",
+    "more_in_report": "Open report: {{count, number}} more",
+    "whole_backup": "The whole backup",
+    "files": "files: {{count, number}}",
+    "files_and_folders": "files and folders: {{count, number}}",
+    "list_in_archive": "The full list is in report.html inside the archive.",
+    "reason": {
+      "access_denied": "access denied",
+      "not_found": "not found",
+      "locked": "in use by another program",
+      "io": "read or write error",
+      "path_too_long": "the path is too long",
+      "name_invalid": "invalid name",
+      "export_failed": "the export failed",
+      "elevation_denied": "administrator rights were not granted",
+      "cancelled": "cancelled",
+      "cloud_only": "only in the cloud"
+    },
+    "warnings": "Backup warnings: {{count, number}}",
+    "before": {
+      "title": "Before you reinstall",
+      "bitlocker": "Save the BitLocker recovery key if the drive is encrypted",
+      "two_factor": "Save your 2FA codes somewhere other than this PC",
+      "network_driver": "Download the driver of your network or Wi-Fi card: the backup has no drivers, and without it there may be no internet after reinstalling",
+      "other_device": "Open the backup on another device"
+    },
+    "retry": "Try again",
+    "to_results": "Back to results"
   },
   "settings": {
     "title": "Settings",

@@ -2,6 +2,7 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
 import type { UiLanguage } from "../bindings";
+import { formatBytes } from "../lib/format";
 
 export type Language = "ru" | "en";
 
@@ -51,5 +52,10 @@ void i18n.use(initReactI18next).init({
   // React escapes texts itself.
   interpolation: { escapeValue: false },
 });
+
+// `{{required, bytes}}`: Rust sends sizes as numbers in texts.
+i18n.services.formatter?.add("bytes", (value, language) =>
+  formatBytes(Number(value), language ?? "en"),
+);
 
 export default i18n;

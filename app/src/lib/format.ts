@@ -15,10 +15,34 @@ export function formatDuration(ms: number, language: string): string {
   const first = parts.findIndex(([value, unit]) => value > 0 || unit === "second");
   return parts
     .slice(first)
-    .map(([value, unit]) =>
-      new Intl.NumberFormat(language, { style: "unit", unit, unitDisplay: "short" }).format(value),
-    )
+    .map(([value, unit]) => unitText(value, unit, language))
     .join(" ");
+}
+
+/**
+ * How long something will take, roughly: `20 sec`, `2 min`, `1 hr 5 min`. Rounded up: earlier is
+ * better than later.
+ */
+export function formatEstimate(ms: number, language: string): string {
+  const seconds = Math.max(1, Math.ceil(ms / SECOND / 10)) * 10;
+  if (seconds < 60) {
+    return unitText(seconds, "second", language);
+  }
+  const minutes = Math.ceil(ms / SECOND / 60);
+  const parts: [value: number, unit: string][] = [
+    [Math.floor(minutes / 60), "hour"],
+    [minutes % 60, "minute"],
+  ];
+  return parts
+    .filter(([value]) => value > 0)
+    .map(([value, unit]) => unitText(value, unit, language))
+    .join(" ");
+}
+
+function unitText(value: number, unit: string, language: string): string {
+  return new Intl.NumberFormat(language, { style: "unit", unit, unitDisplay: "short" }).format(
+    value,
+  );
 }
 
 /** `C:, D: and E:`. */

@@ -1,19 +1,25 @@
-//! Commands of the backup screens (SPEC-11 §4.1, §4.14). Nothing here writes a backup.
+//! Commands of the backup screens (SPEC-11 §4.1, §4.14). The backup itself is
+//! [`crate::jobs::backup`].
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
-use sk_backup::{BackupError, BackupEstimate, BackupFormat, BackupTarget, SizeEstimate};
+use sk_backup::{
+    BackupError, BackupEstimate, BackupFormat, BackupRequest, BackupTarget, EstimateWarning,
+    Passphrase, SizeEstimate, MIN_PASSPHRASE_CHARS,
+};
 use sk_core::config::Config;
 use sk_engine::BackupJob;
 use specta::Type;
 use tauri::async_runtime::spawn_blocking;
-use tauri::State;
+use tauri::{AppHandle, Runtime, State};
 use time::OffsetDateTime;
 
+use crate::backup_result::{cause, BackupResultDto};
 use crate::error::CmdError;
+use crate::jobs::{self, Answer, JobId, LockedAppDto};
 use crate::state::AppState;
 
 /// Where the backup is written.
@@ -96,16 +102,23 @@ pub async fn estimate_backup(
     options: BackupOptionsDto,
 ) -> Result<BackupEstimate, CmdError> {
     let ticket = state.leftovers.begin();
-    let estimate = state.command(estimate(&state, target, &options)).await;
+    let answer = async {
+        let (backup, request) = prepare(&state, target, &options, None).await?;
+        let (_, _, estimate) = estimate(backup, request).await?;
+        Ok(estimate)
+    };
+    let estimate = state.command(answer).await;
     state.leftovers.end(ticket, estimate.as_ref().ok());
     estimate
 }
 
-async fn estimate(
+/// The backup of the selection as it is now.
+async fn prepare(
     state: &AppState,
     target: BackupTargetDto,
     options: &BackupOptionsDto,
-) -> Result<BackupEstimate, CmdError> {
+    passphrase: Option<Passphrase>,
+) -> Result<(BackupJob, BackupRequest), CmdError> {
     let parent_dir = PathBuf::from(target.parent_dir);
     if !parent_dir.is_absolute() {
         return Err(CmdError::new("folder_unreadable"));
@@ -119,12 +132,110 @@ async fn estimate(
         state.with_selection(|report, selection| (Arc::clone(report), selection.clone()))?;
     let env = state.env().await?;
     let config = Arc::new(options.config(&state.config()));
-    let job = BackupJob::new(config, data.root.clone(), (*env).clone());
+    let mut backup = BackupJob::new(config, data.root.clone(), (*env).clone())
+        .with_app_version(sk_core::version::full().to_owned());
+    if let Some(passphrase) = passphrase {
+        backup = backup.with_passphrase(passphrase);
+    }
+    let backup = (state.adjust_backup)(backup);
+    let request = backup.request(report, selection, target);
+    Ok((backup, request))
+}
+
+/// The arguments and their estimate.
+async fn estimate(
+    backup: BackupJob,
+    request: BackupRequest,
+) -> Result<(BackupJob, BackupRequest, BackupEstimate), CmdError> {
     // A sleeping disk or a network folder answers after seconds.
-    spawn_blocking(move || job.estimate(&job.request(report, selection, target)))
+    spawn_blocking(move || {
+        let estimate = backup.estimate(&request)?;
+        Ok((backup, request, estimate))
+    })
+    .await
+    .map_err(crashed)?
+    .map_err(|error: BackupError| {
+        CmdError::new("backup_target_unreadable").with_arg("error", cause(&error))
+    })
+}
+
+/// Starts a backup of the selection. The place is checked once more: `backup_blocked` if
+/// something is in the way now, `huge_file_not_confirmed` if there is a file over 50 GiB nobody
+/// has confirmed. With `encrypt` it needs a passphrase, else `passphrase_required`.
+#[tauri::command]
+#[specta::specta]
+pub async fn start_backup<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    target: BackupTargetDto,
+    options: BackupOptionsDto,
+    passphrase: Option<String>,
+) -> Result<JobId, CmdError> {
+    // First of all: from here on it is never printed and is wiped after use.
+    let long_enough =
+        (passphrase.as_ref()).is_some_and(|it| it.chars().count() >= MIN_PASSPHRASE_CHARS);
+    let passphrase = passphrase.map(Passphrase::from);
+    state
+        .command(async {
+            if options.encrypt && !long_enough {
+                return Err(CmdError::new("passphrase_required"));
+            }
+            // Not only at the end: the estimate would see the files of the running one.
+            state.jobs.refuse_during_backup()?;
+            let passphrase = passphrase.filter(|_| options.encrypt);
+            let (backup, request) = prepare(&state, target, &options, passphrase).await?;
+            let (backup, request, estimate) = estimate(backup, request).await?;
+            if !estimate.blockers.is_empty() {
+                return Err(CmdError::new("backup_blocked"));
+            }
+            let is_huge =
+                |warning: &EstimateWarning| matches!(warning, EstimateWarning::HugeFile { .. });
+            if !options.huge_file_confirmed && estimate.warnings.iter().any(is_huge) {
+                return Err(CmdError::new("huge_file_not_confirmed"));
+            }
+            let job = jobs::backup::start(&app, backup, request)?;
+            // The page asks again before it can delete anything.
+            state.leftovers.end(state.leftovers.begin(), None);
+            Ok(job)
+        })
         .await
-        .map_err(crashed)?
-        .map_err(|error| CmdError::new("backup_target_unreadable").with_arg("error", cause(&error)))
+}
+
+/// The programs whose files the backup `job` waits for; `None` if it does not wait.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_locked(
+    state: State<'_, AppState>,
+    job: JobId,
+) -> Result<Option<Vec<LockedAppDto>>, CmdError> {
+    Ok(state.jobs.locked(job))
+}
+
+/// The user has closed the programs: the backup reads the locked files again. If some are still
+/// locked, it asks again with `sk://backup-locked`.
+#[tauri::command]
+#[specta::specta]
+pub async fn retry_locked(state: State<'_, AppState>, job: JobId) -> Result<(), CmdError> {
+    let answer = async { state.jobs.answer(job, Answer::Retry) };
+    state.command(answer).await
+}
+
+/// «Finish without them»: the backup ends without the locked files.
+#[tauri::command]
+#[specta::specta]
+pub async fn finalize_backup(state: State<'_, AppState>, job: JobId) -> Result<(), CmdError> {
+    let answer = async { state.jobs.answer(job, Answer::Finish) };
+    state.command(answer).await
+}
+
+/// How the backup `job` ended. `None` while it is running and after the next one has started.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_backup_result(
+    state: State<'_, AppState>,
+    job: JobId,
+) -> Result<Option<BackupResultDto>, CmdError> {
+    Ok(state.jobs.backup_result(job))
 }
 
 /// Selected programs that are running now, by name (SPEC-11 FR-11-23).
@@ -164,26 +275,25 @@ pub async fn delete_stale_partial(
         .command(async {
             let unknown = || CmdError::new("unknown_partial");
             let path = state.leftovers.find(&path).ok_or_else(unknown)?;
-            // It may be the one that is being written.
-            state.jobs.refuse_during_backup()?;
+            // It may be the one that is being written. And while this lives, none starts.
+            let deletion = state.jobs.begin_deletion()?;
             let target = path.clone();
-            spawn_blocking(move || sk_backup::remove_stale_partial(&target))
-                .await
-                .map_err(crashed)?
-                .map_err(|error| match error {
-                    // It is gone, or something else has got into it since.
-                    BackupError::NotStalePartial { .. } => unknown(),
-                    error => CmdError::new("partial_not_deleted").with_arg("error", cause(&error)),
-                })?;
+            // It goes along: the deletion ends even if nobody waits for it any more.
+            spawn_blocking(move || {
+                let _deletion = deletion;
+                sk_backup::remove_stale_partial(&target)
+            })
+            .await
+            .map_err(crashed)?
+            .map_err(|error| match error {
+                // It is gone, or something else has got into it since.
+                BackupError::NotStalePartial { .. } => unknown(),
+                error => CmdError::new("partial_not_deleted").with_arg("error", cause(&error)),
+            })?;
             state.leftovers.forget(&path);
             Ok(())
         })
         .await
-}
-
-/// What the system says, without the paths: the page shows them itself.
-fn cause(error: &BackupError) -> String {
-    std::error::Error::source(error).map_or_else(|| error.to_string(), ToString::to_string)
 }
 
 fn crashed(error: impl std::fmt::Display) -> CmdError {

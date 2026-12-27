@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { age, formatBytes, formatDuration, formatList } from "./format";
+import { age, formatBytes, formatDuration, formatEstimate, formatList } from "./format";
 
 /** Intl puts narrow and no-break spaces in places that differ between versions. */
 const plain = (text: string) => text.replace(/\s/g, " ");
@@ -15,6 +15,18 @@ test.each([
 ])("%d ms", (ms, ru, en) => {
   expect(plain(formatDuration(ms, "ru"))).toBe(ru);
   expect(plain(formatDuration(ms, "en"))).toBe(en);
+});
+
+test.each([
+  [0, "10 с", "10 sec"],
+  [41_000, "50 с", "50 sec"],
+  [51_000, "1 мин", "1 min"],
+  [61_000, "2 мин", "2 min"],
+  [3_600_000, "1 ч", "1 hr"],
+  [3_900_000, "1 ч 5 мин", "1 hr 5 min"],
+])("about %d ms", (ms, ru, en) => {
+  expect(plain(formatEstimate(ms, "ru"))).toBe(ru);
+  expect(plain(formatEstimate(ms, "en"))).toBe(en);
 });
 
 test("lists", () => {

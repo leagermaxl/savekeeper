@@ -4,6 +4,7 @@ import { afterEach, beforeEach } from "vitest";
 
 import { queryClient } from "./api/queries";
 import { useAppStore } from "./store/app";
+import { useBackupStore } from "./store/backup";
 import { useJobStore } from "./store/job";
 import { useManifestStore } from "./store/manifest";
 import { useJournalStore } from "./store/journal";
@@ -11,6 +12,7 @@ import { useScanChoice } from "./store/scan-choice";
 
 beforeEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true);
+  useBackupStore.setState(useBackupStore.getInitialState(), true);
   useJobStore.setState(useJobStore.getInitialState(), true);
   useJournalStore.setState(useJournalStore.getInitialState(), true);
   useManifestStore.setState(useManifestStore.getInitialState(), true);

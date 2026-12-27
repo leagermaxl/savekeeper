@@ -62,20 +62,22 @@ impl BackupSession {
         self.partial = self.partial.hold();
         let (mut encrypted, out) = match self.create_encrypted(ctx) {
             Ok(created) => created,
-            Err(e) => return Err(self.stop_encryption(e.into(), None)),
+            Err(e) => return Err(self.stop_encryption(e.into(), None, manifest)),
         };
         let size = match self.encrypt(&encrypted, out, &manifest, passphrase, &ctx.cancel) {
             Ok(size) => size,
-            Err(stop) => return Err(self.stop_encryption(stop, Some(encrypted))),
+            Err(stop) => return Err(self.stop_encryption(stop, Some(encrypted), manifest)),
         };
         // It is good: from here on it is not removed any more.
         encrypted.keep();
+        manifest.totals.archive_bytes = size;
         let (output_path, number) = match self.rename(encrypted.path()) {
             Ok(renamed) => renamed,
             Err(source) => {
                 return Err(BackupError::Rename {
                     partial: encrypted.path().to_path_buf(),
                     unencrypted_copy: Some(self.partial.path().to_path_buf()),
+                    manifest: Box::new(manifest),
                     source,
                 })
             }
@@ -89,7 +91,6 @@ impl BackupSession {
             self.partial.report(&e);
             self.partial.path().to_path_buf()
         });
-        manifest.totals.archive_bytes = size;
         Ok(BackupResult {
             output_path,
             unencrypted_copy,
@@ -170,7 +171,12 @@ impl BackupSession {
 
     /// Ends a backup that is not encrypted. The plain archive stays, unless the user
     /// cancelled and does not want it.
-    fn stop_encryption(mut self, stop: EncryptError, encrypted: Option<Owned>) -> BackupError {
+    fn stop_encryption(
+        mut self,
+        stop: EncryptError,
+        encrypted: Option<Owned>,
+        manifest: BackupManifest,
+    ) -> BackupError {
         let mut left = Vec::new();
         left.extend(self.leave_temp());
         if let Some(mut encrypted) = encrypted {
@@ -180,7 +186,11 @@ impl BackupSession {
         }
         let partial = self.partial.path().to_path_buf();
         let cause = match stop {
-            EncryptError::Failed(source) => BackupError::NotEncrypted { partial, source },
+            EncryptError::Failed(source) => BackupError::NotEncrypted {
+                partial,
+                manifest: Box::new(manifest),
+                source,
+            },
             EncryptError::Cancelled if self.request.options.keep_partial_on_cancel => {
                 BackupError::Cancelled {
                     partial: Some(partial),

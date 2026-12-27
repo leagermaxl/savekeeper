@@ -5,6 +5,7 @@ import type { BackupEstimate, EstimateBlocker, EstimateWarning } from "../../bin
 import { applyLanguage } from "../../i18n";
 import { useAppStore } from "../../store/app";
 import { config, info, refuse, settled } from "../../test-backend";
+import { BACKUP } from "../BackupProgress/test-helpers";
 import {
   about,
   alerts,
@@ -366,7 +367,11 @@ describe("warnings", () => {
       finding,
       bytes: size * GB,
     });
-    await open({ ...report, estimate_backup: estimate([], [huge("a", 60), huge("b", 70)]) });
+    const { calls } = await open({
+      ...report,
+      estimate_backup: estimate([], [huge("a", 60), huge("b", 70)]),
+      start_backup: BACKUP,
+    });
     await choose(/^E:/);
     expect(isDisabled()).toBe(false);
     await press(START);
@@ -380,7 +385,8 @@ describe("warnings", () => {
     fireEvent.click(box(/70\sГБ/));
     await press(START);
     expect(alerts()).toEqual([]);
-    expect(about(button(START))).toMatch(/ещё не готова\. Ничего не сохранено$/);
+    const [, args] = calls.find(([name]) => name === "start_backup") ?? [];
+    expect(args).toMatchObject({ options: { huge_file_confirmed: true }, passphrase: null });
   });
 });
 

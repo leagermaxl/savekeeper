@@ -5,6 +5,7 @@
 
 mod app;
 mod args;
+mod backup_result;
 #[cfg(test)]
 mod bindings;
 mod commands;

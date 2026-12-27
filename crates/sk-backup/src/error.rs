@@ -3,7 +3,7 @@
 use std::io;
 use std::path::PathBuf;
 
-use crate::EstimateBlocker;
+use crate::{BackupManifest, EstimateBlocker};
 
 /// Failure of a backup operation.
 ///
@@ -67,6 +67,9 @@ pub enum BackupError {
     NotEncrypted {
         /// The complete plain `.zip.partial`.
         partial: PathBuf,
+        /// The manifest that is in it, without the entries: it tells what is not saved. Its
+        /// `container` describes the encrypted backup that was wanted.
+        manifest: Box<BackupManifest>,
         /// What failed.
         #[source]
         source: io::Error,
@@ -79,6 +82,8 @@ pub enum BackupError {
         partial: PathBuf,
         /// The complete plain `.zip.partial`, which also stays after an encryption.
         unencrypted_copy: Option<PathBuf>,
+        /// The manifest that is in it, without the entries: it tells what is not saved.
+        manifest: Box<BackupManifest>,
         /// The OS error.
         #[source]
         source: io::Error,

@@ -15,6 +15,7 @@ use serde::Serialize;
 use sk_core::config::{CloudLlmConfig, Config, ConfigWarning, DataDir, LoadedConfig};
 use sk_core::env::Environment;
 use sk_core::model::{FindingId, ScanReport};
+use sk_engine::BackupJob;
 use sk_llm::{ApiKeyState, FallbackStore, SecretStore};
 use specta::Type;
 use tauri::async_runtime::spawn_blocking;
@@ -51,6 +52,8 @@ pub struct AppState {
     pub key_state: KeyState,
     /// The programs running now; tests replace it.
     pub running_processes: fn() -> Vec<String>,
+    /// The last word about every backup; tests replace the registry and the UAC prompt.
+    pub adjust_backup: fn(BackupJob) -> BackupJob,
     /// Shows files of the program; tests replace it.
     pub explorer: Explorer,
     /// The environment for what is not a scan: every scan detects its own. See
@@ -66,7 +69,7 @@ pub struct AppState {
     pub leftovers: Leftovers,
     /// Held while a saved scan is being opened: one at a time.
     pub loading: Mutex<()>,
-    /// Running jobs, and the last failed scan.
+    /// Running jobs, the last failed scan and the last backup.
     pub jobs: Jobs,
     /// Messages of backups, commands and of the scan that has no report (SPEC-11 §4.17).
     pub journal: Journal,
@@ -143,6 +146,7 @@ impl AppState {
             secrets: |cloud| Box::new(FallbackStore::for_cloud(cloud)),
             key_state: sk_llm::api_key_state,
             running_processes: sk_core::env::running_processes,
+            adjust_backup: |backup| backup,
             explorer: explorer::system(),
             env: OnceCell::new(),
             current_report: RwLock::default(),

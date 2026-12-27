@@ -21,8 +21,54 @@ export const commands = {
 	estimateBackup: (target: BackupTargetDto, options: BackupOptionsDto) => __TAURI_INVOKE<BackupEstimate>("estimate_backup", { target, options }),
 	/**  Size of a backup of the selection, before there is a target. */
 	estimateSize: (options: BackupOptionsDto) => __TAURI_INVOKE<SizeEstimate>("estimate_size", { options }),
+	/**  «Finish without them»: the backup ends without the locked files. */
+	finalizeBackup: (job: string) => __TAURI_INVOKE<null>("finalize_backup", { job }),
+	/**  How the backup `job` ended. `None` while it is running and after the next one has started. */
+	getBackupResult: (job: string) => __TAURI_INVOKE<{
+	/**  How it ended. */
+	outcome: BackupOutcome,
+	/**  Why; only for `Failed`, `NotEncrypted` and `NotRenamed`. */
+	error: CmdError | null,
+	/**  The backup, or the `.partial` that was kept. */
+	path: string | null,
+	/**  A copy without encryption that is still on the drive (FR-11-19). */
+	unencrypted_copy: string | null,
+	/**  Temporary files that could not be removed. There may be Wi-Fi keys in them. */
+	leftovers: string[],
+	/**  `report.html` is a file that can be opened: not inside an archive. */
+	has_report: boolean,
+	/**  It is or was to be an archive: the report with the whole list of `not_saved` is inside. */
+	archive: boolean,
+	/**  The finished backup was read back and is right. */
+	verified: boolean,
+	/**  It can only be opened with the password. */
+	encrypted: boolean,
+	/**  Findings that are saved, some of them maybe not completely. */
+	findings: number,
+	/**  Bytes read from the sources. */
+	bytes: number,
+	/**  What is not saved, at most 100 items. */
+	not_saved: NotSavedDto[],
+	/**  How many there are. */
+	not_saved_total: number,
+	/**  There is no copy of the drivers in the backup. */
+	drivers_missing: boolean,
+} | null>("get_backup_result", { job }),
+	/**  The programs whose files the backup `job` waits for; `None` if it does not wait. */
+	getLocked: (job: string) => __TAURI_INVOKE<LockedAppDto[] | null>("get_locked", { job }),
 	/**  Selected programs that are running now, by name (SPEC-11 FR-11-23). */
 	getRunningApps: () => __TAURI_INVOKE<RunningAppDto[]>("get_running_apps"),
+	/**
+	 *  The user has closed the programs: the backup reads the locked files again. If some are still
+	 *  locked, it asks again with `sk://backup-locked`.
+	 */
+	retryLocked: (job: string) => __TAURI_INVOKE<null>("retry_locked", { job }),
+	/**
+	 *  Starts a backup of the selection. The place is checked once more: `backup_blocked` if
+	 *  something is in the way now, `huge_file_not_confirmed` if there is a file over 50 GiB nobody
+	 *  has confirmed. With `encrypt` it needs a passphrase, else `passphrase_required`.
+	 */
+	startBackup: (target: BackupTargetDto, options: BackupOptionsDto, passphrase: string | null) => __TAURI_INVOKE<string>("start_backup", { target, options, passphrase }),
 	/**  The config in use. It has no secrets: the cloud key is kept elsewhere. */
 	getConfig: () => __TAURI_INVOKE<Config>("get_config"),
 	/**
@@ -130,6 +176,8 @@ export const commands = {
 
 /** Events */
 export const events = {
+	skBackupFinished: makeEvent<BackupFinished>("sk://backup-finished"),
+	skBackupLocked: makeEvent<BackupLocked>("sk://backup-locked"),
 	skEvent: makeEvent<JobEvent>("sk://event"),
 	skJobFinished: makeEvent<JobFinished>("sk://job-finished"),
 	skJournalChanged: makeEvent<JournalChanged>("sk://journal-changed"),
@@ -250,12 +298,33 @@ export type BackupEstimate = {
 	warnings: EstimateWarning[],
 };
 
+/**
+ *  `sk://backup-finished`: how the backup ended, whatever came of it. It comes before
+ *  `sk://job-finished`.
+ */
+export type BackupFinished = {
+	/**  The backup. */
+	job: string,
+	/**  The same as from `get_backup_result`. */
+	result: BackupResultDto,
+};
+
 /**  Backup container format; also used by SPEC-10. */
 export type BackupFormat = 
 /**  A zip archive. */
 "zip" | 
 /**  A plain folder. */
 "dir";
+
+/**  `sk://backup-locked`: the backup waits for `retry_locked` or `finalize_backup`. */
+export type BackupLocked = {
+	/**  The backup. */
+	job: string,
+	/**  Who holds which files, like `get_locked`. */
+	apps: LockedAppDto[],
+	/**  What came of the last «Try again»; `None` the first time. */
+	retried: LockedRetryDto | null,
+};
 
 /**  How the backup is written. They win over the config, which only fills in the screen. */
 export type BackupOptionsDto = {
@@ -266,6 +335,23 @@ export type BackupOptionsDto = {
 	/**  The user wants the files over 50 GiB too. Only the start of a backup looks at it. */
 	huge_file_confirmed: boolean,
 };
+
+/**  How a backup ended. */
+export type BackupOutcome = 
+/**  Everything selected is saved. */
+"complete" | 
+/**  Some files are not saved. */
+"with_issues" | 
+/**  What was written differs from what was read. */
+"verify_failed" | 
+/**  The backup is there, but not encrypted. */
+"not_encrypted" | 
+/**  The backup is there, but under its temporary name. */
+"not_renamed" | 
+/**  The user stopped it. */
+"cancelled" | 
+/**  There is no backup that could be relied on. */
+"failed";
 
 /**
  *  Phases of a backup, in their order (SPEC-10 §4.3).
@@ -288,6 +374,38 @@ export type BackupPhase =
 "check_encrypted" | 
 /**  The last steps up to the final name: the backup cannot be cancelled any more. */
 "finish";
+
+/**  The result of a backup. */
+export type BackupResultDto = {
+	/**  How it ended. */
+	outcome: BackupOutcome,
+	/**  Why; only for `Failed`, `NotEncrypted` and `NotRenamed`. */
+	error: CmdError | null,
+	/**  The backup, or the `.partial` that was kept. */
+	path: string | null,
+	/**  A copy without encryption that is still on the drive (FR-11-19). */
+	unencrypted_copy: string | null,
+	/**  Temporary files that could not be removed. There may be Wi-Fi keys in them. */
+	leftovers: string[],
+	/**  `report.html` is a file that can be opened: not inside an archive. */
+	has_report: boolean,
+	/**  It is or was to be an archive: the report with the whole list of `not_saved` is inside. */
+	archive: boolean,
+	/**  The finished backup was read back and is right. */
+	verified: boolean,
+	/**  It can only be opened with the password. */
+	encrypted: boolean,
+	/**  Findings that are saved, some of them maybe not completely. */
+	findings: number,
+	/**  Bytes read from the sources. */
+	bytes: number,
+	/**  What is not saved, at most 100 items. */
+	not_saved: NotSavedDto[],
+	/**  How many there are. */
+	not_saved_total: number,
+	/**  There is no copy of the drivers in the backup. */
+	drivers_missing: boolean,
+};
 
 /**  Where the backup is written. */
 export type BackupTargetDto = {
@@ -592,6 +710,29 @@ export type EnvironmentSnapshot = {
 	/**  The scan ran with administrator rights. */
 	is_elevated: boolean,
 };
+
+/**  Code of a [`ManifestError`] (§4.4, FR-10-15). */
+export type ErrorCode = 
+/**  Access is denied. */
+"access_denied" | 
+/**  The file or the finding's root no longer exists. */
+"not_found" | 
+/**  Locked by another process. */
+"locked" | 
+/**  Other I/O error. */
+"io" | 
+/**  The path is too long. */
+"path_too_long" | 
+/**  The name cannot be stored. */
+"name_invalid" | 
+/**  A system export failed. */
+"export_failed" | 
+/**  The user declined the UAC prompt. */
+"elevation_denied" | 
+/**  The backup was cancelled. */
+"cancelled" | 
+/**  Cloud-only file, not downloaded (FR-10-15). */
+"cloud_only";
 
 /**  Reason a backup cannot start. */
 export type EstimateBlocker = 
@@ -1369,6 +1510,22 @@ export type LocalLlmKind =
 /**  OpenAI-compatible (LM Studio, llama.cpp server ...). */
 "openai_compat";
 
+/**  A program that holds files. */
+export type LockedAppDto = {
+	/**  `None` if nobody knows which one it is. */
+	name: string | null,
+	/**  Its files as templates. A file that two programs hold is here twice. */
+	files: string[],
+};
+
+/**  What came of «Try again». */
+export type LockedRetryDto = {
+	/**  Files that are saved now. */
+	saved: number,
+	/**  Files that are not locked any more, but could not be read either. */
+	failed: number,
+};
+
 /**  Severity of an [`Event::Log`]. */
 export type LogLevel = 
 /**  Details for diagnostics. */
@@ -1450,6 +1607,23 @@ export type Marker =
 /**  `{LOCALAPPDATA}\Packages\<PFN>` (MS Store / UWP). */
 "uwp_package";
 
+/**  A finding that is not saved, or not completely. */
+export type NotSavedDto = {
+	/**  `None` if it is about the whole backup. */
+	finding: FindingId | null,
+	/**  Title of the finding. Without one the path as a template, or nothing. */
+	title: string,
+	/**  The reason; the most frequent one if there are several. */
+	code: ErrorCode,
+	/**
+	 *  Files that are not saved; 0 if nobody knows how many: the reason is not about files, or
+	 *  the whole folder could not be read.
+	 */
+	files: number,
+	/**  Some of `files` may be folders with everything in them. */
+	maybe_folders: boolean,
+};
+
 /**
  *  What the page may show in Explorer. It is a closed list: a path that did not come from the
  *  program itself is refused (SPEC-11 §4.1, §4.8).
@@ -1461,6 +1635,26 @@ export type OpenTarget =
 { kind: "log_file" } | 
 /**  The config file, selected in its folder. */
 { kind: "config_file" } | 
+/**
+ *  The last backup, selected in its folder. Of another one nothing is known any more:
+ *  `file_missing`, as if it was deleted.
+ */
+{ kind: "backup_output"; 
+/**  The backup. */
+job: string } | 
+/**
+ *  A file the last backup could not remove, selected in its folder: a copy without
+ *  encryption or something temporary.
+ */
+{ kind: "backup_leftover"; 
+/**  The backup. */
+job: string; 
+/**  As its result has it. */
+path: string } | 
+/**  `report.html` of the last backup, if it is not inside an archive, in the browser. */
+{ kind: "report"; 
+/**  The backup. */
+job: string } | 
 /**
  *  An unfinished backup from the last `estimate_backup`, selected in its folder. Any other
  *  path is refused with `unknown_partial`.

@@ -14,6 +14,8 @@ pub enum Place {
     Folder(PathBuf),
     /// A file or a folder, selected where it is.
     File(PathBuf),
+    /// A document, opened in the program Windows has for it.
+    Document(PathBuf),
 }
 
 /// Asks Explorer; the first argument is the Windows folder, if it is known. Tests replace it.
@@ -44,15 +46,16 @@ impl Place {
     pub fn prepare(&self) -> io::Result<bool> {
         match self {
             Self::Folder(folder) => std::fs::create_dir_all(folder).map(|()| true),
-            Self::File(file) => file.try_exists(),
+            Self::File(file) | Self::Document(file) => file.try_exists(),
         }
     }
 
-    /// The command line. The quotes are always there: Explorer cuts an argument at a comma.
+    /// The command line. Explorer opens a document like a double click. The quotes are always
+    /// there: Explorer cuts an argument at a comma.
     #[cfg_attr(not(any(windows, test)), expect(dead_code, reason = "Windows only"))]
     fn argument(&self) -> std::ffi::OsString {
         let (option, path) = match self {
-            Self::Folder(folder) => ("", folder),
+            Self::Folder(path) | Self::Document(path) => ("", path),
             Self::File(file) => ("/select,", file),
         };
         let mut argument = std::ffi::OsString::from(option);
@@ -117,6 +120,10 @@ mod tests {
             (
                 Place::Folder(PathBuf::from("D:/My files, 2")),
                 r#""D:/My files, 2""#,
+            ),
+            (
+                Place::Document(PathBuf::from("D:/a b/report.html")),
+                r#""D:/a b/report.html""#,
             ),
             (
                 Place::File(PathBuf::from("D:/a b/c.json")),

@@ -379,6 +379,8 @@ mod encrypt_tests;
 mod failure_tests;
 #[cfg(all(test, windows))]
 mod live_tests;
+#[cfg(all(test, windows))]
+mod lost_tests;
 #[cfg(test)]
 mod phase_tests;
 #[cfg(test)]

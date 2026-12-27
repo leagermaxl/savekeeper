@@ -34,7 +34,8 @@ const LIMIT: usize = 500;
 const INTERVAL: Duration = Duration::from_millis(500);
 
 /// Refusals that the page explains next to the button or the field (SPEC-11 §4.1, §4.17).
-const EXPECTED: [&str; 19] = [
+const EXPECTED: [&str; 20] = [
+    "backup_blocked",
     "bad_endpoint",
     "bad_glob",
     "busy",
@@ -101,7 +102,6 @@ enum Content {
 
 /// An end of a backup that the Journal tells about.
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[cfg_attr(not(test), expect(dead_code, reason = "`BackupResultDto`, T-11-11"))]
 pub enum BackupEnd {
     /// There is no backup.
     Failed(CmdError),
@@ -109,7 +109,7 @@ pub enum BackupEnd {
     NotSaved {
         /// Findings with files that were not saved.
         findings: u32,
-        /// `report.html` was written.
+        /// `report.html` is a file that can be opened.
         has_report: bool,
     },
 }
@@ -168,10 +168,9 @@ impl Journal {
         }
     }
 
-    /// The backup `job` has ended with something to tell.
-    #[cfg_attr(not(test), expect(dead_code, reason = "`BackupResultDto`, T-11-11"))]
-    pub fn backup_ended(&self, job: JobId, end: BackupEnd) {
-        self.add(Some(job), Content::End(end));
+    /// The backup `job` has ended with something to tell. Returns the id of the record.
+    pub fn backup_ended(&self, job: JobId, end: BackupEnd) -> String {
+        self.add(Some(job), Content::End(end))
     }
 
     /// Another report is open. To be called under its lock.

@@ -3,15 +3,17 @@
 //! [`Jobs`] knows which ones are running and which may run together, [`start`] runs one and
 //! sends its events to the page. What a job does is up to its caller, like [`scan`].
 
+pub mod backup;
 mod bridge;
 mod feed;
+mod locked;
 pub mod manifest;
 pub mod scan;
 #[cfg(test)]
 pub mod test_page;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -19,13 +21,16 @@ use serde::Serialize;
 use sk_core::events::Event;
 use sk_core::CancellationToken;
 use specta::Type;
-use tokio::sync::Notify;
+use tokio::sync::{oneshot, Notify};
 use uuid::Uuid;
 
+use crate::backup_result::{BackupEnded, BackupResultDto};
 use crate::error::CmdError;
 use crate::progress::{ScanProgress, ScanProgressDto};
 
 pub use bridge::{start, JobContext, JobError, JobSpec};
+use locked::Waiting;
+pub use locked::{Answer, LockedAppDto, LockedRetryDto};
 
 /// Identifier of a job.
 pub type JobId = Uuid;
@@ -73,6 +78,20 @@ struct JobHandle {
     changed: Arc<Notify>,
     /// Only for scans.
     progress: Option<ScanProgress>,
+    /// A backup that waits for the user.
+    waiting: Option<Waiting>,
+    /// How the backup ended. It stays until the next one: the page may be reloaded.
+    result: Option<BackupEnded>,
+}
+
+/// Unfinished backups are being deleted: until this is dropped, no backup starts.
+#[derive(Debug)]
+pub struct Deletion(Arc<AtomicUsize>);
+
+impl Drop for Deletion {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Release);
+    }
 }
 
 /// What [`Jobs::begin`] gives to the new job.
@@ -84,12 +103,14 @@ struct Begun {
     wait_for: Vec<CancellationToken>,
 }
 
-/// Jobs that are running, and the last scan if it failed.
+/// Jobs that are running, the last scan if it failed, and the last backup.
 #[derive(Default)]
 pub struct Jobs {
     jobs: Mutex<HashMap<JobId, JobHandle>>,
     /// Number of scans started so far. It is used only under the lock of `jobs`.
     scans: AtomicU64,
+    /// Number of living [`Deletion`]s. It grows only under the lock of `jobs`.
+    deletions: Arc<AtomicUsize>,
 }
 
 impl Jobs {
@@ -102,6 +123,10 @@ impl Jobs {
             .filter(running)
             .any(|job| job.kind.blocks(kind))
         {
+            return Err(CmdError::new("busy"));
+        }
+        // A deletion must not meet the files of a backup that has just started.
+        if kind == JobKind::Backup && self.deletions.load(Ordering::Acquire) > 0 {
             return Err(CmdError::new("busy"));
         }
         let wait_for = jobs
@@ -127,6 +152,8 @@ impl Jobs {
             ended: CancellationToken::new(),
             changed: Arc::clone(&begun.changed),
             progress,
+            waiting: None,
+            result: None,
         };
         jobs.insert(begun.id, handle);
         if kind == JobKind::Scan {
@@ -144,6 +171,8 @@ impl Jobs {
         if let Some(progress) = &mut job.progress {
             progress.stop(Instant::now());
         }
+        // It is too late to answer.
+        job.waiting = None;
         job.cancel.cancel();
         job.changed.notify_one();
     }
@@ -185,11 +214,63 @@ impl Jobs {
 
     /// Answers `busy` while a backup is running.
     pub fn refuse_during_backup(&self) -> Result<(), CmdError> {
-        let is_running = |job: &JobHandle| job.kind == JobKind::Backup && !job.ended.is_cancelled();
-        if self.lock().values().any(is_running) {
-            return Err(CmdError::new("busy"));
+        refuse_during_backup(&self.lock())
+    }
+
+    /// Unfinished backups may be deleted as long as the answer lives; `busy` while a backup is
+    /// running.
+    pub fn begin_deletion(&self) -> Result<Deletion, CmdError> {
+        let jobs = self.lock();
+        refuse_during_backup(&jobs)?;
+        self.deletions.fetch_add(1, Ordering::Relaxed);
+        Ok(Deletion(Arc::clone(&self.deletions)))
+    }
+
+    /// The backup `id` cannot read the files of `apps` and waits. The answer never comes if the
+    /// backup is cancelled.
+    fn wait_for_answer(&self, id: JobId, apps: Vec<LockedAppDto>) -> oneshot::Receiver<Answer> {
+        let (answer, receiver) = oneshot::channel();
+        let mut jobs = self.lock();
+        if let Some(job) = jobs.get_mut(&id).filter(|job| !job.cancel.is_cancelled()) {
+            job.waiting = Some(Waiting { apps, answer });
         }
-        Ok(())
+        receiver
+    }
+
+    /// The programs the backup waits for; `None` if it does not.
+    pub fn locked(&self, id: JobId) -> Option<Vec<LockedAppDto>> {
+        let jobs = self.lock();
+        let waiting = jobs.get(&id)?.waiting.as_ref()?;
+        Some(waiting.apps.clone())
+    }
+
+    /// The backup goes on, or `not_waiting`: only the first answer counts.
+    pub fn answer(&self, id: JobId, answer: Answer) -> Result<(), CmdError> {
+        let waiting = self.lock().get_mut(&id).and_then(|job| job.waiting.take());
+        waiting
+            .and_then(|waiting| waiting.answer.send(answer).ok())
+            .ok_or_else(|| CmdError::new("not_waiting"))
+    }
+
+    /// The backup has this result. The job itself may still be running.
+    fn backup_ended(&self, id: JobId, ended: BackupEnded) {
+        if let Some(job) = self.lock().get_mut(&id) {
+            job.result = Some(ended);
+        }
+    }
+
+    /// How the last backup ended; `None` if it is not `id` or still running.
+    pub fn backup_result(&self, id: JobId) -> Option<BackupResultDto> {
+        self.ended_backup(id, |ended| Some(ended.dto.clone()))
+    }
+
+    /// Something of the result of the last backup.
+    pub fn ended_backup<T>(
+        &self,
+        id: JobId,
+        read: impl FnOnce(&BackupEnded) -> Option<T>,
+    ) -> Option<T> {
+        read(self.lock().get(&id)?.result.as_ref()?)
     }
 
     /// Opens a report with `open`, or answers `busy` if a scan has started since
@@ -222,15 +303,20 @@ impl Jobs {
         Some((progress.snapshot(id, now), progress.slow_at(now)))
     }
 
-    /// The job is over: others may start. A failed scan stays until the next one, everything
-    /// else is forgotten. `false` if it was over before.
+    /// The job is over: others may start. A failed scan and every backup stay until the next one,
+    /// everything else is forgotten. `false` if it was over before.
     fn end(&self, id: JobId, error: Option<&CmdError>, now: Instant) -> bool {
         let mut jobs = self.lock();
         let Some(job) = jobs.get_mut(&id).filter(|job| !job.ended.is_cancelled()) else {
             return false;
         };
         job.ended.cancel();
-        if let (Some(progress), Some(error)) = (&mut job.progress, error) {
+        if job.kind == JobKind::Backup {
+            job.waiting = None;
+            // It has always one, whatever has crashed.
+            job.result
+                .get_or_insert_with(|| BackupEnded::without_result(error.cloned()));
+        } else if let (Some(progress), Some(error)) = (&mut job.progress, error) {
             progress.fail(error.clone(), now);
         } else {
             jobs.remove(&id);
@@ -246,6 +332,14 @@ impl Jobs {
 
 fn forget_failed_scan(jobs: &mut HashMap<JobId, JobHandle>) {
     jobs.retain(|_, job| !(job.kind == JobKind::Scan && job.ended.is_cancelled()));
+}
+
+fn refuse_during_backup(jobs: &HashMap<JobId, JobHandle>) -> Result<(), CmdError> {
+    let is_running = |job: &JobHandle| job.kind == JobKind::Backup && !job.ended.is_cancelled();
+    if jobs.values().any(is_running) {
+        return Err(CmdError::new("busy"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

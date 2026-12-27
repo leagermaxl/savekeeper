@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type { JournalRecordDto } from "../../bindings";
 import { Button } from "../../components/Button";
+import { OpenPath } from "../../components/OpenPath";
 import { PathText } from "../../components/PathText";
 import { Rescan } from "../../components/Rescan";
 import { age, formatDate, formatTime } from "../../lib/format";
@@ -90,10 +91,7 @@ export function Record({ record, target, scanFailed, now }: Props) {
   );
 }
 
-/**
- * The button of the record. «Show in results» comes with T-11-07, the report of a backup with
- * T-11-11.
- */
+/** The button of the record. «Show in results» comes with T-11-07. */
 function Action({ record, title, scanFailed }: Pick<Props, "record" | "scanFailed"> & {
   title: string;
 }) {
@@ -113,6 +111,16 @@ function Action({ record, title, scanFailed }: Pick<Props, "record" | "scanFaile
       >
         {label}
       </Button>
+    );
+  }
+  if (action?.kind === "open_report") {
+    const label = t("screen.common.open_report");
+    return (
+      <OpenPath
+        target={{ kind: "report", job: action.job }}
+        label={label}
+        accessibleName={nameWith(label, title)}
+      />
     );
   }
   if (action?.kind !== "rescan" || busy) {
