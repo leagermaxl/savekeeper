@@ -53,3 +53,18 @@ export function age(date: Date, now: Date): "today" | "yesterday" | "old" {
   }
   return passed > 0 ? "yesterday" : "old";
 }
+
+const UNITS = { ru: ["Б", "КБ", "МБ", "ГБ", "ТБ"], en: ["B", "KB", "MB", "GB", "TB"] };
+
+/** `5.8 GB`: binary units, one decimal below 100 (SPEC-11 §4.7). */
+export function formatBytes(bytes: number, language: string): string {
+  const units = language === "ru" ? UNITS.ru : UNITS.en;
+  const round = (value: number) => (value < 100 ? Math.round(value * 10) / 10 : Math.round(value));
+  let value = bytes;
+  let unit = 0;
+  while (round(value) >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${new Intl.NumberFormat(language).format(round(value))}\u00a0${units[unit] ?? ""}`;
+}

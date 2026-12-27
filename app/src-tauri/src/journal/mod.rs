@@ -34,7 +34,7 @@ const LIMIT: usize = 500;
 const INTERVAL: Duration = Duration::from_millis(500);
 
 /// Refusals that the page explains next to the button or the field (SPEC-11 §4.1, §4.17).
-const EXPECTED: [&str; 18] = [
+const EXPECTED: [&str; 19] = [
     "bad_endpoint",
     "bad_glob",
     "busy",
@@ -53,6 +53,7 @@ const EXPECTED: [&str; 18] = [
     "nothing_to_scan",
     "passphrase_required",
     "scan_unreadable",
+    "unknown_partial",
 ];
 
 /// Messages since the start of the program. Nothing is written to disk.

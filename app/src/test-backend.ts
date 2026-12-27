@@ -17,6 +17,7 @@ import {
   type LlmHealth,
   type ManifestOutcome,
   type ScanProgressDto,
+  type SelectionTotals,
   type SettingsDto,
   type StartInfoDto,
 } from "./bindings";
@@ -36,10 +37,19 @@ export const info: StartInfoDto = {
   data_dir_warning: null,
 };
 
+/** An empty selection. */
+export const selected: SelectionTotals = {
+  selected_count: 0,
+  selected_bytes: 0,
+  sensitive_selected: 0,
+  elevation_needed: 0,
+};
+
 /** The part of the config the pages read. */
 export function config(mode: Config["llm"]["mode"] = "off", allDrives = true): Config {
   return {
     ui: { language: "auto", theme: "system" },
+    backup: { format: "zip", compression_level: 6, encrypt: false, verify: true },
     scan: { extra_roots: [], exclude_globs: [], ignored_templates: [] as string[] },
     games: { auto_update: true, update_interval_hours: 168 },
     llm: { mode },
@@ -165,7 +175,7 @@ export function backend(answers: Answers = {}): [command: string, args: unknown]
     get_scan_progress: null,
     get_journal: journal({ kind: "none" }),
     get_environment: { os: { product: "Windows 10 Pro", build: "19045.5011" } },
-    get_selection: { changed: false },
+    get_selection: { changed: false, totals: selected },
     get_start_info: info,
     get_config: config(),
     list_drives: [drive("C", { label: "Windows" }), drive("D", { label: "Data" })],
@@ -178,6 +188,9 @@ export function backend(answers: Answers = {}): [command: string, args: unknown]
     check_extra_roots: [],
     get_manifest_info: { games: 19342, checked_at: "2026-12-20T09:00:00Z", embedded_date: null },
     open_path: null,
+    default_backup_name: "SaveKeeper-DESKTOP-01-20260928-1430",
+    get_running_apps: [],
+    estimate_size: { total_bytes: 0, file_count: 0, estimated_archive_bytes: 0, required_bytes: 0 },
     ...answers,
   };
   const calls: [string, unknown][] = [];

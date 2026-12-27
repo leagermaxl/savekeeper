@@ -37,7 +37,8 @@ specta.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
 tauri-specta.workspace = true
-time.workspace = true
+# `local-offset`: the default name of a backup.
+time = { workspace = true, features = ["local-offset"] }
 # Jobs: the event channel, the bridge to the page, its timers.
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tracing.workspace = true

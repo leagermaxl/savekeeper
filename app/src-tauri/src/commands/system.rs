@@ -60,8 +60,8 @@ pub async fn list_drives() -> Result<Vec<DriveInfo>, CmdError> {
     }))
 }
 
-/// What the page may show in Explorer. It is a closed list: the page never sends a path
-/// (SPEC-11 §4.1, §4.8).
+/// What the page may show in Explorer. It is a closed list: a path that did not come from the
+/// program itself is refused (SPEC-11 §4.1, §4.8).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum OpenTarget {
@@ -71,6 +71,12 @@ pub enum OpenTarget {
     LogFile,
     /// The config file, selected in its folder.
     ConfigFile,
+    /// An unfinished backup from the last `estimate_backup`, selected in its folder. Any other
+    /// path is refused with `unknown_partial`.
+    StalePartial {
+        /// As the estimate has it.
+        path: String,
+    },
 }
 
 /// Shows a file or a folder of the program in Explorer.
@@ -83,6 +89,10 @@ pub async fn open_path(state: State<'_, AppState>, target: OpenTarget) -> Result
             OpenTarget::DataDir => Place::data(data),
             OpenTarget::LogFile => Place::logs(data),
             OpenTarget::ConfigFile => Place::config(data),
+            OpenTarget::StalePartial { path } => {
+                let known = state.leftovers.find(&path);
+                Place::File(known.ok_or_else(|| CmdError::new("unknown_partial"))?)
+            }
         };
         let explorer = Arc::clone(&state.explorer);
         // The logs are needed most when something is wrong: Explorer is found without it too.

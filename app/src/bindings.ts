@@ -6,6 +6,23 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
+	/**  The name of a new backup (SPEC-10 FR-10-14), in local time. */
+	defaultBackupName: () => __TAURI_INVOKE<string>("default_backup_name"),
+	/**
+	 *  Deletes an unfinished backup that the last [`estimate_backup`] has found; the user has
+	 *  confirmed it. `sk-backup` checks once more that it is one.
+	 */
+	deleteStalePartial: (path: string) => __TAURI_INVOKE<null>("delete_stale_partial", { path }),
+	/**
+	 *  Whether the selection can be saved to `target`. Of the target folder it only learns whether
+	 *  it is writable (SPEC-10 §4.6). A folder that cannot be read is an error, a missing one a
+	 *  blocker.
+	 */
+	estimateBackup: (target: BackupTargetDto, options: BackupOptionsDto) => __TAURI_INVOKE<BackupEstimate>("estimate_backup", { target, options }),
+	/**  Size of a backup of the selection, before there is a target. */
+	estimateSize: (options: BackupOptionsDto) => __TAURI_INVOKE<SizeEstimate>("estimate_size", { options }),
+	/**  Selected programs that are running now, by name (SPEC-11 FR-11-23). */
+	getRunningApps: () => __TAURI_INVOKE<RunningAppDto[]>("get_running_apps"),
 	/**  The config in use. It has no secrets: the cloud key is kept elsewhere. */
 	getConfig: () => __TAURI_INVOKE<Config>("get_config"),
 	/**
@@ -213,12 +230,42 @@ export type BackupConfig = {
 	verify: boolean,
 };
 
+/**  Preliminary check of a backup before it starts (FR-10-03, SPEC-10 §4.6). */
+export type BackupEstimate = {
+	/**  Sum of `TargetStats.total_bytes` of the selection (plus an estimate of the exports). */
+	total_bytes: number,
+	/**  Number of files. */
+	file_count: number,
+	/**  `total_bytes` times the compression ratio of each category (§4.6). */
+	estimated_archive_bytes: number,
+	/**  Free space at the target. */
+	free_bytes: number,
+	/**  File system of the target. */
+	fs_kind: FsKind,
+	/**  Largest file of the selection, if the scan knows it. */
+	largest_file_bytes: number | null,
+	/**  Reasons the backup cannot start; empty means it can. */
+	blockers: EstimateBlocker[],
+	/**  Things the user should know before starting. */
+	warnings: EstimateWarning[],
+};
+
 /**  Backup container format; also used by SPEC-10. */
 export type BackupFormat = 
 /**  A zip archive. */
 "zip" | 
 /**  A plain folder. */
 "dir";
+
+/**  How the backup is written. They win over the config, which only fills in the screen. */
+export type BackupOptionsDto = {
+	/**  ZIP or folder. */
+	format: BackupFormat,
+	/**  With a passphrase. The estimate does not need the passphrase itself. */
+	encrypt: boolean,
+	/**  The user wants the files over 50 GiB too. Only the start of a backup looks at it. */
+	huge_file_confirmed: boolean,
+};
 
 /**
  *  Phases of a backup, in their order (SPEC-10 §4.3).
@@ -241,6 +288,14 @@ export type BackupPhase =
 "check_encrypted" | 
 /**  The last steps up to the final name: the backup cannot be cancelled any more. */
 "finish";
+
+/**  Where the backup is written. */
+export type BackupTargetDto = {
+	/**  An absolute path: the root of a drive or a folder the user has picked. */
+	parent_dir: string,
+	/**  Without an extension. */
+	name: string,
+};
 
 /**  Kind of data (SPEC-02 §2.3). Declaration order is the display order. */
 export type Category = 
@@ -538,6 +593,72 @@ export type EnvironmentSnapshot = {
 	is_elevated: boolean,
 };
 
+/**  Reason a backup cannot start. */
+export type EstimateBlocker = 
+/**  Not enough free space at the target (FR-10-03). */
+{ kind: "insufficient_space"; 
+/**  Space the backup needs by the rules of §4.6. */
+required_bytes: number } | 
+/**  A file or the archive is too large for the target file system (FR-10-04). */
+{ kind: "fs_limit"; 
+/**  What is too large. */
+subject: FsLimitSubject; 
+/**  Its size. */
+bytes: number; 
+/**  Largest size the file system accepts. */
+max_bytes: number } | 
+/**  The target folder is inside the root of a selected file set (§4.6). */
+{ kind: "target_inside_source"; 
+/**  That finding. */
+finding: FindingId } | 
+/**  Encryption is requested for the `dir` format (FR-10-10). */
+{ kind: "encrypt_with_dir" } | 
+/**  The target folder cannot be written. */
+{ kind: "not_writable" };
+
+/**  Something the user should know before the backup starts. */
+export type EstimateWarning = 
+/**  The selection contains sensitive findings; encryption is recommended. */
+{ kind: "sensitive"; 
+/**  Number of such findings. */
+count: number } | 
+/**  These findings need administrator rights. */
+{ kind: "requires_elevation"; 
+/**  Their ids. */
+ids: FindingId[] } | 
+/**  The selection is large. */
+{ kind: "large_selection" } | 
+/**  The target is on the system drive and will be lost if it is formatted (§4.6). */
+{ kind: "target_on_system_drive" } | 
+/**
+ *  The target is another partition of the disk with Windows: it is lost if the partitions
+ *  of the disk are deleted during the installation (§4.6).
+ */
+{ kind: "target_on_system_disk" } | 
+/**  A `.partial` left by an interrupted backup was found at the target (§5). */
+{ kind: "stale_partial"; 
+/**  Its path. */
+path: string; 
+/**  Its modification time. */
+modified: string | null; 
+/**  Size of a file; `None` for a folder, which could take long to walk. */
+bytes: number | null } | 
+/**  A file over 50 GiB needs explicit confirmation (§5). */
+{ kind: "huge_file"; 
+/**  Finding the file belongs to. */
+finding: FindingId; 
+/**  Its size. */
+bytes: number } | 
+/**  These findings have no stats; their size is unknown (§4.6). */
+{ kind: "unknown_size"; 
+/**  Their ids. */
+ids: FindingId[] } | 
+/**
+ *  The exclusions of the config are not those of the scan: some selected files may be
+ *  left out (§4.6). Only `BackupJob::estimate` of `sk-engine` adds it, the last one.
+ */
+{ kind: "exclusions_changed" };
+
 /**  An event of a scan or backup job. */
 export type Event = 
 /**  A phase began. */
@@ -737,6 +858,28 @@ export type FolderSummary = {
 	/**  The traversal hit a limit. */
 	truncated: boolean,
 };
+
+/**  File system of the backup target (`GetVolumeInformationW`, SPEC-10 §4.6). */
+export type FsKind = 
+/**  NTFS. */
+{ kind: "ntfs" } | 
+/**  exFAT. */
+{ kind: "ex_fat" } | 
+/**  FAT32: files and the zip are limited to 4 GiB − 1 (FR-10-04). */
+{ kind: "fat32" } | 
+/**  ReFS. */
+{ kind: "re_fs" } | 
+/**  A network share. */
+{ kind: "network" } | 
+/**  Any other file system, by its name. */
+{ kind: "other"; name: string };
+
+/**  What exceeds a file system limit (FR-10-04). */
+export type FsLimitSubject = 
+/**  A single file of the selection. */
+"file" | 
+/**  The resulting archive. */
+"archive";
 
 /**  `games` section (SPEC-05). */
 export type GamesConfig = {
@@ -1308,8 +1451,8 @@ export type Marker =
 "uwp_package";
 
 /**
- *  What the page may show in Explorer. It is a closed list: the page never sends a path
- *  (SPEC-11 §4.1, §4.8).
+ *  What the page may show in Explorer. It is a closed list: a path that did not come from the
+ *  program itself is refused (SPEC-11 §4.1, §4.8).
  */
 export type OpenTarget = 
 /**  `savekeeper-data`. */
@@ -1317,7 +1460,14 @@ export type OpenTarget =
 /**  The folder with the logs. */
 { kind: "log_file" } | 
 /**  The config file, selected in its folder. */
-{ kind: "config_file" };
+{ kind: "config_file" } | 
+/**
+ *  An unfinished backup from the last `estimate_backup`, selected in its folder. Any other
+ *  path is refused with `unknown_partial`.
+ */
+{ kind: "stale_partial"; 
+/**  As the estimate has it. */
+path: string };
 
 /**  Operating system version. */
 export type OsInfo = {
@@ -1367,6 +1517,14 @@ export type RootState =
 "missing" | 
 /**  It has not answered in 2 seconds. */
 "no_answer";
+
+/**  A running program whose data is selected. */
+export type RunningAppDto = {
+	/**  Name of the program. */
+	name: string,
+	/**  Its selected findings. */
+	findings: number,
+};
 
 /**  `scan` section. */
 export type ScanConfig = {
@@ -1706,6 +1864,18 @@ export type SettingsTab =
 "games" | 
 /**  Files of the program. */
 "data";
+
+/**  Size of a backup, before a target is chosen (SPEC-10 §4.6). */
+export type SizeEstimate = {
+	/**  As [`BackupEstimate::total_bytes`]. */
+	total_bytes: number,
+	/**  As [`BackupEstimate::file_count`]. */
+	file_count: number,
+	/**  As [`BackupEstimate::estimated_archive_bytes`]. */
+	estimated_archive_bytes: number,
+	/**  Free space the backup needs, as in [`EstimateBlocker::InsufficientSpace`]. */
+	required_bytes: number,
+};
 
 /**  Status of a stage. */
 export type StageStatus = 

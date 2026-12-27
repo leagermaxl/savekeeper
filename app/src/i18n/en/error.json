@@ -1,4 +1,5 @@
 {
+  "backup_target_unreadable": "Couldn't check the chosen place: {{error}}. Make sure the drive is connected and opens.",
   "bad_endpoint": "The address has a mistake. Example: http://127.0.0.1:11434",
   "bad_glob": "The pattern has a mistake. Example: *.iso or D:\\Video\\**",
   "busy": "Another operation is in progress. Wait for it to finish or stop it.",
@@ -15,8 +16,10 @@
   "no_report": "No scan is open. Start a new one or open the previous one.",
   "nothing_to_scan": "Choose what to search for.",
   "open_failed": "Couldn't open in Explorer: {{error}}",
+  "partial_not_deleted": "The unfinished backup was not fully deleted: {{error}}. Close the apps that have it open and try again.",
   "scan_environment": "Windows folders could not be found.",
   "scan_internal": "Internal error.",
   "scan_unreadable": "The previous scan could not be opened.",
+  "unknown_partial": "This unfinished backup is gone, or its folder now has files that are not from SaveKeeper. Nothing was deleted.",
   "unknown_scan": "This scan is not among the saved ones."
 }

@@ -5,6 +5,7 @@
 //!
 //! [`AppState::command`]: crate::state::AppState::command
 
+pub mod backup;
 pub mod config;
 pub mod games;
 pub mod jobs;

@@ -17,6 +17,10 @@ interface Props {
   banner?: ReactNode;
   /** Bar above the content. In the markup and for Tab it is last (SPEC-11 §4.15). */
   topBar?: ReactNode;
+  /** Bar below the content, always visible. */
+  footer?: ReactNode;
+  /** A column of 720 px instead of 640 px, for the backup screens (SPEC-11 §4.14). */
+  wide?: boolean;
   /** The content takes all the room and scrolls by itself. */
   fill?: boolean;
   children?: ReactNode;
@@ -30,6 +34,8 @@ export function ScreenLayout({
   onBack,
   banner,
   topBar,
+  footer,
+  wide = false,
   fill = false,
   children,
 }: Props) {
@@ -75,7 +81,7 @@ export function ScreenLayout({
           children
         ) : (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            <div className="max-w-160 p-6">
+            <div className={`${wide ? "max-w-192" : "max-w-160"} p-6`}>
               {hasBanner && (
                 <div id={bannerId} className="mb-4">
                   {banner}
@@ -85,6 +91,9 @@ export function ScreenLayout({
               {children}
             </div>
           </div>
+        )}
+        {footer !== undefined && (
+          <div className="border-t border-border bg-surface px-6 py-3">{footer}</div>
         )}
       </main>
       {topBar !== undefined && (

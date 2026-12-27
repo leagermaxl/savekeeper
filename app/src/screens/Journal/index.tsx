@@ -34,7 +34,7 @@ export function Journal() {
               <p className="font-semibold">{t("screen.journal.load_failed")}</p>
               <p className="mt-1 text-text-secondary select-text">{errorText(error)}</p>
             </div>
-            <OpenPath target="log_file" label={t("screen.common.open_logs")} />
+            <OpenPath target={{ kind: "log_file" }} label={t("screen.common.open_logs")} />
           </>
         )
       )}

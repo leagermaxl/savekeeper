@@ -24,6 +24,7 @@ use crate::error::CmdError;
 use crate::explorer::{self, Explorer};
 use crate::jobs::Jobs;
 use crate::journal::{Journal, View};
+use crate::leftovers::Leftovers;
 use crate::selection::{SelectionFiles, SelectionTotals};
 
 /// Where the cloud key of a config is looked for.
@@ -48,6 +49,8 @@ pub struct AppState {
     pub secrets: Secrets,
     /// Where that key is kept; replaced together with `secrets`.
     pub key_state: KeyState,
+    /// The programs running now; tests replace it.
+    pub running_processes: fn() -> Vec<String>,
     /// Shows files of the program; tests replace it.
     pub explorer: Explorer,
     /// The environment for what is not a scan: every scan detects its own. See
@@ -59,6 +62,8 @@ pub struct AppState {
     pub selection: RwLock<BTreeSet<FindingId>>,
     /// Where the selections are saved.
     pub selection_files: SelectionFiles,
+    /// Unfinished backups the page may delete.
+    pub leftovers: Leftovers,
     /// Held while a saved scan is being opened: one at a time.
     pub loading: Mutex<()>,
     /// Running jobs, and the last failed scan.
@@ -137,11 +142,13 @@ impl AppState {
             config_file,
             secrets: |cloud| Box::new(FallbackStore::for_cloud(cloud)),
             key_state: sk_llm::api_key_state,
+            running_processes: sk_core::env::running_processes,
             explorer: explorer::system(),
             env: OnceCell::new(),
             current_report: RwLock::default(),
             selection: RwLock::default(),
             selection_files: SelectionFiles::new(scans),
+            leftovers: Leftovers::default(),
             loading: Mutex::default(),
             jobs: Jobs::default(),
             journal: Journal::default(),
@@ -211,7 +218,7 @@ impl AppState {
     /// Reads the open report and its selection, or answers `no_report`.
     pub fn with_selection<T>(
         &self,
-        read: impl FnOnce(&ScanReport, &BTreeSet<FindingId>) -> T,
+        read: impl FnOnce(&Arc<ScanReport>, &BTreeSet<FindingId>) -> T,
     ) -> Result<T, CmdError> {
         // The guard stays: until the end the selection belongs to this report.
         let report = self

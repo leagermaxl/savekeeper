@@ -116,7 +116,103 @@
     "title": "Results"
   },
   "backup": {
-    "title": "Backup"
+    "title": "Backup",
+    "where": "Where to save",
+    "refresh": "Refresh",
+    "other_folder": "Another folder…",
+    "choose": "Choose where to save",
+    "no_drives": "Connect an external drive and press “Refresh”",
+    "gone": "Drive {{drive}} was disconnected",
+    "checking": "Checking the chosen place…",
+    "network": "network",
+    "network_folder": "network folder",
+    "space": {
+      "free": "{{size}} free",
+      "unknown": "known after you choose it",
+      "gone": "free space unknown",
+      "enough": "enough",
+      "need": "{{size}} needed"
+    },
+    "size": {
+      "zip": "{{total}} → archive ≈ {{archive}}",
+      "dir": "{{total}}"
+    },
+    "start": "Start backup",
+    "blocked": "The backup can't be saved to the chosen place. The reason is shown below it",
+    "notice": {
+      "wait": "Wait, the chosen place is still being checked",
+      "unavailable": "Writing a backup is not ready in this build yet. Nothing was saved"
+    },
+    "close_first": "Close before you start: {{apps}}",
+    "blocker": {
+      "space": "Not enough space: {{required}} needed, {{free}} free. Choose another drive.",
+      "space_encrypted": "Encryption needs twice the space: two copies are on the drive while the backup is being written.",
+      "fs_limit": {
+        "file": "One of the selected files is {{size}}, and this drive takes files up to {{max}}. Choose an NTFS or exFAT drive.",
+        "archive": "The archive will take about {{size}}, and this drive takes files up to {{max}}. Choose “Folder” under “Name and format”, or an NTFS or exFAT drive.",
+        "archive_encrypted": "The archive will take about {{size}}, and this drive takes files up to {{max}}. Choose an NTFS or exFAT drive."
+      },
+      "inside": "This folder is part of the finding “{{title}}” that you are backing up. Choose another folder.",
+      "inside_unknown": "This folder is part of a finding that you are backing up. Choose another folder.",
+      "not_writable": {
+        "drive": "The root of this drive can't be written to. Choose a folder on this drive: “Another folder…”.",
+        "folder": "This folder can't be written to or no longer exists. Choose another folder."
+      }
+    },
+    "warning": {
+      "system_drive": "Windows is here: formatting this drive will destroy the backup",
+      "system_disk": "On the same disk as Windows. The backup survives only if you don't delete all partitions during the installation",
+      "drivers": "Windows will ask for permission when writing starts",
+      "elevation": "May not be saved without administrator rights: {{count, number}}. To save them, restart SaveKeeper as administrator",
+      "unknown_size": "Findings of unknown size: {{count, number}}. More space may be needed",
+      "large": "More than 100 GB is selected. Writing will take a long time",
+      "exclusions": "The exclusions have changed since the scan. Some of the selected files may not get into the backup",
+      "rescan": "Scan again"
+    },
+    "huge": {
+      "confirm": "Save the file of {{size}}",
+      "missing": "Check this if you want the file in the backup, or deselect the finding in “Results”"
+    },
+    "stale": {
+      "title": "Unfinished backup",
+      "delete": "Delete",
+      "keep": "Don't delete",
+      "deleting": "Deleting…",
+      "deleted": "The unfinished backup was deleted",
+      "question": {
+        "date_size": "Delete the unfinished backup from {{date}}, {{size}}? If the last backup ended with an error, this may be its only copy",
+        "date": "Delete the unfinished backup from {{date}}? If the last backup ended with an error, this may be its only copy",
+        "unknown": "Delete the unfinished backup? If the last backup ended with an error, this may be its only copy"
+      }
+    },
+    "encryption": {
+      "on": "Encrypt with a password",
+      "sensitive": "sensitive findings selected: {{count, number}}",
+      "recommended": "The selection contains passwords or keys. Without encryption, anyone who gets the backup can read them",
+      "only_zip": "Encryption is only available for ZIP",
+      "restore": "Back to ZIP with encryption",
+      "password": "Password",
+      "repeat": "Repeat",
+      "too_short": "At least {{min}} characters",
+      "different": "The passwords don't match",
+      "strength": "strength: {{level}}",
+      "level": {
+        "1": "weak",
+        "2": "fair",
+        "3": "good",
+        "4": "excellent"
+      },
+      "lost_password": "You can't open the backup without this password. It can't be reset or recovered.",
+      "store_elsewhere": "Keep it somewhere other than this PC: on your phone, in a synced password manager, or on paper.",
+      "temp_copy": "An unencrypted copy is kept on the destination drive while the backup is being written. It is deleted after verification, but can sometimes be recovered from an SSD or USB drive."
+    },
+    "name_format": "Name and format: {{name}}, {{format}}",
+    "name": "Name",
+    "format": {
+      "title": "Format",
+      "zip": "ZIP",
+      "dir": "Folder"
+    }
   },
   "summary": {
     "title": "Summary"

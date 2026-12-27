@@ -12,7 +12,7 @@ use sk_core::config::DataDir;
 pub enum Place {
     /// A folder of the program, opened. It is created if it is not there yet.
     Folder(PathBuf),
-    /// A file, selected in its folder.
+    /// A file or a folder, selected where it is.
     File(PathBuf),
 }
 

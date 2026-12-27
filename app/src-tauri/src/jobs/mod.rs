@@ -37,7 +37,6 @@ pub enum JobKind {
     /// Scan of the computer.
     Scan,
     /// Backup of the selection.
-    #[cfg_attr(not(test), expect(dead_code, reason = "`start_backup`, T-11-11"))]
     Backup,
     /// Measuring a folder of the user.
     #[cfg_attr(not(test), expect(dead_code, reason = "`add_user_finding`, T-11-08"))]
@@ -182,6 +181,15 @@ impl Jobs {
             return Err(CmdError::new("busy"));
         }
         Ok(self.scans.load(Ordering::Relaxed))
+    }
+
+    /// Answers `busy` while a backup is running.
+    pub fn refuse_during_backup(&self) -> Result<(), CmdError> {
+        let is_running = |job: &JobHandle| job.kind == JobKind::Backup && !job.ended.is_cancelled();
+        if self.lock().values().any(is_running) {
+            return Err(CmdError::new("busy"));
+        }
+        Ok(())
     }
 
     /// Opens a report with `open`, or answers `busy` if a scan has started since

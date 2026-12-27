@@ -4,12 +4,20 @@ import { commands, type OpenTarget } from "../bindings";
 import { Button } from "./Button";
 import { ErrorText } from "./ErrorText";
 
-/** Shows a file or a folder of the program in Explorer. The path stays in Rust. */
-export function OpenPath({ target, label }: { target: OpenTarget["kind"]; label: string }) {
-  const open = useMutation({ mutationFn: () => commands.openPath({ kind: target }) });
+interface Props {
+  target: OpenTarget;
+  label: string;
+  /** For screen readers, if there are several such buttons. */
+  accessibleName?: string;
+}
+
+/** Shows a file or a folder in Explorer; Rust refuses paths it does not know. */
+export function OpenPath({ target, label, accessibleName }: Props) {
+  const open = useMutation({ mutationFn: () => commands.openPath(target) });
   return (
     <>
       <Button
+        aria-label={accessibleName}
         onClick={() => {
           if (!open.isPending) {
             open.mutate();

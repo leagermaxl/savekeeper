@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 
-import { age, formatDuration, formatList } from "./format";
+import { age, formatBytes, formatDuration, formatList } from "./format";
 
 /** Intl puts narrow and no-break spaces in places that differ between versions. */
 const plain = (text: string) => text.replace(/\s/g, " ");
@@ -31,4 +31,18 @@ test("the age of a scan: 24 hours, then by the calendar", () => {
   expect(age(new Date(2026, 5, 9, 11, 59), now)).toBe("old");
   expect(age(new Date(2026, 5, 10, 13, 0), now)).toBe("today");
   expect(age(new Date(2026, 5, 11, 1, 0), now)).toBe("old");
+});
+
+test.each([
+  [0, "0 Б", "0 B"],
+  [1023, "1 023 Б", "1,023 B"],
+  [1024, "1 КБ", "1 KB"],
+  [5.84 * 1024 ** 3, "5,8 ГБ", "5.8 GB"],
+  [312.4 * 1024 ** 3, "312 ГБ", "312 GB"],
+  [1023 * 1024 ** 2, "1 023 МБ", "1,023 MB"],
+  [1024 ** 3 - 1, "1 ГБ", "1 GB"],
+  [2048 * 1024 ** 4, "2 048 ТБ", "2,048 TB"],
+])("%d bytes", (bytes, ru, en) => {
+  expect(plain(formatBytes(bytes, "ru"))).toBe(ru);
+  expect(plain(formatBytes(bytes, "en"))).toBe(en);
 });

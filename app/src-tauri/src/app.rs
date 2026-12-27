@@ -33,6 +33,11 @@ fn on_run_event<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
 pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
     tauri_specta::Builder::new()
         .commands(collect_commands![
+            commands::backup::default_backup_name,
+            commands::backup::delete_stale_partial,
+            commands::backup::estimate_backup,
+            commands::backup::estimate_size,
+            commands::backup::get_running_apps,
             commands::config::get_config,
             commands::config::llm_health_check,
             commands::games::get_manifest_info,

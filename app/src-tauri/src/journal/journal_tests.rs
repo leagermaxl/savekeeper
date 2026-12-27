@@ -51,6 +51,7 @@ fn expected_refusals_are_not_recorded() {
     let mut codes = [
         "busy",
         "cancelled",
+        "unknown_partial",
         "not_pending",
         "not_waiting",
         "nothing_to_scan",
