@@ -31,14 +31,14 @@ struct Known {
 }
 
 /// What a comparison with a file on this computer has shown.
-pub(super) struct Compared {
+pub(crate) struct Compared {
     pub same: bool,
     /// Modification time of the file; the one in a folder listing may be outdated.
     pub mtime: Option<OffsetDateTime>,
 }
 
 /// Computes hashes until it is cancelled.
-pub(super) struct Hasher<'a> {
+pub(crate) struct Hasher<'a> {
     cancel: &'a CancellationToken,
     buffer: Vec<u8>,
 }
@@ -122,7 +122,8 @@ impl<'a> Hasher<'a> {
 }
 
 impl HashCache {
-    fn get(&self, key: Key, size: u64, mtime: OffsetDateTime) -> Option<Hash> {
+    /// The known hash of the file that has this place, size and time.
+    pub fn get(&self, key: Key, size: u64, mtime: OffsetDateTime) -> Option<Hash> {
         let known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let known = known.get(&key)?;
         (known.size == size && known.mtime == mtime).then_some(known.hash)
@@ -135,13 +136,13 @@ impl HashCache {
 }
 
 /// The hash in a manifest; `None` if it is missing or is no hash.
-pub(super) fn parse(hash: Option<&str>) -> Option<Hash> {
+pub(crate) fn parse(hash: Option<&str>) -> Option<Hash> {
     Hash::from_hex(hash?).ok()
 }
 
 /// Time of the last change. The conversion of `time` panics for years after 9999, which
 /// NTFS can have.
-pub(super) fn modified(meta: &Metadata) -> Option<OffsetDateTime> {
+pub(crate) fn modified(meta: &Metadata) -> Option<OffsetDateTime> {
     let epoch = OffsetDateTime::UNIX_EPOCH;
     match meta.modified().ok()?.duration_since(UNIX_EPOCH) {
         Ok(after) => epoch.checked_add(after.try_into().ok()?),

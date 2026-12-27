@@ -12,14 +12,14 @@ const TIME_PRECISION: Duration = Duration::seconds(2);
 
 /// What to do with a file, before a free name is chosen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Decision {
+pub(crate) enum Decision {
     Create,
     /// Something is there.
     Conflict(ConflictKind, Option<OffsetDateTime>, Resolution),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Resolution {
+pub(crate) enum Resolution {
     Overwrite,
     Rename,
     Skip,
@@ -121,10 +121,10 @@ impl Decision {
 }
 
 /// What an entry holds: size and hash of a file, nothing for an empty folder.
-pub(super) type Content = Option<(u64, [u8; 32])>;
+pub(crate) type Content = Option<(u64, [u8; 32])>;
 
 /// `None` if it is unknown, because the manifest has no hash.
-pub(super) fn content(entry: &ManifestEntry) -> Option<Content> {
+pub(crate) fn content(entry: &ManifestEntry) -> Option<Content> {
     if entry.kind == EntryKind::Dir {
         return Some(None);
     }

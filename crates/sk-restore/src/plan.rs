@@ -1,10 +1,10 @@
 //! The restore plan: what goes where and what is already there (SPEC-13 §4.1, §4.2).
 
 mod build;
-mod claims;
-mod decide;
-mod folders;
-mod hash;
+pub(crate) mod claims;
+pub(crate) mod decide;
+pub(crate) mod folders;
+pub(crate) mod hash;
 mod system;
 mod types;
 mod verify;
@@ -17,7 +17,9 @@ use sk_core::model::FindingId;
 
 use crate::{OpenedBackup, RestoreError};
 
+pub(crate) use build::MAX_NAMES;
 pub(crate) use hash::HashCache;
+pub(crate) use types::Step;
 pub use types::{
     ActionCount, Conflict, ConflictKind, ConflictStrategy, EntryProblem, FailedEntry, FileAction,
     PlanActionsSummary, PlanOptions, PlanTotals, PlannedDrivers, PlannedFinding, PlannedProgram,
@@ -148,4 +150,4 @@ pub enum PlanWarning {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

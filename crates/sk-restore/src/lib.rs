@@ -1,8 +1,9 @@
 //! Restore from a backup (SPEC-13, post-MVP).
 //!
 //! A backup is untrusted input: [`open`] refuses one whose paths lead out of it, and
-//! nothing here ever writes to it.
+//! nothing here ever writes to it. Only [`apply()`] changes this computer.
 
+mod apply;
 mod container;
 mod error;
 mod find;
@@ -13,6 +14,11 @@ mod paths;
 mod plan;
 mod zip_end;
 
+pub use apply::{
+    apply, ApplySteps, FileCounts, JournalAction, JournalRecord, JournalStatus, NotRestored,
+    RestoreContext, RestoreErrorCode, RestoreIssue, RestoreLog, RestoreReport, RestoreStatus,
+    SkippedLink, StepResults, StepStatus,
+};
 pub use error::RestoreError;
 pub use find::{find_backups, FoundBackup};
 pub use open::{open, BackupSource, OpenedBackup};

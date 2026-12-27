@@ -6,7 +6,8 @@
 //!
 //! `SetFileAttributesW` is used only on files the backup wrote itself
 //! (SPEC-10 §4.3) and in tests, and `MoveFileExW` only on the finished backup
-//! (SPEC-10 FR-10-07); user files are never changed (principle P1).
+//! (SPEC-10 FR-10-07) and by a restore (SPEC-13 §4.3); a scan and a backup never change
+//! user files (principle P1).
 
 use std::io;
 use std::path::Path;

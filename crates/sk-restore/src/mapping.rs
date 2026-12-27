@@ -22,10 +22,10 @@ use sk_core::model::{FindingId, RegHive};
 use sk_core::template::{PathTemplate, ResolveContext, Token};
 
 use crate::plan::{BlockReason, PlanStatus, UnresolvedReason};
-use guard::{Disk, Guard};
+use guard::Disk;
 use steam::AccountChange;
 
-pub(crate) use guard::LocalDisk;
+pub(crate) use guard::{Guard, LocalDisk, Spot};
 pub(crate) use warnings::warnings;
 
 /// Place of a finding on this computer.

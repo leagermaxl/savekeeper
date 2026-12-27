@@ -22,7 +22,7 @@ use crate::mapping::{self, LocalDisk, MappedFinding, Mapper};
 use crate::{OpenedBackup, RestoreError};
 
 /// Names that are tried for a renamed file.
-const MAX_NAMES: u32 = 1000;
+pub(crate) const MAX_NAMES: u32 = 1000;
 
 /// An entry with its place.
 struct Located {

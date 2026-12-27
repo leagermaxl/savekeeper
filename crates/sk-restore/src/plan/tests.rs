@@ -21,28 +21,28 @@ mod conflicts;
 mod places;
 mod speed;
 
-const ID: &str = "3fa2c9e01b7d44aa";
-const OTHER: &str = "91bd0f7e2c3a1188";
+pub(crate) const ID: &str = "3fa2c9e01b7d44aa";
+pub(crate) const OTHER: &str = "91bd0f7e2c3a1188";
 /// Time of the saved files, unless a test needs another one.
-const SAVED: OffsetDateTime = time::macros::datetime!(2026-01-10 12:00:00 UTC);
+pub(crate) const SAVED: OffsetDateTime = time::macros::datetime!(2026-01-10 12:00:00 UTC);
 
 /// A backup folder and a computer to restore to, both in a temporary folder.
-struct Pc {
-    dir: TempDir,
-    env: Environment,
-    manifest: Value,
-    free: u64,
+pub(crate) struct Pc {
+    pub dir: TempDir,
+    pub env: Environment,
+    pub manifest: Value,
+    pub free: u64,
     /// Folders whose volume was asked for.
     asked: RefCell<Vec<PathBuf>>,
 }
 
 /// An existing file.
-struct Put {
-    path: PathBuf,
+pub(crate) struct Put {
+    pub path: PathBuf,
 }
 
 impl Pc {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let dir = crate::tests::temp();
         let env = Environment::fake(&dir.path().join("pc"));
         fs::create_dir_all(
@@ -67,13 +67,13 @@ impl Pc {
         pc
     }
 
-    fn push(&mut self, list: &str, value: Value) -> &mut Value {
+    pub fn push(&mut self, list: &str, value: Value) -> &mut Value {
         let list = self.manifest[list].as_array_mut().unwrap();
         list.push(value);
         list.last_mut().unwrap()
     }
 
-    fn finding(&mut self, id: &str, root: &str) -> &mut Value {
+    pub fn finding(&mut self, id: &str, root: &str) -> &mut Value {
         let target = json!({ "kind": "file_set", "root": root, "include": [], "exclude": [] });
         self.push(
             "findings",
@@ -85,7 +85,7 @@ impl Pc {
     }
 
     /// An entry of any kind, not in the backup folder.
-    fn entry(&mut self, id: &str, kind: &str, name: &str, content: &str) -> &mut Value {
+    pub fn entry(&mut self, id: &str, kind: &str, name: &str, content: &str) -> &mut Value {
         let hash = (kind == "file").then(|| blake3::hash(content.as_bytes()).to_hex());
         let hash = hash.map(|hash| hash.to_string());
         self.push(
@@ -100,19 +100,19 @@ impl Pc {
     }
 
     /// A saved file.
-    fn save(&mut self, id: &str, name: &str, content: &str) -> &mut Value {
+    pub fn save(&mut self, id: &str, name: &str, content: &str) -> &mut Value {
         let path = self.backup().join("files").join(id).join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, content).unwrap();
         self.entry(id, "file", name, content)
     }
 
-    fn backup(&self) -> PathBuf {
+    pub fn backup(&self) -> PathBuf {
         self.dir.path().join("backup")
     }
 
     /// Path in the folder of the finding [`ID`].
-    fn at(&self, names: &str) -> PathBuf {
+    pub fn at(&self, names: &str) -> PathBuf {
         let documents = self.env.known_folder(sk_core::env::KnownFolder::Documents);
         let mut path = documents.unwrap().join("Game");
         path.extend(names.split('/').filter(|name| !name.is_empty()));
@@ -120,7 +120,7 @@ impl Pc {
     }
 
     /// A file on this computer, `age` older than the saved ones.
-    fn put(&self, names: &str, content: &str, age: Duration) -> Put {
+    pub fn put(&self, names: &str, content: &str, age: Duration) -> Put {
         let path = self.at(names);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, content).unwrap();
@@ -129,7 +129,7 @@ impl Pc {
         put
     }
 
-    fn open(&self) -> OpenedBackup {
+    pub fn open(&self) -> OpenedBackup {
         fs::create_dir_all(self.backup()).unwrap();
         fs::write(
             self.backup().join("manifest.json"),
@@ -143,7 +143,7 @@ impl Pc {
         .unwrap()
     }
 
-    fn try_plan(
+    pub fn try_plan(
         &self,
         backup: &OpenedBackup,
         opts: &PlanOptions,
@@ -155,7 +155,7 @@ impl Pc {
     }
 
     /// Everything is one volume, except folders named `mounted…`.
-    fn volume(&self, path: &Path) -> VolumeInfo {
+    pub fn volume(&self, path: &Path) -> VolumeInfo {
         let mounted = |path: &&Path| {
             let name = path.file_name();
             name.is_some_and(|name| name.to_string_lossy().starts_with("mounted"))
@@ -172,7 +172,7 @@ impl Pc {
     }
 
     /// Plans, and checks that nothing changes on the disk.
-    fn plan_with(&self, opts: &PlanOptions) -> RestorePlan {
+    pub fn plan_with(&self, opts: &PlanOptions) -> RestorePlan {
         let backup = self.open();
         let before = snapshot(self.dir.path());
         let plan = self.try_plan(&backup, opts).unwrap();
@@ -180,7 +180,7 @@ impl Pc {
         plan
     }
 
-    fn plan(&self, strategy: ConflictStrategy) -> RestorePlan {
+    pub fn plan(&self, strategy: ConflictStrategy) -> RestorePlan {
         self.plan_with(&PlanOptions {
             default_strategy: strategy,
             ..Default::default()
@@ -189,14 +189,14 @@ impl Pc {
 }
 
 impl Put {
-    fn set_time(&self, mtime: OffsetDateTime) {
+    pub fn set_time(&self, mtime: OffsetDateTime) {
         let file = fs::File::options().write(true).open(&self.path).unwrap();
         file.set_modified(mtime.into()).unwrap();
     }
 }
 
 /// Paths, sizes and times of all that is in `root`; links are not followed.
-fn snapshot(root: &Path) -> Vec<(PathBuf, u64, Option<std::time::SystemTime>)> {
+pub(crate) fn snapshot(root: &Path) -> Vec<(PathBuf, u64, Option<std::time::SystemTime>)> {
     let mut out = Vec::new();
     let mut folders = vec![root.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -227,13 +227,13 @@ fn kinds(plan: &RestorePlan) -> Vec<Option<ConflictKind>> {
     conflicts.map(|c| c.map(|(kind, _)| kind)).collect()
 }
 
-fn id(text: &str) -> FindingId {
+pub(crate) fn id(text: &str) -> FindingId {
     serde_json::from_value(json!(text)).unwrap()
 }
 
 /// A folder link that needs no administrator rights.
 #[cfg(windows)]
-fn link_folder(link: &Path, target: &Path) {
+pub(crate) fn link_folder(link: &Path, target: &Path) {
     let made = std::process::Command::new("cmd")
         .args(["/d", "/c", "mklink", "/j"])
         .args([link, target])
@@ -243,6 +243,6 @@ fn link_folder(link: &Path, target: &Path) {
 }
 
 #[cfg(not(windows))]
-fn link_folder(link: &Path, target: &Path) {
+pub(crate) fn link_folder(link: &Path, target: &Path) {
     std::os::unix::fs::symlink(target, link).unwrap();
 }

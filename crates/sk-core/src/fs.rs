@@ -157,9 +157,10 @@ pub fn set_attributes(path: &Path, attrs: u32) -> std::io::Result<()> {
 /// [`std::io::ErrorKind::AlreadyExists`], unlike with [`std::fs::rename`], and both
 /// stay as they are.
 ///
-/// Only for what SaveKeeper wrote itself (principle P1). `MoveFileExW` on extended
-/// paths; the OS error is returned as is. Outside Windows the check and the rename are
-/// two steps, so something created in between may be replaced.
+/// Only for what SaveKeeper wrote itself (principle P1), and for the files of the user that
+/// a restore replaces and keeps (SPEC-13 §4.3). `MoveFileExW` on extended paths; the OS error
+/// is returned as is. Outside Windows the check and the rename are two steps, so something
+/// created in between may be replaced.
 pub fn rename_new(from: &Path, to: &Path) -> std::io::Result<()> {
     crate::win::fs::rename_new(from, to)
 }
