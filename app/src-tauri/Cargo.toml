@@ -20,6 +20,8 @@ path = "src/main.rs"
 default = ["embedded-manifest"]
 # The Ludusavi manifest snapshot in the binary (SPEC-05 FR-05-11).
 embedded-manifest = ["sk-engine/embedded-manifest"]
+# The embedded page instead of the development server; `cargo xtask dist` sets it (SPEC-14 §4.1).
+custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]
 # `rc`: the open report goes to the page without a copy. Tauri uses the feature too.

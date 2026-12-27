@@ -8513,9 +8513,15 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sk-core",
  "sk-engine",
+ "sk-games",
  "sk-testkit",
  "tempfile",
+ "time",
+ "tokio",
+ "tokio-util",
+ "zip",
 ]
 
 [[package]]
