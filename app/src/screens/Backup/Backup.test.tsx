@@ -62,7 +62,7 @@ describe("drives", () => {
     expect(names()[0]).toMatch(/хватит$/);
     fireEvent.click(box(/^Зашифровать/));
     await settled();
-    expect(names()[0]).toMatch(/нужно 18,2 ГБ$/);
+    expect(names()[0]).toMatch(/нужно 18 ГБ$/);
     await press(/^Имя и формат/);
     await choose(/^Папка/);
     expect(names()[0]).toMatch(/хватит$/);

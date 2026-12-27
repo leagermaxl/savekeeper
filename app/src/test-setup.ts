@@ -3,20 +3,27 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 
 import { queryClient } from "./api/queries";
+import { useAddFolderStore } from "./store/add-folder";
 import { useAppStore } from "./store/app";
 import { useBackupStore } from "./store/backup";
 import { useJobStore } from "./store/job";
 import { useManifestStore } from "./store/manifest";
 import { useJournalStore } from "./store/journal";
+import { useResultsStore } from "./store/results";
 import { useScanChoice } from "./store/scan-choice";
+import { useToastStore } from "./store/toast";
 
 beforeEach(() => {
+  useAddFolderStore.setState(useAddFolderStore.getInitialState(), true);
   useAppStore.setState(useAppStore.getInitialState(), true);
   useBackupStore.setState(useBackupStore.getInitialState(), true);
   useJobStore.setState(useJobStore.getInitialState(), true);
   useJournalStore.setState(useJournalStore.getInitialState(), true);
   useManifestStore.setState(useManifestStore.getInitialState(), true);
   useScanChoice.setState(useScanChoice.getInitialState(), true);
+  useResultsStore.getState().close();
+  useResultsStore.setState(useResultsStore.getInitialState(), true);
+  useToastStore.setState(useToastStore.getInitialState(), true);
 });
 
 afterEach(async () => {

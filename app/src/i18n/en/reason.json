@@ -1,0 +1,20 @@
+{
+  "user": "Added by you",
+  "alternative": "Another way to save this",
+  "conflict": "Sources disagree",
+  "needs_elevation": "Needs administrator rights",
+  "too_large": "Very large",
+  "cache": "Will be recreated",
+  "reinstallable": "Can be reinstalled",
+  "git_unsaved": "Has unsaved work",
+  "git_no_remote": "Only copy is on this PC",
+  "unknown": "Purpose unknown",
+  "rule": "Known app data",
+  "ludusavi": "Ludusavi save database",
+  "launcher": "Found via game launcher",
+  "system": "Windows setting",
+  "looks_like_game": "Looks like game data",
+  "your_files": "Looks like your files",
+  "looks_like_app": "Looks like app data",
+  "llm": "Suggested by AI"
+}

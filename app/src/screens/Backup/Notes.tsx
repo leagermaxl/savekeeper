@@ -47,7 +47,7 @@ export function Blockers({ blockers, free, drive, encrypt }: BlockersProps) {
         const title = findings?.get(blocker.finding)?.title;
         return title === undefined
           ? t("screen.backup.blocker.inside_unknown")
-          : t("screen.backup.blocker.inside", { title: findingTitle(title) });
+          : t("screen.backup.blocker.inside", { title: findingTitle(t, title) });
       }
       case "not_writable":
         return t(`screen.backup.blocker.not_writable.${drive ? "drive" : "folder"}`);
@@ -107,7 +107,7 @@ export function Warnings({ warnings, elevated, confirmed, onConfirm, asked }: Wa
               type="checkbox"
               data-huge
               label={t("screen.backup.huge.confirm", { size: formatBytes(bytes, i18n.language) })}
-              hint={title === undefined ? undefined : findingTitle(title)}
+              hint={title === undefined ? undefined : findingTitle(t, title)}
               aria-invalid={missing}
               aria-describedby={missing ? id : undefined}
               checked={confirmed[finding] === bytes}

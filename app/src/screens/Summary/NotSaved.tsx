@@ -49,7 +49,7 @@ export function NotSaved({ job, result }: { job: string; result: BackupResultDto
 function Title({ row: { finding, title } }: { row: NotSavedDto }) {
   const { t } = useTranslation();
   if (finding !== null) {
-    return findingTitle(title);
+    return findingTitle(t, title);
   }
   return title === "" ? t("screen.summary.whole_backup") : <PathText path={title} />;
 }

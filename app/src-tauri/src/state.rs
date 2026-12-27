@@ -67,7 +67,8 @@ pub struct AppState {
     pub selection_files: SelectionFiles,
     /// Unfinished backups the page may delete.
     pub leftovers: Leftovers,
-    /// Held while a saved scan is being opened: one at a time.
+    /// Held while a saved scan is being opened or the open report is being changed: one at a
+    /// time.
     pub loading: Mutex<()>,
     /// Running jobs, the last failed scan and the last backup.
     pub jobs: Jobs,

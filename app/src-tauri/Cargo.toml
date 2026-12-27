@@ -35,6 +35,10 @@ sk-llm.workspace = true
 # The game database and exclusions on the settings screen.
 sk-games.workspace = true
 sk-scan.workspace = true
+# Totals of a report after «Ignore».
+sk-score.workspace = true
+# The installed programs, for the rules that look at an added folder.
+sk-system.workspace = true
 specta.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true

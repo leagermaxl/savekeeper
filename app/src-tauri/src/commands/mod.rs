@@ -7,6 +7,7 @@
 
 pub mod backup;
 pub mod config;
+pub mod findings;
 pub mod games;
 pub mod jobs;
 pub mod journal;

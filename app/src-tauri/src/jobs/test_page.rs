@@ -38,6 +38,7 @@ impl Page {
             "sk://manifest-updated",
             "sk://backup-locked",
             "sk://backup-finished",
+            "sk://user-finding",
             "sk://job-finished",
         ] {
             let tx = tx.clone();

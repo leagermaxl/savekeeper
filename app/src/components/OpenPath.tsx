@@ -11,7 +11,7 @@ interface Props {
   accessibleName?: string;
 }
 
-/** Shows a file or a folder in Explorer; Rust refuses paths it does not know. */
+/** Shows a file, a folder or a finding in Explorer; Rust refuses paths it does not know. */
 export function OpenPath({ target, label, accessibleName }: Props) {
   const open = useMutation({ mutationFn: () => commands.openPath(target) });
   return (

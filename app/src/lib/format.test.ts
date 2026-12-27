@@ -1,6 +1,14 @@
 import { expect, test } from "vitest";
 
-import { age, formatBytes, formatDuration, formatEstimate, formatList } from "./format";
+import {
+  age,
+  formatBytes,
+  formatDuration,
+  formatEstimate,
+  formatList,
+  formatNumber,
+  formatShortDay,
+} from "./format";
 
 /** Intl puts narrow and no-break spaces in places that differ between versions. */
 const plain = (text: string) => text.replace(/\s/g, " ");
@@ -49,12 +57,24 @@ test.each([
   [0, "0 Б", "0 B"],
   [1023, "1 023 Б", "1,023 B"],
   [1024, "1 КБ", "1 KB"],
+  [1536, "1,5 КБ", "1.5 KB"],
+  [10.4 * 1024, "10 КБ", "10 KB"],
+  // Rounded up it is the next unit.
+  [1024 * 1024 - 1, "1 МБ", "1 MB"],
+  [2.5 * 1024 ** 3, "2,5 ГБ", "2.5 GB"],
+  [1023 * 1024 ** 2, "1 023 МБ", "1,023 MB"],
+  [5000 * 1024 ** 4, "5 000 ТБ", "5,000 TB"],
   [5.84 * 1024 ** 3, "5,8 ГБ", "5.8 GB"],
   [312.4 * 1024 ** 3, "312 ГБ", "312 GB"],
-  [1023 * 1024 ** 2, "1 023 МБ", "1,023 MB"],
   [1024 ** 3 - 1, "1 ГБ", "1 GB"],
   [2048 * 1024 ** 4, "2 048 ТБ", "2,048 TB"],
 ])("%d bytes", (bytes, ru, en) => {
   expect(plain(formatBytes(bytes, "ru"))).toBe(ru);
   expect(plain(formatBytes(bytes, "en"))).toBe(en);
+});
+
+test("numbers and days in the tree", () => {
+  expect(plain(formatNumber(1342, "en"))).toBe("1,342");
+  expect(plain(formatNumber(12_290, "ru"))).toBe("12 290");
+  expect(formatShortDay(new Date(2026, 10, 2), "ru")).toBe("02.11.2026");
 });

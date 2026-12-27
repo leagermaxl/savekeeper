@@ -20,7 +20,9 @@ import {
   type SelectionTotals,
   type SettingsDto,
   type StartInfoDto,
+  type UserFindingOutcome,
 } from "./bindings";
+import { report, selection } from "./test-findings";
 
 /** Answers of the commands by their names in Rust; a function gets the arguments. */
 export type Answers = Record<string, unknown>;
@@ -175,7 +177,8 @@ export function backend(answers: Answers = {}): [command: string, args: unknown]
     get_scan_progress: null,
     get_journal: journal({ kind: "none" }),
     get_environment: { os: { product: "Windows 10 Pro", build: "19045.5011" } },
-    get_selection: { changed: false, totals: selected },
+    get_report: report([]),
+    get_selection: selection(report([])),
     get_start_info: info,
     get_config: config(),
     list_drives: [drive("C", { label: "Windows" }), drive("D", { label: "Data" })],
@@ -191,6 +194,8 @@ export function backend(answers: Answers = {}): [command: string, args: unknown]
     default_backup_name: "SaveKeeper-DESKTOP-01-20260928-1430",
     get_running_apps: [],
     estimate_size: { total_bytes: 0, file_count: 0, estimated_archive_bytes: 0, required_bytes: 0 },
+    add_user_finding: JOB,
+    ignore_unknown: null,
     ...answers,
   };
   const calls: [string, unknown][] = [];
@@ -231,6 +236,11 @@ export async function changeJournal(change: JournalChanged): Promise<void> {
 /** Rust tells what came of an update of the game database. */
 export async function tellManifest(outcome: ManifestOutcome, job = JOB): Promise<void> {
   await act(() => events.skManifestUpdated.emit({ job, outcome }));
+}
+
+/** Rust tells what came of a folder of the user. */
+export async function tellFolder(outcome: UserFindingOutcome, job = JOB): Promise<void> {
+  await act(() => events.skUserFinding.emit({ job, outcome }));
 }
 
 /** Rust ends the job, a scan if nothing else is said. */

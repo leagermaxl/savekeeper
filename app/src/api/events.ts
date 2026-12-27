@@ -1,9 +1,11 @@
 import { commands, events } from "../bindings";
+import { useAddFolderStore } from "../store/add-folder";
 import { useBackupStore } from "../store/backup";
 import { useJobStore } from "../store/job";
 import { useJournalStore } from "../store/journal";
 import { useManifestStore } from "../store/manifest";
 import { journalQuery, manifestInfoQuery, queryClient } from "./queries";
+import { forgetResults, takeUserFinding } from "./results";
 
 let listening: Promise<unknown> = Promise.resolve();
 
@@ -33,9 +35,17 @@ export function listenToJobs(): () => void {
       takeProgress(payload);
     }),
     events.skJobFinished.listen(({ payload }) => {
+      if (payload.kind === "scan" && payload.outcome === "ok") {
+        // Before the screen opens: its old report is not the open one any more.
+        forgetResults();
+      }
       finish(payload);
       backup.finish(payload);
       useManifestStore.getState().finish(payload);
+      useAddFolderStore.getState().finish(payload);
+    }),
+    events.skUserFinding.listen(({ payload: { outcome } }) => {
+      takeUserFinding(outcome);
     }),
     events.skManifestUpdated.listen(({ payload }) => {
       useManifestStore.getState().takeOutcome(payload);

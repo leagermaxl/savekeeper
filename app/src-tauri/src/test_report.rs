@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use sk_core::env::Environment;
 use sk_core::model::{
     Category, CollectorToggles, EnvironmentSnapshot, Evidence, EvidenceSource, Finding, FindingId,
-    LlmMode, ScanOptionsSnapshot, ScanReport, Sensitivity, Target, TargetStats, Totals,
+    FolderSummary, LlmMode, ScanOptionsSnapshot, ScanReport, Sensitivity, Target, TargetStats,
+    Totals,
 };
 use sk_core::template::PathTemplate;
 use time::OffsetDateTime;
@@ -86,5 +87,23 @@ pub fn report(findings: Vec<Finding>) -> ScanReport {
         issues: vec![],
         totals: Totals::default(),
         owner: None,
+    }
+}
+
+/// The summary of the unknown folder `template`.
+pub fn summary(template: &str) -> FolderSummary {
+    FolderSummary {
+        path: PathTemplate::parse(template).unwrap(),
+        total_bytes: 1,
+        file_count: 1,
+        dir_count: 0,
+        max_depth: 0,
+        newest_mtime: None,
+        oldest_mtime: None,
+        ext_histogram: vec![],
+        sample_names: vec![],
+        top_children: vec![],
+        markers: vec![],
+        truncated: false,
     }
 }

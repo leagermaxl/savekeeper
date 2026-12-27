@@ -6,6 +6,7 @@
 pub mod backup;
 mod bridge;
 mod feed;
+pub mod folder;
 mod locked;
 pub mod manifest;
 pub mod scan;
@@ -44,7 +45,6 @@ pub enum JobKind {
     /// Backup of the selection.
     Backup,
     /// Measuring a folder of the user.
-    #[cfg_attr(not(test), expect(dead_code, reason = "`add_user_finding`, T-11-08"))]
     AddFolder,
     /// Download of the game database.
     Manifest,

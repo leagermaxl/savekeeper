@@ -49,7 +49,7 @@ fn start_with<R: Runtime>(
 }
 
 /// The pipeline of one scan. Without a `CloudConfirmation` nothing goes to a cloud.
-fn pipeline(config: Arc<Config>, data: &DataDir) -> ScanPipeline {
+pub(super) fn pipeline(config: Arc<Config>, data: &DataDir) -> ScanPipeline {
     ScanPipeline::new(config)
         .with_scans_dir(data.scans())
         .with_rules_dir(data.rules())
