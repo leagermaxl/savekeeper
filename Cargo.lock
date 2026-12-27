@@ -5522,6 +5522,7 @@ name = "savekeeper-app"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "ico",
  "insta",
  "serde",
  "serde_json",

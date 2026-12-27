@@ -56,6 +56,8 @@ OriginalFilename = "savekeeper.exe"
 [dev-dependencies]
 # Fake collectors.
 async-trait.workspace = true
+# Layers of `icon.ico`, the reader that Tauri uses itself.
+ico.workspace = true
 insta.workspace = true
 serde_json.workspace = true
 # The generator of `app/src/bindings.ts` is a test (`cargo xtask bindings`), so the program

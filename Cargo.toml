@@ -113,6 +113,8 @@ criterion = { version = "0.7", default-features = false, features = ["cargo_benc
 # HTML5 parser that reports errors, for `report.html` (SPEC-10 T-10-13); `markup5ever_rcdom` is
 # its tree for tests. Both have the same version.
 html5ever = "0.40"
+# Layers of `icon.ico` (SPEC-14 §4.11): the version that Tauri reads it with.
+ico = "0.6"
 insta = { version = "1", features = ["json"] }
 markup5ever_rcdom = "0.40"
 # Property tests of sk-score (SPEC-09 §6.3); no regression files, no fork/timeout support.

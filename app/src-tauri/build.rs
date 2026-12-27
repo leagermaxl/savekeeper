@@ -23,7 +23,9 @@ fn build() -> Result<(), Box<dyn Error>> {
     // from this variable (the numbers from `CARGO_PKG_VERSION_MAJOR` and so on), nothing else
     // of it reads the variable.
     std::env::set_var("CARGO_PKG_VERSION", resources::version()?);
-    let windows = tauri_build::WindowsAttributes::new().app_manifest(resources::manifest(true)?);
+    let windows = tauri_build::WindowsAttributes::new()
+        .app_manifest(resources::manifest(true)?)
+        .window_icon_path(resources::icon()?);
     let commands = tauri_build::AppManifest::new().commands(commands.leak());
     let attributes = tauri_build::Attributes::new()
         .app_manifest(commands)

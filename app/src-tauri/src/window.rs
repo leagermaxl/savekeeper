@@ -2,10 +2,13 @@
 //! (SPEC-11 §4.11).
 
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 use sk_core::config::Theme as ThemeSetting;
+use sk_core::win::window_icon::{self, WindowIconError, WindowIcons};
+use tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID;
 use tauri::window::Color;
 use tauri::{
     App, AppHandle, Error, Manager, Runtime, Theme, UserAttentionType, WebviewWindow,
@@ -21,10 +24,16 @@ pub const MAIN: &str = "main";
 /// shown, and a program without a window cannot be closed.
 const SHOW_ANYWAY: Duration = Duration::from_secs(3);
 
-/// Creates the hidden window: with the theme of the settings and its background, and a time
-/// limit for staying hidden.
+/// The icons that the window uses now (SPEC-14 §4.11).
+#[derive(Default)]
+struct Icons(Mutex<Option<WindowIcons>>);
+
+/// Creates the hidden window: with its icons, the theme of the settings and its background,
+/// and a time limit for staying hidden.
 pub fn prepare<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
+    app.manage(Icons::default());
     let window = create(app)?;
+    set_icons(&window);
     // First the theme: it decides what `theme` answers and which one the page sees.
     window.set_theme(window_theme(app.state::<AppState>().config().ui.theme))?;
     window.set_background_color(Some(background(window.theme()?)))?;
@@ -64,6 +73,31 @@ fn webview_dir(root: &Path) -> Option<PathBuf> {
             None
         }
     }
+}
+
+/// Gives the window the icons drawn for the scale of its screen. Tauri sets only the small one,
+/// from the biggest layer. If ours cannot be set, the window keeps the icons it has.
+fn set_icons<R: Runtime>(window: &WebviewWindow<R>) {
+    match load_icons(window) {
+        Ok(new) => {
+            let icons = window.state::<Icons>();
+            // The old ones are destroyed here: the window already has the new ones.
+            *icons.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(new);
+        }
+        Err(error) => tracing::warn!(%error, "the window keeps its icons"),
+    }
+}
+
+#[cfg(windows)]
+fn load_icons<R: Runtime>(window: &WebviewWindow<R>) -> Result<WindowIcons, WindowIconError> {
+    // An error only if the window is already closed.
+    let hwnd = window.hwnd().map_err(|_| WindowIconError::NoWindow)?;
+    window_icon::apply(hwnd.0 as isize, WINDOWS_APP_ICON_RESOURCE_ID)
+}
+
+#[cfg(not(windows))]
+fn load_icons<R: Runtime>(_: &WebviewWindow<R>) -> Result<WindowIcons, WindowIconError> {
+    window_icon::apply(0, WINDOWS_APP_ICON_RESOURCE_ID)
 }
 
 /// Shows the window if it is still hidden. Later calls change nothing: the page asks again
@@ -114,14 +148,23 @@ pub fn attract_attention<R: Runtime>(app: &AppHandle<R>) {
 }
 
 /// Keeps the background in step with the theme: it shows at the edges while the window is
-/// being resized.
+/// being resized. Keeps the icons in step with the scale of the screen.
 pub fn on_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
-    if let WindowEvent::ThemeChanged(theme) = event {
-        if let Some(window) = window.get_webview_window(window.label()) {
-            if let Err(error) = window.set_background_color(Some(background(*theme))) {
+    let webview = || window.get_webview_window(window.label());
+    match event {
+        WindowEvent::ThemeChanged(theme) => {
+            if let Some(Err(error)) =
+                webview().map(|window| window.set_background_color(Some(background(*theme))))
+            {
                 tracing::error!(%error, "cannot set the window background");
             }
         }
+        WindowEvent::ScaleFactorChanged { .. } => {
+            if let Some(window) = webview() {
+                set_icons(&window);
+            }
+        }
+        _ => {}
     }
 }
 
