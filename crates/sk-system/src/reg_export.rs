@@ -7,6 +7,7 @@
 //! serializer of [`reg_file`] writes the same format (SPEC-06 §5, T-06-10).
 
 mod import;
+mod own_temp;
 mod reg_file;
 #[cfg(test)]
 mod tests;
@@ -25,6 +26,7 @@ use crate::cmd::{Cmd, CmdRunner, SystemCmdRunner};
 use crate::error::ExportError;
 use crate::exporter::ExportedFile;
 use crate::exporters::{describe_file, failure_text, write_file};
+use own_temp::OwnTemp;
 
 pub use import::import_registry;
 
@@ -53,12 +55,20 @@ const DISABLE_REGISTRY_TOOLS: &str = "DisableRegistryTools";
 /// (`DisableRegistryTools` ≠ 0 in `HKCU` or `HKLM`
 /// `Software\Microsoft\Windows\CurrentVersion\Policies\System`) is set, so `reg.exe` is
 /// not started; when the Windows folder is unknown; and when `reg.exe` cannot be started
-/// (missing, blocked by software restriction policies or AppLocker). A non-zero exit
-/// code of a started `reg.exe` is not a reason for the fallback. Subkeys the serializer
+/// (missing, blocked by software restriction policies or AppLocker). Subkeys the serializer
 /// cannot read are left out (logged).
 ///
+/// Each `reg.exe` gets a temporary folder of its own. In a shared `%TEMP%` two exports at
+/// the same time may take the same temporary file: then one fails, or ends with code 0 and
+/// the key of the other one in its file.
+///
+/// When a started `reg.exe` fails, the own serializer is used too, but only if it can read
+/// the whole branch: otherwise the failure of `reg.exe` is returned, so that nothing is
+/// lost silently.
+///
 /// Errors: [`ExportError::NotAvailable`] when the key does not exist (a warning for the
-/// backup, not an error); [`ExportError::ProcessFailed`] when `reg.exe` fails otherwise;
+/// backup, not an error); [`ExportError::ProcessFailed`] when `reg.exe` fails otherwise
+/// and the own serializer cannot read the whole branch;
 /// [`ExportError::Timeout`] / [`ExportError::Cancelled`] from the process or the
 /// serializer; [`ExportError::Io`] when the file cannot be written or read back, or the
 /// serializer cannot read the key itself (`PermissionDenied`). Outside Windows every key
@@ -164,12 +174,12 @@ impl RegExport {
         let branch = full_key(hive, &key);
         if self.registry_tools_disabled() {
             tracing::warn!(key = %branch, "registry tools disabled by policy: own .reg serializer used");
-            return self.serialize(hive, &key, dir, name, cancel).await;
+            return self.serialize(hive, &key, dir, name, None, cancel).await;
         }
         let reg_exe = windir.map(reg_exe);
         let Some(program) = reg_exe.as_deref().and_then(Path::to_str) else {
             tracing::warn!(key = %branch, "Windows folder unknown, no reg.exe: own .reg serializer used");
-            return self.serialize(hive, &key, dir, name, cancel).await;
+            return self.serialize(hive, &key, dir, name, None, cancel).await;
         };
         let args: [&OsStr; 4] = [
             "export".as_ref(),
@@ -177,26 +187,37 @@ impl RegExport {
             out_file.as_os_str(),
             "/y".as_ref(),
         ];
-        let cmd = Cmd::new(program).args(args);
-        let output = match self.runner.run(cmd, cancel).await {
-            Err(ExportError::Io(err)) => {
-                // Missing, or not allowed to start (software restriction, AppLocker).
-                tracing::warn!(key = %branch, error = %err, "reg.exe cannot be started: own .reg serializer used");
-                return self.serialize(hive, &key, dir, name, cancel).await;
+        let failure = match OwnTemp::new() {
+            Err(err) => ExportError::Io(err),
+            Ok(temp) => {
+                let cmd = Cmd::new(program)
+                    .args(args)
+                    .env("TMP", temp.path())
+                    .env("TEMP", temp.path());
+                let output = match self.runner.run(cmd, cancel).await {
+                    Err(ExportError::Io(err)) => {
+                        // Missing, or not allowed to start (software restriction, AppLocker).
+                        tracing::warn!(key = %branch, error = %err, "reg.exe cannot be started: own .reg serializer used");
+                        return self.serialize(hive, &key, dir, name, None, cancel).await;
+                    }
+                    result => result?,
+                };
+                if output.code == 0 {
+                    return Ok(describe_file(dir, Path::new(name))?);
+                }
+                // The key may have disappeared since the check above.
+                if self.registry.key_state(hive, &key) == KeyState::Missing {
+                    return Err(ExportError::NotAvailable);
+                }
+                ExportError::ProcessFailed {
+                    code: output.code,
+                    stderr: failure_text(&output),
+                }
             }
-            result => result?,
         };
-        if output.code != 0 {
-            // The key may have disappeared since the check above.
-            if self.registry.key_state(hive, &key) == KeyState::Missing {
-                return Err(ExportError::NotAvailable);
-            }
-            return Err(ExportError::ProcessFailed {
-                code: output.code,
-                stderr: failure_text(&output),
-            });
-        }
-        Ok(describe_file(dir, Path::new(name))?)
+        tracing::warn!(key = %branch, "reg.exe failed: own .reg serializer used");
+        self.serialize(hive, &key, dir, name, Some(failure), cancel)
+            .await
     }
 
     /// Whether the policy "Prevent access to registry editing tools" is set
@@ -210,14 +231,16 @@ impl RegExport {
     }
 
     /// Writes `hive\key` with the own serializer ([`reg_file`]) to `dir/name`, in a
-    /// blocking task. Nothing is written when the branch cannot be read or the export is
-    /// cancelled; a file that fails while being written is removed again.
+    /// blocking task. After a `failure` of `reg.exe` only a whole branch is written,
+    /// otherwise the failure is returned. Nothing is written when the branch cannot be read
+    /// or the export is cancelled; a file that fails while being written is removed again.
     async fn serialize(
         &self,
         hive: RegHive,
         key: &str,
         dir: &Path,
         name: &OsStr,
+        failure: Option<ExportError>,
         cancel: &CancellationToken,
     ) -> Result<ExportedFile, ExportError> {
         let registry = Arc::clone(&self.registry);
@@ -226,7 +249,12 @@ impl RegExport {
         let name = PathBuf::from(name);
         let cancel = cancel.clone();
         tokio::task::spawn_blocking(move || {
-            let text = reg_file::serialize_branch(registry.as_ref(), hive, &key, &cancel)?;
+            let registry = registry.as_ref();
+            let text = match failure {
+                None => reg_file::serialize_branch(registry, hive, &key, &cancel)?,
+                Some(failure) => reg_file::serialize_whole_branch(registry, hive, &key, &cancel)?
+                    .ok_or(failure)?,
+            };
             Ok(write_file(&dir, &name, &reg_file::encode_reg_file(&text))?)
         })
         .await

@@ -1,3 +1,6 @@
+#[cfg(windows)]
+mod windows;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -183,9 +186,59 @@ async fn key_gone_during_export_is_not_available() {
 }
 
 #[tokio::test]
-async fn failing_reg_exe_is_process_failure() {
+async fn every_reg_exe_has_its_own_temporary_folder() {
     let dir = temp_dir();
-    let registry = registry_with(&[(RegHive::Hkcu, MOUSE)]);
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let folders = Arc::clone(&seen);
+    let runner = FakeCmdRunner::new().on(REG_EXE, move |cmd| {
+        let [(tmp, a), (temp, b)] = cmd.get_envs() else {
+            panic!("{:?}", cmd.get_envs());
+        };
+        assert_eq!((tmp.to_str(), temp.to_str()), (Some("TMP"), Some("TEMP")));
+        assert_eq!(a, b);
+        assert!(Path::new(a).is_dir());
+        folders.lock().unwrap().push(PathBuf::from(a));
+        std::fs::write(&cmd.get_args()[2], "x").unwrap();
+        Ok(CmdOutput::default())
+    });
+    let (export, _) = reg_export(runner, Arc::new(mouse_registry()));
+    let cancel = CancellationToken::new();
+    for name in ["a.reg", "b.reg"] {
+        let out_file = dir.path().join(name);
+        export
+            .export(Some(dir.path()), RegHive::Hkcu, MOUSE, &out_file, &cancel)
+            .await
+            .unwrap();
+    }
+    let seen = seen.lock().unwrap();
+    assert_ne!(seen[0], seen[1]);
+    assert!(seen.iter().all(|folder| !folder.exists()), "{seen:?}");
+}
+
+#[tokio::test]
+async fn reg_exe_that_fails_falls_back_to_own_serializer() {
+    let dir = temp_dir();
+    let (export, runner) = reg_export(
+        failing_runner(1, "", "cannot write the file"),
+        Arc::new(mouse_registry()),
+    );
+    let out_file = dir.path().join("mouse.reg");
+    let cancel = CancellationToken::new();
+    let file = export
+        .export(Some(dir.path()), RegHive::Hkcu, MOUSE, &out_file, &cancel)
+        .await
+        .unwrap();
+    assert_serialized_mouse(dir.path(), &out_file, &file);
+    assert_eq!(runner.calls().len(), 1);
+}
+
+/// The own serializer would leave out the subkey: that is no success.
+#[tokio::test]
+async fn failing_reg_exe_is_process_failure_if_the_branch_is_not_readable() {
+    let dir = temp_dir();
+    let mut registry = mouse_registry();
+    registry.add_denied_key(RegHive::Hkcu, r"Control Panel\Mouse\Secret");
+    let registry = Arc::new(registry);
     let out_file = dir.path().join("out.reg");
     let cancel = CancellationToken::new();
 
@@ -210,6 +263,7 @@ async fn failing_reg_exe_is_process_failure() {
         matches!(&result, Err(ExportError::ProcessFailed { code: 5, stderr }) if stderr == "blocked by policy"),
         "{result:?}"
     );
+    assert!(!out_file.exists());
 
     // Exit code 0 without the file: the file cannot be described.
     let (export, _) = reg_export(failing_runner(0, "", ""), registry);
@@ -399,61 +453,4 @@ async fn export_registry_off_windows_is_not_available() {
         matches!(result, Err(ExportError::NotAvailable)),
         "{result:?}"
     );
-}
-
-#[cfg(windows)]
-mod windows {
-    //! Real `reg.exe export` of existing `HKCU` keys: the registry is only read.
-
-    use super::*;
-
-    /// `.reg` text of an exported file: UTF-16LE after the BOM.
-    fn reg_text(path: &Path) -> String {
-        let bytes = std::fs::read(path).unwrap();
-        assert_eq!(&bytes[..2], [0xFF, 0xFE], "no UTF-16LE BOM");
-        let (pairs, _) = bytes[2..].as_chunks::<2>();
-        let units: Vec<u16> = pairs.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
-        String::from_utf16(&units).unwrap()
-    }
-
-    #[tokio::test]
-    async fn exports_control_panel_mouse() {
-        let dir = temp_dir();
-        let out_file = dir.path().join("mouse").join("control-panel-mouse.reg");
-        let file = export_registry(RegHive::Hkcu, MOUSE, &out_file, &CancellationToken::new())
-            .await
-            .unwrap();
-
-        assert_eq!(file.rel_path, PathBuf::from("control-panel-mouse.reg"));
-        assert_eq!(file.bytes, std::fs::metadata(&out_file).unwrap().len());
-        let bytes = std::fs::read(&out_file).unwrap();
-        assert_eq!(file.blake3, blake3::hash(&bytes).to_hex().to_string());
-        let text = reg_text(&out_file);
-        assert!(
-            text.starts_with("Windows Registry Editor Version 5.00"),
-            "{text:.200}"
-        );
-        assert!(
-            text.contains(r"[HKEY_CURRENT_USER\Control Panel\Mouse]"),
-            "{text:.400}"
-        );
-    }
-
-    #[tokio::test]
-    async fn missing_key_is_not_available() {
-        let dir = temp_dir();
-        let out_file = dir.path().join("missing.reg");
-        let result = export_registry(
-            RegHive::Hkcu,
-            r"Software\SaveKeeperTest\NoSuchKey-2b9f0c4e",
-            &out_file,
-            &CancellationToken::new(),
-        )
-        .await;
-        assert!(
-            matches!(result, Err(ExportError::NotAvailable)),
-            "{result:?}"
-        );
-        assert!(!out_file.exists());
-    }
 }

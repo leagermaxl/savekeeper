@@ -114,8 +114,10 @@ async fn run_exports_every_key_into_target_dir_only() {
 async fn missing_and_failing_keys_are_warnings() {
     let dir = temp_dir();
     let env = Environment::fake(dir.path());
-    let present: Vec<&str> = KEYS.iter().copied().filter(|k| *k != "Console").collect();
-    // `reg export` of the Run key fails, the others succeed.
+    let mut present: Vec<&str> = KEYS.iter().copied().filter(|k| *k != "Console").collect();
+    // `reg export` of the Run key fails, the others succeed. The own serializer cannot save
+    // this subkey of it.
+    present.push("Software\\Microsoft\\Windows\\CurrentVersion\\Run\\line\nbreak");
     let run_key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
     let failing = FakeCmdRunner::new().on(REG_EXE, move |cmd| {
         if cmd.get_args()[1] != run_key {

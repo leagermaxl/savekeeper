@@ -277,7 +277,10 @@ async fn unreadable_system_folder_and_failed_reg_export_are_warnings() {
     write_files(&user_dir(dir.path()), &["a.ttf"]);
     // No `{WINDIR}\Fonts`: the folder cannot be listed.
     let runner = FakeCmdRunner::new().output(REG_EXE, 1, "ERROR: access denied");
-    let (exporter, _) = exporter(runner, registry(1));
+    // The own serializer cannot read everything either.
+    let mut registry = registry(1);
+    registry.add_denied_key(RegHive::Hkcu, &format!(r"{FONTS_KEY}\Secret"));
+    let (exporter, _) = exporter(runner, registry);
 
     let result = run_export(
         &exporter,

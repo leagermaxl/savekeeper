@@ -57,7 +57,18 @@ pub(crate) fn serialize_branch(
     key: &str,
     cancel: &CancellationToken,
 ) -> Result<String, ExportError> {
-    serialize(registry, hive, key, true, cancel)
+    serialize(registry, hive, key, true, cancel).map(|(text, _)| text)
+}
+
+/// The same as [`serialize_branch`], but `None` if anything had to be left out.
+pub(crate) fn serialize_whole_branch(
+    registry: &dyn RegistryReader,
+    hive: RegHive,
+    key: &str,
+    cancel: &CancellationToken,
+) -> Result<Option<String>, ExportError> {
+    let (text, is_whole) = serialize(registry, hive, key, true, cancel)?;
+    Ok(is_whole.then_some(text))
 }
 
 /// The `.reg` text of `hive\key` alone: its values, without subkeys. Otherwise the same
@@ -67,7 +78,7 @@ pub(crate) fn serialize_values(
     hive: RegHive,
     key: &str,
 ) -> Result<String, ExportError> {
-    serialize(registry, hive, key, false, &CancellationToken::new())
+    serialize(registry, hive, key, false, &CancellationToken::new()).map(|(text, _)| text)
 }
 
 /// The `.reg` text of `keys` with their values; `None` if a name has a line break.
@@ -87,13 +98,14 @@ pub(crate) fn serialize_keys(hive: RegHive, keys: &[(String, Vec<RegValue>)]) ->
     Some(out)
 }
 
+/// The text and whether everything is in it.
 fn serialize(
     registry: &dyn RegistryReader,
     hive: RegHive,
     key: &str,
     recursive: bool,
     cancel: &CancellationToken,
-) -> Result<String, ExportError> {
+) -> Result<(String, bool), ExportError> {
     let key = normalize_key(key);
     let mut out = String::new();
     out.push_str(REG_FILE_HEADER);
@@ -101,6 +113,7 @@ fn serialize(
 
     let mut stack = vec![key.clone()];
     let mut is_root = true;
+    let mut is_whole = true;
     while let Some(path) = stack.pop() {
         if cancel.is_cancelled() {
             return Err(ExportError::Cancelled);
@@ -110,6 +123,7 @@ fn serialize(
                 return Err(root_unreadable(registry, hive, &path));
             }
             tracing::warn!(key = %hive_path(hive, &path), "registry key skipped: cannot be read");
+            is_whole = false;
             continue;
         };
         is_root = false;
@@ -119,6 +133,7 @@ fn serialize(
         for value in &values {
             if has_line_break(&value.name) {
                 tracing::warn!(key = %hive_path(hive, &path), "registry value skipped: line break in its name");
+                is_whole = false;
                 continue;
             }
             write_value(&mut out, value);
@@ -132,6 +147,7 @@ fn serialize(
         for name in subkeys.iter().rev() {
             if has_line_break(name) {
                 tracing::warn!(key = %hive_path(hive, &path), "registry subkey skipped: line break in its name");
+                is_whole = false;
                 continue;
             }
             stack.push(if path.is_empty() {
@@ -142,7 +158,7 @@ fn serialize(
         }
     }
     out.push_str(CRLF);
-    Ok(out)
+    Ok((out, is_whole))
 }
 
 /// The bytes of a `.reg` file with `text`: UTF-16LE with BOM.
