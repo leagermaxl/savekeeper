@@ -9,7 +9,7 @@ use tauri_specta::Event;
 
 use crate::backup_result::BackupResultDto;
 use crate::error::CmdError;
-use crate::jobs::{JobId, JobKind, LockedAppDto, LockedRetryDto};
+use crate::jobs::{CloudConfirmationDto, JobId, JobKind, LockedAppDto, LockedRetryDto};
 
 /// `sk://event`: an event of the engine with the job it belongs to.
 #[derive(Debug, Clone, PartialEq, Serialize, Type, Event)]
@@ -33,6 +33,14 @@ pub struct JobFinished {
     pub outcome: JobOutcome,
     /// Why it failed; only with [`JobOutcome::Error`].
     pub error: Option<CmdError>,
+}
+
+/// `sk://cloud-confirmation`: the scan waits for `answer_cloud_confirmation`.
+#[derive(Debug, Clone, PartialEq, Serialize, Type, Event)]
+#[tauri_specta(event_name = "sk://cloud-confirmation")]
+pub struct CloudConfirmationAsked {
+    /// The same as from `get_cloud_confirmation`.
+    pub confirmation: CloudConfirmationDto,
 }
 
 /// `sk://backup-locked`: the backup waits for `retry_locked` or `finalize_backup`.

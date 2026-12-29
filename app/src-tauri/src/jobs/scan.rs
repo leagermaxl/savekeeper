@@ -7,6 +7,7 @@ use sk_core::config::{Config, DataDir};
 use sk_engine::{EngineError, ScanOptions, ScanPipeline};
 use tauri::{AppHandle, Manager, Runtime};
 
+use super::cloud::CloudQuestion;
 use super::{JobError, JobId, JobKind, JobSpec};
 use crate::error::CmdError;
 use crate::progress::ScanProgress;
@@ -36,7 +37,13 @@ fn start_with<R: Runtime>(
     };
     let app_in_job = app.clone();
     super::start(app, spec, move |job| async move {
-        let report = adjust(pipeline(config, &data))
+        let question = CloudQuestion {
+            app: app_in_job.clone(),
+            job: job.id,
+            local_endpoint: config.llm.local.endpoint.clone(),
+        };
+        let pipeline = pipeline(config, &data).with_cloud_confirmation(Arc::new(question));
+        let report = adjust(pipeline)
             .run(options, job.events, job.cancel)
             .await
             .map_err(failure)?;
@@ -48,7 +55,8 @@ fn start_with<R: Runtime>(
     })
 }
 
-/// The pipeline of one scan. Without a `CloudConfirmation` nothing goes to a cloud.
+/// The pipeline of one scan. Unless it gets a `CloudConfirmation`, nothing goes to a cloud that
+/// the user wants to be asked about.
 pub(super) fn pipeline(config: Arc<Config>, data: &DataDir) -> ScanPipeline {
     ScanPipeline::new(config)
         .with_scans_dir(data.scans())

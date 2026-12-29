@@ -19,7 +19,13 @@ use crate::progress::ScanProgress;
 /// Without a data directory Tauri creates `%LOCALAPPDATA%\org.savekeeper.app` in the real
 /// profile, even with `MockRuntime`. The one here stays empty, so all tests share it.
 fn window() -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
-    let state = AppState::new(Err(CmdError::new("no_data_dir")), None);
+    // Neither the keys of the user nor a real AI server.
+    let state = AppState {
+        secrets: |_| Box::new(sk_llm::EnvStore::new()),
+        key_state: |_| sk_llm::ApiKeyState::None,
+        llm_candidates: Vec::new(),
+        ..AppState::new(Err(CmdError::new("no_data_dir")), None)
+    };
     let app = configure(mock_builder(), state).build(context()).unwrap();
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp/app-webview");
     let window = WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default())
@@ -192,6 +198,41 @@ fn the_page_reaches_the_commands_of_backups() {
     for cmd in ["get_locked", "get_backup_result"] {
         assert_eq!(invoke_with(&window, cmd, job.clone()), Ok(Value::Null));
     }
+}
+
+/// The arguments have the names the page uses, and the key is in no answer.
+#[test]
+fn the_page_reaches_the_commands_of_the_ai() {
+    let (_app, window) = window();
+    let key = json!({ "key": "sk-ant-made-up" });
+    let answer = json!({ "job": jobs::JobId::nil(), "send": true, "remember": false });
+    for (cmd, args, code) in [
+        // The store of this test cannot be written.
+        ("set_llm_api_key", key, "key_save_failed"),
+        ("clear_llm_api_key", json!({}), "key_delete_failed"),
+        (
+            "probe_llm_server",
+            json!({ "endpoint": "nowhere" }),
+            "bad_endpoint",
+        ),
+        ("answer_cloud_confirmation", answer, "not_pending"),
+    ] {
+        let error = invoke_with(&window, cmd, args).unwrap_err();
+        assert_eq!(error["code"], code, "{cmd}: {error}");
+        assert!(!error.to_string().contains("made-up"), "{error}");
+    }
+    let journal = invoke(&window, "get_journal").unwrap();
+    assert!(!journal.to_string().contains("made-up"), "{journal}");
+    assert_eq!(invoke(&window, "find_llm_servers"), Ok(json!([])));
+    assert_eq!(invoke(&window, "get_cloud_confirmation"), Ok(Value::Null));
+    let models = invoke_with(
+        &window,
+        "get_recommended_models",
+        json!({ "installed": null }),
+    );
+    assert!(models.unwrap()[0]["pull_command"].is_string());
+    let preview = invoke_with(&window, "llm_preview", json!({ "mode": "off" })).unwrap();
+    assert_eq!(preview["scan_finished_at"], Value::Null);
 }
 
 /// A change right before the program is closed.

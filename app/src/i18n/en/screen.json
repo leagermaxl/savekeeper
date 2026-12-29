@@ -113,6 +113,27 @@
     "warnings": "Warnings: {{count, number}} (show)",
     "open_journal": "Open journal"
   },
+  "cloud_confirm": {
+    "title": "Send data to a cloud AI?",
+    "purpose": "Helps identify what is in unrecognized folders (up to {{count, number}}).",
+    "to": "Where",
+    "sent_title": "What is sent",
+    "sent": "path templates, file and folder names, their types, count and total size, dates",
+    "not_sent_title": "Not sent",
+    "not_sent": "user name, computer name, full paths",
+    "size_title": "Size",
+    "size": "up to {{size}}, {{cost}}",
+    "cost": "about {{cost}}",
+    "cost_below": "less than {{cost}}",
+    "cost_unknown": "cost unknown",
+    "peek_warning": "The beginning of text files will be sent too. Folders: {{count, number}}.",
+    "show_sample": "Show sample data",
+    "sample": "Sample data",
+    "remember": "Don't ask again",
+    "decline": "Don't send",
+    "send": "Send",
+    "remember_failed": "The answer was not remembered"
+  },
   "results": {
     "title": "Results",
     "loading": "Opening the results…",
@@ -517,7 +538,55 @@
     },
     "ai": {
       "title": "AI analysis",
-      "about": "AI suggests what is in unrecognized folders. SaveKeeper works without it too."
+      "about": "AI suggests what is in unrecognized folders. SaveKeeper works without it too.",
+      "mode": "Mode",
+      "server": "Server",
+      "model": "Model",
+      "searching": "Looking for Ollama and LM Studio…",
+      "nothing_found": "No AI was found on this PC. Install Ollama or LM Studio and press “Check again”",
+      "no_answer": "Not responding",
+      "other_address": "Another address…",
+      "address": "Address",
+      "not_installed": "not installed",
+      "other_model": "Another one…",
+      "model_name": "Model name",
+      "not_encrypted": "The connection is not encrypted",
+      "check": "Check",
+      "check_again": "Check again",
+      "pull_command": "Command that installs the model",
+      "health": {
+        "not_checked": "Not checked",
+        "off": "AI is off",
+        "ok": "Ready, answered in {{time}}",
+        "model_missing": "The model is not installed",
+        "unreachable": "Not responding: {{address}}",
+        "no_api_key": "A key is needed",
+        "auth_failed": "The key was not accepted",
+        "error": "Error: {{error}}"
+      },
+      "ask_first": "Ask before every upload to the cloud",
+      "asks_again": "We'll ask for permission again before the next upload",
+      "peek": "Read the beginning of text files",
+      "peek_cloud": "Send the beginning of text files",
+      "peek_hint": "Identifies unknown folders more precisely. Takes the first 2 KB of up to three small files per folder: settings and .txt. Anything that looks like a password or a key is replaced, but this is not guaranteed",
+      "key": {
+        "title": "Key",
+        "save": "Save key",
+        "stored": "Stored in Windows",
+        "env_var": "Taken from the variable {{name}}",
+        "replace": "Replace",
+        "another": "Set another one",
+        "delete": "Delete key",
+        "keep": "Keep it",
+        "delete_question": "Delete the key from this PC? The cloud AI will stop working"
+      },
+      "preview": {
+        "local": "What the AI will see",
+        "cloud": "What goes to the cloud",
+        "preparing": "Preparing the example…",
+        "scan": "From the scan of {{date}}",
+        "example": "An example, not your data"
+      }
     },
     "games": {
       "title": "Game save database",
@@ -554,7 +623,11 @@
       "config": "Settings file",
       "show_config": "Show in Explorer"
     },
-    "config_file_hint": "It also has rarely used options. Edit the file while the app is closed, or your edit will be lost"
+    "config_file_hint": "It also has rarely used options. Edit the file while the app is closed, or your edit will be lost",
+    "stays_local": "Data stays on this PC",
+    "external": "Data will leave this PC. SaveKeeper asks before sending it",
+    "external_no_ask": "Data will leave this PC. SaveKeeper won't ask before sending it",
+    "key_place": "The key is stored in your Windows account, not next to the app. On someone else's PC, delete it when you're done"
   },
   "journal": {
     "title": "Journal",

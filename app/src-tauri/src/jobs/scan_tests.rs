@@ -10,10 +10,11 @@ use sk_core::error::CollectorError;
 use sk_core::model::{Category, Finding, FindingId, ScanReport};
 use sk_core::registry::MemRegistry;
 use sk_core::CancellationToken;
+use sk_llm::mock::MockClassifier;
 
 use super::*;
 use crate::jobs::test_page::Page;
-use crate::test_report::finding;
+use crate::test_report::{finding, summary};
 
 /// Instead of a built-in collector.
 struct Fake {
@@ -36,7 +37,10 @@ impl Fake {
         if let Some(until) = &self.until {
             until.cancelled().await;
         }
+        let unknown = self.findings.iter();
+        let unknown = unknown.filter(|finding| finding.category == Category::Unknown);
         CollectOutput {
+            unknown_summaries: unknown.map(|it| summary(&it.title)).collect(),
             findings: self.findings.clone(),
             ..CollectOutput::default()
         }
@@ -90,6 +94,17 @@ impl Scans {
 
     /// Starts a scan that finds `findings`, after `until`.
     fn start(&self, findings: Vec<Finding>, until: Option<CancellationToken>) -> JobId {
+        self.start_with(findings, until, ScanOptions::default(), |pipeline| pipeline)
+    }
+
+    /// [`Self::start`] with other options and with a pipeline changed by `adjust`.
+    fn start_with(
+        &self,
+        findings: Vec<Finding>,
+        until: Option<CancellationToken>,
+        options: ScanOptions,
+        adjust: impl FnOnce(ScanPipeline) -> ScanPipeline + Send + 'static,
+    ) -> JobId {
         let mut env = Environment::fake(&self.dir.path().join("pc"));
         env.drives.clear();
         let rules = Arc::new(Fake {
@@ -97,8 +112,8 @@ impl Scans {
             findings,
             until,
         });
-        start_with(self.page.handle(), ScanOptions::default(), |pipeline| {
-            pipeline
+        start_with(self.page.handle(), options, |pipeline| {
+            adjust(pipeline)
                 .with_environment(env)
                 .with_rules_registry(Arc::new(MemRegistry::new()))
                 .with_games_registry(Arc::new(MemRegistry::new()))
@@ -306,4 +321,77 @@ fn a_crashed_scan_can_be_started_again() {
     let next = scans.start(vec![], None);
     let events = scans.page.until_end(next);
     assert_eq!(events.last().unwrap().1["error"], Value::Null);
+}
+
+/// Starts a scan that wants to send an unknown folder to a cloud, up to its question.
+fn asking(scans: &Scans) -> (JobId, Arc<MockClassifier>, Value) {
+    let cloud = Arc::new(MockClassifier::new().with_local(false));
+    let options = ScanOptions {
+        llm: sk_core::model::LlmMode::Cloud,
+        ..ScanOptions::default()
+    };
+    let unknown = vec![finding(r"{HOME}\Strange", Category::Unknown)];
+    let classifier = Arc::clone(&cloud);
+    let adjust = |pipeline: ScanPipeline| pipeline.with_classifier(classifier);
+    let job = scans.start_with(unknown, None, options, adjust);
+    let events = scans
+        .page
+        .until(|(name, _)| *name == "sk://cloud-confirmation");
+    let question = events.last().unwrap().1["confirmation"].clone();
+    (job, cloud, question)
+}
+
+fn issue_keys(scans: &Scans) -> Vec<String> {
+    let report = scans.report().unwrap();
+    let keys = report.issues.iter().map(|issue| issue.message_key.clone());
+    keys.filter(|key| key.starts_with("llm.")).collect()
+}
+
+/// SPEC-11 FR-11-20.
+#[test]
+fn a_scan_sends_what_the_user_agrees_to() {
+    let scans = Scans::new();
+    let (job, cloud, question) = asking(&scans);
+    assert_eq!(question["job"], json!(job));
+    assert_eq!(question["item_count"], 1);
+    assert_eq!(cloud.call_count(), 0, "nothing before the answer");
+    let state = scans.page.state();
+    let pending = state.jobs.cloud_confirmation();
+    assert_eq!(serde_json::to_value(pending).unwrap(), question);
+    let progress = state.jobs.scan_progress(Instant::now()).unwrap();
+    assert_eq!(progress.state, crate::progress::ScanRunState::WaitingCloud);
+
+    state.jobs.answer_about_cloud(job, true).unwrap();
+    scans.page.until_end(job);
+    // A vague answer is asked for once more.
+    let sent: BTreeSet<_> = cloud.calls().concat().into_iter().collect();
+    let shown = question["sample"][0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(sent, BTreeSet::from([shown]));
+    assert!(!issue_keys(&scans).contains(&"llm.cloud_declined".to_owned()));
+}
+
+#[test]
+fn a_refusal_sends_nothing_and_the_scan_goes_on() {
+    let scans = Scans::new();
+    let (job, cloud, _) = asking(&scans);
+    let state = scans.page.state();
+    state.jobs.answer_about_cloud(job, false).unwrap();
+    let events = scans.page.until_end(job);
+    assert_eq!(events.last().unwrap().1["outcome"], "ok");
+    assert_eq!(cloud.call_count(), 0);
+    assert_eq!(issue_keys(&scans), ["llm.cloud_declined"]);
+}
+
+#[test]
+fn a_scan_that_is_stopped_takes_its_question_along() {
+    let scans = Scans::new();
+    let (job, cloud, _) = asking(&scans);
+    let state = scans.page.state();
+    state.jobs.cancel(job);
+    assert_eq!(state.jobs.cloud_confirmation(), None);
+    let answer = state.jobs.answer_about_cloud(job, true);
+    assert_eq!(answer, Err(CmdError::new("not_pending")));
+    let events = scans.page.until_end(job);
+    assert_eq!(events.last().unwrap().1["outcome"], "cancelled");
+    assert_eq!(cloud.call_count(), 0);
 }

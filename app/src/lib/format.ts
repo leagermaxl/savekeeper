@@ -69,6 +69,17 @@ function unitText(value: number, unit: string, language: string): string {
   );
 }
 
+/** `0.4 sec`: a short time with one decimal, never zero. */
+export function formatSeconds(ms: number, language: string): string {
+  return unitText(Math.max(1, Math.round(ms / 100)) / 10, "second", language);
+}
+
+/** `$0.04`: always two decimals. */
+export function formatDollars(value: number, language: string): string {
+  const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  return `$${new Intl.NumberFormat(language, digits).format(value)}`;
+}
+
 /** `C:, D: and E:`. */
 export function formatList(items: string[], language: string): string {
   return new Intl.ListFormat(language, { type: "conjunction" }).format(items);

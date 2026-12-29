@@ -1,6 +1,7 @@
 import { commands, events } from "../bindings";
 import { useAddFolderStore } from "../store/add-folder";
 import { useBackupStore } from "../store/backup";
+import { useCloudStore } from "../store/cloud";
 import { useJobStore } from "../store/job";
 import { useJournalStore } from "../store/journal";
 import { useManifestStore } from "../store/manifest";
@@ -21,6 +22,7 @@ export function whenListening(): Promise<unknown> {
 export function listenToJobs(): () => void {
   const { takeProgress, finish, restore } = useJobStore.getState();
   const backup = useBackupStore.getState();
+  const cloud = useCloudStore.getState();
   const listeners = Promise.all([
     events.skEvent.listen(({ payload }) => {
       backup.takeEvent(payload);
@@ -33,6 +35,10 @@ export function listenToJobs(): () => void {
     }),
     events.skScanProgress.listen(({ payload }) => {
       takeProgress(payload);
+      cloud.takeProgress(payload);
+    }),
+    events.skCloudConfirmation.listen(({ payload }) => {
+      cloud.ask(payload.confirmation);
     }),
     events.skJobFinished.listen(({ payload }) => {
       if (payload.kind === "scan" && payload.outcome === "ok") {
@@ -41,6 +47,7 @@ export function listenToJobs(): () => void {
       }
       finish(payload);
       backup.finish(payload);
+      cloud.finish(payload);
       useManifestStore.getState().finish(payload);
       useAddFolderStore.getState().finish(payload);
     }),
@@ -76,6 +83,16 @@ export function listenToJobs(): () => void {
     })
     .catch((error: unknown) => {
       // Whoever starts a job gets the same refusal from `whenListening`.
+      console.error(error);
+    });
+  listeners
+    .then(() => commands.getCloudConfirmation())
+    .then((question) => {
+      if (!stopped) {
+        cloud.ask(question);
+      }
+    })
+    .catch((error: unknown) => {
       console.error(error);
     });
   return () => {

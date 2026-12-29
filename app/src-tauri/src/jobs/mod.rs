@@ -5,6 +5,7 @@
 
 pub mod backup;
 mod bridge;
+mod cloud;
 mod feed;
 pub mod folder;
 mod locked;
@@ -30,6 +31,8 @@ use crate::error::CmdError;
 use crate::progress::{ScanProgress, ScanProgressDto};
 
 pub use bridge::{start, JobContext, JobError, JobSpec};
+pub use cloud::CloudConfirmationDto;
+use cloud::PendingConfirmation;
 use locked::Waiting;
 pub use locked::{Answer, LockedAppDto, LockedRetryDto};
 
@@ -80,8 +83,20 @@ struct JobHandle {
     progress: Option<ScanProgress>,
     /// A backup that waits for the user.
     waiting: Option<Waiting>,
+    /// A scan that asks about the cloud.
+    confirmation: Option<PendingConfirmation>,
     /// How the backup ended. It stays until the next one: the page may be reloaded.
     result: Option<BackupEnded>,
+}
+
+impl JobHandle {
+    /// The question about the cloud appeared (`open`) or was answered.
+    fn cloud_question(&mut self, open: bool) {
+        if let Some(progress) = &mut self.progress {
+            progress.cloud_question(open, Instant::now());
+            self.changed.notify_one();
+        }
+    }
 }
 
 /// Unfinished backups are being deleted: until this is dropped, no backup starts.
@@ -153,6 +168,7 @@ impl Jobs {
             changed: Arc::clone(&begun.changed),
             progress,
             waiting: None,
+            confirmation: None,
             result: None,
         };
         jobs.insert(begun.id, handle);
@@ -173,20 +189,39 @@ impl Jobs {
         }
         // It is too late to answer.
         job.waiting = None;
+        job.confirmation = None;
         job.cancel.cancel();
         job.changed.notify_one();
     }
 
-    /// The question about the cloud of the scan `id` appeared (`open`) or was answered
-    /// (SPEC-11 §4.12).
-    #[cfg_attr(not(test), expect(dead_code, reason = "`CloudConfirmation`, T-11-09"))]
-    pub fn cloud_question(&self, id: JobId, open: bool) {
-        if let Some(job) = self.lock().get_mut(&id) {
-            if let Some(progress) = &mut job.progress {
-                progress.cloud_question(open, Instant::now());
-                job.changed.notify_one();
-            }
+    /// A scan asks whether it may send this (SPEC-11 §4.12). The answer never comes if the scan
+    /// is stopped.
+    fn ask_about_cloud(&self, dto: CloudConfirmationDto) -> oneshot::Receiver<bool> {
+        let (answer, receiver) = oneshot::channel();
+        let mut jobs = self.lock();
+        let job = jobs.get_mut(&dto.job);
+        if let Some(job) = job.filter(|job| !job.cancel.is_cancelled()) {
+            job.confirmation = Some(PendingConfirmation { dto, answer });
+            job.cloud_question(true);
         }
+        receiver
+    }
+
+    /// The question about the cloud that waits for an answer.
+    pub fn cloud_confirmation(&self) -> Option<CloudConfirmationDto> {
+        self.lock()
+            .values()
+            .find_map(|job| Some(job.confirmation.as_ref()?.dto.clone()))
+    }
+
+    /// The scan `id` goes on with this answer, or `not_pending`: only the first one counts.
+    pub fn answer_about_cloud(&self, id: JobId, send: bool) -> Result<(), CmdError> {
+        let mut jobs = self.lock();
+        let not_pending = || CmdError::new("not_pending");
+        let job = jobs.get_mut(&id).ok_or_else(not_pending)?;
+        let pending = job.confirmation.take().ok_or_else(not_pending)?;
+        job.cloud_question(false);
+        pending.answer.send(send).map_err(|_| not_pending())
     }
 
     /// The running scan, or the last one if it failed.
@@ -311,6 +346,7 @@ impl Jobs {
             return false;
         };
         job.ended.cancel();
+        job.confirmation = None;
         if job.kind == JobKind::Backup {
             job.waiting = None;
             // It has always one, whatever has crashed.

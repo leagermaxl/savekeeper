@@ -13,7 +13,7 @@ use tokio::sync::OnceCell;
 
 use crate::state::AppState;
 
-/// The data in `dir`, the fake computer in `dir/pc`, no cloud key, no running programs, an empty
+/// The data in `dir`, the fake computer in `dir/pc`, no cloud key, no AI servers, no running programs, an empty
 /// registry, no UAC prompts and an Explorer that fails.
 /// The config file does not exist until something changes.
 pub fn state(dir: &Path) -> AppState {
@@ -26,6 +26,8 @@ pub fn state(dir: &Path) -> AppState {
         env: OnceCell::new_with(Some(Arc::new(Environment::fake(&dir.join("pc"))))),
         secrets: |_| Box::new(EnvStore::new()),
         key_state: |_| ApiKeyState::None,
+        llm_candidates: Vec::new(),
+        preview_items: |_, _, _| Vec::new(),
         running_processes: Vec::new,
         adjust_backup: |backup| {
             backup

@@ -11,6 +11,7 @@ use tauri::test::MockRuntime;
 use tauri::AppHandle;
 use tokio::sync::Semaphore;
 
+use super::cloud::tests::question;
 use super::test_page::{Page, Received};
 use super::*;
 use crate::progress::ScanRunState;
@@ -456,11 +457,11 @@ fn the_page_learns_about_the_question_and_the_answer() {
         page.until(move |(_, payload)| payload["state"]["kind"] == wanted);
     };
     state("running");
-    page.state().jobs.cloud_question(job, true);
+    let _first = page.state().jobs.ask_about_cloud(question(job));
     state("waiting_cloud");
-    page.state().jobs.cloud_question(job, false);
+    assert_eq!(page.state().jobs.answer_about_cloud(job, false), Ok(()));
     state("running");
-    page.state().jobs.cloud_question(job, true);
+    let _second = page.state().jobs.ask_about_cloud(question(job));
     page.state().jobs.cancel(job);
     page.until_end(job);
 }

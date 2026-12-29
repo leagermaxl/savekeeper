@@ -4,19 +4,26 @@ import { useTranslation } from "react-i18next";
 import { SaveError } from "./save";
 
 interface Props {
+  /** «Pattern» by default. */
+  label?: string;
   /** Why the last value was not saved. */
   error: unknown;
   pending: boolean;
   /** `moveFocus`: with Enter, not because the user has gone somewhere else. */
   onSave: (pattern: string, moveFocus: boolean) => void;
   onClose: (moveFocus: boolean) => void;
+  /**
+   * The value that is being saved was changed: it is withdrawn, the new one can be saved at once.
+   * Without this a new value waits until the old one is saved.
+   */
+  onWithdraw?: () => void;
 }
 
 /**
- * A pattern being typed. Enter or leaving the field saves it, Esc closes the field. A wrong one
- * stays there with an explanation.
+ * A pattern, or another value, being typed. Enter or leaving the field saves it, Esc closes the
+ * field. A wrong one stays there with an explanation.
  */
-export function PatternField({ error, pending, onSave, onClose }: Props) {
+export function PatternField({ label, error, pending, onSave, onClose, onWithdraw }: Props) {
   const { t } = useTranslation();
   const [value, setValue] = useState("");
   const id = useId();
@@ -28,9 +35,11 @@ export function PatternField({ error, pending, onSave, onClose }: Props) {
   }, []);
 
   const finish = (entered: boolean) => {
+    // `pending` may still be the one of a value that was withdrawn a moment ago.
+    const free = !pending || (onWithdraw !== undefined && sent.current === undefined);
     if (value.trim() === "") {
       onClose(entered);
-    } else if (!pending && (entered || value !== sent.current)) {
+    } else if (free && (entered || value !== sent.current)) {
       sent.current = value;
       onSave(value, entered);
     }
@@ -38,7 +47,7 @@ export function PatternField({ error, pending, onSave, onClose }: Props) {
   return (
     <div className="min-w-60 flex-1">
       <div className="flex items-center gap-2">
-        <label htmlFor={id}>{t("screen.settings.pattern")}</label>
+        <label htmlFor={id}>{label ?? t("screen.settings.pattern")}</label>
         <input
           ref={input}
           id={id}
@@ -51,6 +60,10 @@ export function PatternField({ error, pending, onSave, onClose }: Props) {
           value={value}
           onChange={(event) => {
             setValue(event.target.value);
+            if (pending && onWithdraw && sent.current !== undefined) {
+              sent.current = undefined;
+              onWithdraw();
+            }
           }}
           onKeyDown={(event) => {
             // The keys of an input method are not for the field.

@@ -126,6 +126,64 @@ export const commands = {
 	 *  Its own failure is not recorded: the page asks again after every change of the Journal.
 	 */
 	getJournal: () => __TAURI_INVOKE<JournalDto>("get_journal"),
+	/**
+	 *  Answers the question of the scan `job`, or `not_pending`. With `send` and `remember` the
+	 *  next scans do not ask; if that cannot be saved, this scan goes on all the same.
+	 */
+	answerCloudConfirmation: (job: string, send: boolean, remember: boolean) => __TAURI_INVOKE<null>("answer_cloud_confirmation", { job, send, remember }),
+	/**  Removes that key from Windows. An environment variable stays as it is. */
+	clearLlmApiKey: () => __TAURI_INVOKE<null>("clear_llm_api_key"),
+	/**  AI servers on this computer, at the usual addresses. Takes at most a few seconds. */
+	findLlmServers: () => __TAURI_INVOKE<LlmServerDto[]>("find_llm_servers"),
+	/**
+	 *  The question about the cloud that has no answer yet: a page that has been reloaded has missed
+	 *  the event.
+	 */
+	getCloudConfirmation: () => __TAURI_INVOKE<{
+	/**  The scan that asks. */
+	job: string,
+	/**  `anthropic` or `openai_compat`, or `ollama` on another computer. */
+	provider: string,
+	/**  The model. */
+	model: string,
+	/**  The computer that gets the data. */
+	host: string,
+	/**  At most this many folders. */
+	item_count: number,
+	/**  Folders that go with the beginning of their files. */
+	peek_count: number,
+	/**  At most this many bytes. */
+	total_bytes: number,
+	/**  `None` if the price is not known. */
+	est_cost_usd: number | null,
+	/**  Up to 3 folders exactly as they are sent. */
+	sample: unknown[],
+} | null>("get_cloud_confirmation"),
+	/**  Models worth trying. `installed` are the ones of the Ollama server, if it has answered. */
+	getRecommendedModels: (installed: string[] | null) => __TAURI_INVOKE<Recommendation[]>("get_recommended_models", { installed }),
+	/**
+	 *  What the AI of `mode` would see: unknown folders of the open report or, without one, of the
+	 *  last scan of this user; otherwise a built-in example. Sends nothing.
+	 */
+	llmPreview: (mode: LlmMode) => __TAURI_INVOKE<LlmPreviewDto>("llm_preview", { mode }),
+	/**  What answers at `endpoint`, or `None`. Answers `bad_endpoint` if it is not an address. */
+	probeLlmServer: (endpoint: string) => __TAURI_INVOKE<{
+	/**  What it is. */
+	kind: LocalLlmKind,
+	/**  Its address. */
+	endpoint: string,
+	/**  Its models. */
+	models: string[],
+	/**  It is on this computer. */
+	is_local: boolean,
+	/**  The connection is encrypted. */
+	encrypted: boolean,
+} | null>("probe_llm_server", { endpoint }),
+	/**
+	 *  Keeps the key of the cloud AI in Windows. From now on it is used instead of the one from an
+	 *  environment variable.
+	 */
+	setLlmApiKey: (key: string) => __TAURI_INVOKE<null>("set_llm_api_key", { key }),
 	/**  The open report, or a saved one of this user, which does not become the open one. */
 	getReport: (scanId: string | null) => __TAURI_INVOKE<ScanReport>("get_report", { scanId }),
 	/**  What the start screen needs to know. */
@@ -189,6 +247,7 @@ export const commands = {
 export const events = {
 	skBackupFinished: makeEvent<BackupFinished>("sk://backup-finished"),
 	skBackupLocked: makeEvent<BackupLocked>("sk://backup-locked"),
+	skCloudConfirmation: makeEvent<CloudConfirmationAsked>("sk://cloud-confirmation"),
 	skEvent: makeEvent<JobEvent>("sk://event"),
 	skJobFinished: makeEvent<JobFinished>("sk://job-finished"),
 	skJournalChanged: makeEvent<JournalChanged>("sk://journal-changed"),
@@ -484,6 +543,34 @@ export type ChildStat = {
 	files: number,
 };
 
+/**  `sk://cloud-confirmation`: the scan waits for `answer_cloud_confirmation`. */
+export type CloudConfirmationAsked = {
+	/**  The same as from `get_cloud_confirmation`. */
+	confirmation: CloudConfirmationDto,
+};
+
+/**  What would be sent and where. */
+export type CloudConfirmationDto = {
+	/**  The scan that asks. */
+	job: string,
+	/**  `anthropic` or `openai_compat`, or `ollama` on another computer. */
+	provider: string,
+	/**  The model. */
+	model: string,
+	/**  The computer that gets the data. */
+	host: string,
+	/**  At most this many folders. */
+	item_count: number,
+	/**  Folders that go with the beginning of their files. */
+	peek_count: number,
+	/**  At most this many bytes. */
+	total_bytes: number,
+	/**  `None` if the price is not known. */
+	est_cost_usd: number | null,
+	/**  Up to 3 folders exactly as they are sent. */
+	sample: unknown[],
+};
+
 /**  Cloud provider. */
 export type CloudLlmConfig = {
 	/**  Provider API. */
@@ -671,6 +758,14 @@ export type DriveSnapshot = {
 	label: string | null,
 	/**  Volume serial number, to detect a changed drive letter (SPEC-13). */
 	volume_serial: number | null,
+};
+
+/**  Where the address of an AI server leads. */
+export type EndpointDto = {
+	/**  To this computer. A wrong address counts as another one, as in a scan. */
+	is_local: boolean,
+	/**  Over HTTPS. */
+	encrypted: boolean,
 };
 
 /**  The machine and user the scan runs on. */
@@ -1499,6 +1594,28 @@ export type LlmMode =
 /**  Cloud model. */
 "cloud";
 
+/**  What the AI would see. */
+export type LlmPreviewDto = {
+	/**  Up to 3 folders exactly as the model gets them. */
+	items: unknown[],
+	/**  The scan they are from; `None` for the built-in example. */
+	scan_finished_at: string | null,
+};
+
+/**  An AI server that has answered. */
+export type LlmServerDto = {
+	/**  What it is. */
+	kind: LocalLlmKind,
+	/**  Its address. */
+	endpoint: string,
+	/**  Its models. */
+	models: string[],
+	/**  It is on this computer. */
+	is_local: boolean,
+	/**  The connection is encrypted. */
+	encrypted: boolean,
+};
+
 /**  Local model server. */
 export type LocalLlmConfig = {
 	/**  API flavor. */
@@ -1711,6 +1828,40 @@ export type ProgramSource =
 "hkcu" | 
 /**  MSIX / Store package. */
 "msix";
+
+/**  A recommended model together with what the UI shows next to it. */
+export type Recommendation = {
+	/**
+	 *  Ollama entries: the model is installed on the server. `None` when this
+	 *  is unknown (no model list was given, or not an Ollama entry).
+	 */
+	installed: boolean | null,
+	/**  Ollama entries that are not known to be installed: `ollama pull <model>`. */
+	pull_command: string | null,
+} & RecommendedModel;
+
+/**  One entry of `recommended.yaml`. */
+export type RecommendedModel = {
+	/**  Provider of the model. */
+	provider: RecommendedProvider,
+	/**  Exact model id; `None` when any model fits (the `openai_compat` entry). */
+	model: string | null,
+	/**  The default model of the provider (§4.4). */
+	default: boolean,
+	/**  When to pick it; the UI text is `llm.recommended.<when>`. */
+	when: string,
+	/**  VRAM the model needs on a GPU, in GB; `None` when a CPU is enough or it does not apply. */
+	min_vram_gb: number | null,
+};
+
+/**  Provider of a recommended model. */
+export type RecommendedProvider = 
+/**  Ollama (`llm.local.kind = ollama`). */
+"ollama" | 
+/**  LM Studio, llama.cpp `llama-server` (`llm.local.kind = openai_compat`). */
+"openai_compat" | 
+/**  Anthropic (`llm.cloud.kind = anthropic`). */
+"anthropic";
 
 /**  Registry hive. */
 export type RegHive = 
@@ -2050,6 +2201,8 @@ export type SettingsDto = {
 	excludes: ExcludeDto[],
 	/**  Where the key of the cloud AI is. */
 	api_key: ApiKeyState,
+	/**  Where `llm.local.endpoint` leads. */
+	local_endpoint: EndpointDto,
 	/**  Whether the config file may be changed. */
 	file: ConfigFileState,
 	/**  The config file. */

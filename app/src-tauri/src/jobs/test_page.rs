@@ -6,8 +6,11 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 use tauri::test::{mock_app, MockRuntime};
 use tauri::{AppHandle, Listener, Manager, State};
+use tauri_specta::Event;
 
+use super::cloud::tests::question;
 use super::JobId;
+use crate::events::CloudConfirmationAsked;
 use crate::state::AppState;
 
 /// Longer than anything here takes on a busy computer.
@@ -15,6 +18,15 @@ const LIMIT: Duration = Duration::from_secs(60);
 
 /// The name of an event and its JSON.
 pub type Received = (&'static str, Value);
+
+/// The scan `job` asks about the cloud and waits for the answer.
+pub async fn ask(app: &AppHandle<MockRuntime>, job: JobId) {
+    let confirmation = question(job);
+    let jobs = &app.state::<AppState>().inner().jobs;
+    let answer = jobs.ask_about_cloud(confirmation.clone());
+    CloudConfirmationAsked { confirmation }.emit(app).unwrap();
+    let _ = answer.await;
+}
 
 pub struct Page {
     app: tauri::App<MockRuntime>,
@@ -37,6 +49,7 @@ impl Page {
             "sk://scan-progress",
             "sk://manifest-updated",
             "sk://backup-locked",
+            "sk://cloud-confirmation",
             "sk://backup-finished",
             "sk://user-finding",
             "sk://job-finished",

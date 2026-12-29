@@ -4,7 +4,9 @@ import { commands, type SettingChange, type SettingsDto } from "../bindings";
 import { applyLanguage } from "../i18n";
 import { applyTheme } from "../lib/theme";
 import { useManifestStore } from "../store/manifest";
+import { useScanChoice } from "../store/scan-choice";
 import { whenListening } from "./events";
+import { dropAttempts } from "./llm";
 import { configQuery, queryClient, settingsQuery, startInfoQuery } from "./queries";
 
 /** Number of changes that have been answered. */
@@ -12,16 +14,19 @@ let answered = 0;
 
 /** Saves one change and shows what the settings are now. Returns what they were right after it. */
 async function changeSetting(change: SettingChange): Promise<SettingsDto> {
+  if (change.field === "llm_mode") {
+    // An address that is still being asked must not be saved after this.
+    dropAttempts();
+  }
   let seen = answered;
   const answer = await commands.changeSetting(change);
   answered += 1;
   seen += 1;
-  // An answer that is on its way may be older than this one.
-  await Promise.all(
-    [settingsQuery, configQuery, startInfoQuery].map(({ queryKey }) =>
-      queryClient.cancelQueries({ queryKey }),
-    ),
-  );
+  if (change.field === "llm_mode") {
+    // The start screen has the new one too (SPEC-11 §4.16).
+    useScanChoice.setState({ llm: undefined });
+  }
+  await dropAnswers();
   // Another change was answered meanwhile: this answer may not have it yet.
   let settings = answer;
   while (seen !== answered) {
@@ -35,6 +40,50 @@ async function changeSetting(change: SettingChange): Promise<SettingsDto> {
   }
   show(settings);
   return answer;
+}
+
+/** An answer that is on its way may be older than the last change. */
+async function dropAnswers(): Promise<void> {
+  await Promise.all(
+    [settingsQuery, configQuery, startInfoQuery].map(({ queryKey }) =>
+      queryClient.cancelQueries({ queryKey }),
+    ),
+  );
+}
+
+/** Reads the settings after a change that has not answered with them. */
+async function reload(): Promise<SettingsDto> {
+  answered += 1;
+  for (;;) {
+    const seen = answered;
+    await dropAnswers();
+    const settings = await commands.getSettings();
+    if (seen === answered) {
+      show(settings);
+      return settings;
+    }
+  }
+}
+
+/**
+ * Keeps the key of the cloud AI in Windows. Not a mutation of React Query: that would keep the
+ * key in its cache (SPEC-11 §4.8).
+ */
+export async function saveApiKey(key: string): Promise<SettingsDto> {
+  try {
+    await commands.setLlmApiKey(key);
+  } catch (error) {
+    // The place of the key may be another one already.
+    await reload().catch(() => undefined);
+    throw error;
+  }
+  return reload();
+}
+
+/** Removes that key. */
+export async function clearApiKey(): Promise<SettingsDto> {
+  await commands.clearLlmApiKey();
+  return reload();
 }
 
 function show(settings: SettingsDto): void {
