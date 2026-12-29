@@ -40,6 +40,8 @@ test("a value that was not saved and one that was refused", () => {
   const { rerender } = render(<SaveError error={failed} />);
   const alert = () => screen.getByRole("alert").textContent;
   expect(alert()).toBe("Не удалось сохранить: Диск защищён от записи.");
+  rerender(<SaveError error={{ ...failed, journal_id: "action:1" }} />);
+  expect(alert()).toBe("Не удалось сохранить: Диск защищён от записи. Подробнее");
   rerender(<SaveError error={cmdError("folder_not_allowed")} />);
   expect(alert()).toBe("Папку Windows и папку данных SaveKeeper добавить нельзя.");
   rerender(<SaveError error={null} />);

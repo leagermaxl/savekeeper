@@ -96,6 +96,15 @@ describe("states", () => {
     await open([], { get_journal: journal(REPORT_SCAN, [record("folders_unread")]) });
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Скан ничего не нашёл");
     expect(screen.getByRole("button", { name: "Предупреждения скана: 1" })).toBeTruthy();
+    screen.getByRole("button", { name: "Настройки поиска" }).focus();
+    press("Настройки поиска");
+    const { screen: place, settingsTab, back } = useAppStore.getState();
+    expect([place, settingsTab, back]).toEqual(["settings", "search", ["results"]]);
+    act(() => {
+      useAppStore.getState().goBack();
+    });
+    await settled();
+    expect(document.activeElement?.textContent).toBe("Настройки поиска");
     press("Изменить, что искать");
     expect(at()).toBe("welcome");
   });

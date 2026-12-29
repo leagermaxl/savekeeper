@@ -6,7 +6,7 @@ interface Props {
   label: string;
   value: string;
   /** Why the value is not accepted. */
-  error?: string | undefined;
+  error?: unknown;
   /** Id of a text about the field. */
   describedBy?: string | undefined;
   onChange: (value: string) => void;

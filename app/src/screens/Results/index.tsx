@@ -193,9 +193,17 @@ function NoFindings() {
       <h2 className="text-panel font-semibold">{t("screen.results.no_findings")}</h2>
       <p>{t("screen.results.no_findings_hint")}</p>
       <Warnings />
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <AddFolderButton />
         <ToStart label={t("screen.results.change_scan")} />
+        <Button
+          data-return-focus="settings"
+          onClick={() => {
+            useAppStore.getState().openSettings("search");
+          }}
+        >
+          {t("screen.journal.search_settings")}
+        </Button>
       </div>
       <div className="-mx-6 self-stretch">
         <AddFolderState />

@@ -26,7 +26,7 @@ export function Network() {
       {data && <Uses settings={data} />}
       {error && (
         <div className="mt-2">
-          <ErrorText error={t("screen.about.settings_failed")} />
+          <ErrorText error={error} text={t("screen.about.settings_failed")} />
         </div>
       )}
       <p className="mt-2 text-text-secondary">{t("screen.about.winget_note")}</p>

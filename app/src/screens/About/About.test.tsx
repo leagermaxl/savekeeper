@@ -164,6 +164,18 @@ describe("what goes over the network", () => {
     expect(button("Лицензия MIT")).toBeDefined();
   });
 
+  test("the errors with a text of their own lead to the Journal too", async () => {
+    await open({
+      get_settings: refuse("scan_internal", "action:1"),
+      open_path: refuse("open_failed", "action:2"),
+    });
+    await press("Страница проекта");
+    const [settings, link, ...more] = alerts();
+    expect(settings).toBe("Не удалось прочитать настройки Подробнее");
+    expect(link).toMatch(/^Не удалось открыть браузер\. Адрес: .+ Подробнее$/);
+    expect(more).toEqual([]);
+  });
+
   test("leads to Settings and back", async () => {
     await open();
     await press("Изменить в настройках");

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { errorText } from "../../../api/errors";
 import { checkConnection } from "../../../api/llm";
 import { clearApiKey, saveApiKey } from "../../../api/settings";
 import type { ApiKeyState, SettingsDto } from "../../../bindings";
@@ -197,7 +196,7 @@ function Field({ error, focus, onSave, onCancel }: FieldProps) {
         ref={input}
         label={t("screen.settings.ai.key.title")}
         value={key}
-        error={error === undefined ? undefined : errorText(error)}
+        error={error}
         onChange={setKey}
         onLeave={() => undefined}
       />

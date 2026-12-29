@@ -44,7 +44,7 @@ function SortBy({ column, className = "" }: { column: Column; className?: string
     >
       <button
         type="button"
-        className="flex min-h-6 items-center gap-1 rounded-control text-caption text-text-secondary hover:text-text"
+        className="flex min-h-6 min-w-6 items-center gap-1 rounded-control text-caption text-text-secondary hover:text-text"
         onClick={() => {
           setSort(column);
         }}

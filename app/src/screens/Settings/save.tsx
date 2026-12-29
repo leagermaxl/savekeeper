@@ -69,10 +69,12 @@ export function SaveError({ error }: { error: unknown }) {
   }
   // The other errors are refusals, their texts say what to do.
   const failed = isCmdError(error) && error.code === "config_save_failed";
-  const reason = failed ? (error.args["error"] ?? errorText(error)) : "";
+  const text = failed
+    ? t("screen.settings.save_failed", { reason: error.args["error"] ?? errorText(error) })
+    : undefined;
   return (
     <div className="mt-2">
-      <ErrorText error={failed ? t("screen.settings.save_failed", { reason }) : error} />
+      <ErrorText error={error} text={text} />
     </div>
   );
 }

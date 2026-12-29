@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import type { BackupEstimate, EstimateBlocker, EstimateWarning } from "../../bindings";
 import { applyLanguage } from "../../i18n";
 import { useAppStore } from "../../store/app";
+import { useBackupStore } from "../../store/backup";
 import { config, info, refuse, settled } from "../../test-backend";
 import { BACKUP } from "../BackupProgress/test-helpers";
 import {
@@ -309,6 +310,43 @@ describe("blockers", () => {
     expect(isDisabled()).toBe(true);
     await press("Назад");
     expect(useAppStore.getState().screen).toBe("results");
+  });
+});
+
+test("it is not known what is running", async () => {
+  await open({ get_running_apps: refuse("scan_internal") });
+  expect(alerts()).toEqual(["Внутренняя ошибка программы."]);
+  await choose(/^E:/);
+  expect(isDisabled()).toBe(false);
+});
+
+describe("the way to the Journal and back", () => {
+  const leave = async () => {
+    await open({ start_backup: refuse("scan_internal", "action:1") });
+    await choose(/^E:/);
+    await press(/^Имя и формат/);
+    fireEvent.click(radio(/^Папка/));
+    await settled();
+    await press(START);
+    await press("Подробнее");
+    expect(useAppStore.getState().screen).toBe("journal");
+  };
+
+  test("the choices stay", async () => {
+    await leave();
+    await press("Назад");
+    expect(radio(/^E:/).checked).toBe(true);
+    expect(button(/^Имя и формат/).textContent).toContain("Папка");
+    expect(useBackupStore.getState().choice).toBeUndefined();
+  });
+
+  test("but not for another backup", async () => {
+    await leave();
+    expect(useBackupStore.getState().choice).toBeDefined();
+    act(() => {
+      useAppStore.getState().go("welcome");
+    });
+    expect(useBackupStore.getState().choice).toBeUndefined();
   });
 });
 

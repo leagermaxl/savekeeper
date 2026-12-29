@@ -22,9 +22,11 @@ export function Start() {
   const [open, setOpen] = useState(false);
   const choice = useScanChoice();
   const info = useQuery(startInfoQuery).data;
-  const drives = useQuery(drivesQuery).data;
-  const config = useQuery(configQuery).data;
+  const { data: drives, error: noDrives } = useQuery(drivesQuery);
+  const { data: config, error: noConfig } = useQuery(configQuery);
   const start = useMutation({ mutationKey: START_SCAN, mutationFn: startChosen });
+  // Without them there is nothing to show or to change.
+  const error = start.error ?? noDrives ?? noConfig;
   const ids = { options: useId(), nothing: useId() };
 
   const ready = searchesAnything(choice.collectors);
@@ -54,9 +56,9 @@ export function Start() {
         </Button>
         {!ready && <p id={ids.nothing}>{t("screen.welcome.nothing")}</p>}
       </div>
-      {start.error && (
+      {error && (
         <div className="mt-3">
-          <ErrorText error={start.error} />
+          <ErrorText error={error} />
         </div>
       )}
       <div className="mt-3">
@@ -64,16 +66,18 @@ export function Start() {
           {chosen && (open ? <Options {...chosen} /> : <Summary {...chosen} />)}
         </div>{" "}
         {/* The same button in both states: after «Collapse» it still has the focus. */}
-        <Button
-          variant="link"
-          aria-expanded={open}
-          aria-controls={ids.options}
-          onClick={() => {
-            setOpen(!open);
-          }}
-        >
-          {t(open ? "screen.welcome.collapse" : "screen.welcome.change")}
-        </Button>
+        {(chosen ?? !error) && (
+          <Button
+            variant="link"
+            aria-expanded={open}
+            aria-controls={ids.options}
+            onClick={() => {
+              setOpen(!open);
+            }}
+          >
+            {t(open ? "screen.welcome.collapse" : "screen.welcome.change")}
+          </Button>
+        )}
       </div>
     </>
   );

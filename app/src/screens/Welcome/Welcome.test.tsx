@@ -341,6 +341,37 @@ describe("the computer and the user", () => {
     expect(summary()).toContain("Ищем всё.");
   });
 
+  test.each(["list_drives", "get_config"])("no %s: why there are no settings", async (command) => {
+    await open({ [command]: refuse("scan_internal", "action:1") });
+    expect(screen.getByRole("alert").textContent).toBe("Внутренняя ошибка программы. Подробнее");
+    // It would open nothing.
+    expect(screen.queryByRole("button", { name: "Изменить" })).toBeNull();
+  });
+
+  test("the last scan is not known", async () => {
+    await open({ list_recent_scans: refuse("scan_internal") });
+    expect(screen.getByRole("alert").textContent).toBe("Внутренняя ошибка программы.");
+    expect(summary()).toContain("Ищем всё.");
+  });
+
+  // Equal errors have one record.
+  test.each([0, 1])("back from the Journal the focus is on the link %i", async (index) => {
+    await open({
+      list_drives: refuse("scan_internal", "action:1"),
+      list_recent_scans: refuse("scan_internal", "action:1"),
+    });
+    const links = () =>
+      screen.getAllByRole("alert").map((it) => within(it).getByRole("button"));
+    links()[index]?.focus();
+    fireEvent.click(focused() ?? document.body);
+    await settled();
+    expect(useAppStore.getState().screen).toBe("journal");
+    press("Назад");
+    await settled();
+    expect(links()).toHaveLength(2);
+    expect(focused()).toBe(links()[index]);
+  });
+
   test("without a warning nothing is above the title", async () => {
     await open();
     const title = screen.getByRole("heading", { level: 1 });

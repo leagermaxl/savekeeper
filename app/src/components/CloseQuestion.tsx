@@ -62,7 +62,7 @@ function Question({ kind }: { kind: CloseKind }) {
           </AlertDialog.Description>
           {confirm.error && (
             <div className="mt-3">
-              <ErrorText error={confirm.error} />
+              <ErrorText error={confirm.error} inDialog />
             </div>
           )}
           <div className="mt-6 flex justify-end gap-2">

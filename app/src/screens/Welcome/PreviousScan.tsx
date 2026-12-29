@@ -13,15 +13,17 @@ import { age, formatDate, formatTime } from "../../lib/format";
 /** The last scan of this user on this computer (SPEC-11 FR-11-16). */
 export function PreviousScan() {
   const { t } = useTranslation();
-  const { data: scans, dataUpdatedAt } = useQuery(recentScansQuery);
+  const { data: scans, dataUpdatedAt, error } = useQuery(recentScansQuery);
   const open = useMutation({ mutationFn: openScan });
   const last = scans?.[0];
   const busy = isCmdError(open.error) && open.error.code === "busy";
-  if (open.error && !busy) {
-    // The file stays, but offering it again makes no sense.
+  // The file stays, but offering it again makes no sense. What is known already is still offered
+  // if only the next look at the list has failed.
+  const failed = (busy ? null : open.error) ?? (last ? null : error);
+  if (failed) {
     return (
       <div className="mt-8 border-t border-border pt-4">
-        <ErrorText error={open.error} />
+        <ErrorText error={failed} />
       </div>
     );
   }

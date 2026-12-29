@@ -232,12 +232,12 @@ export function backend(answers: Answers = {}): [command: string, args: unknown]
   return calls;
 }
 
-/** An answer that rejects like a command of Rust. */
-export function refuse(code: string) {
+/** An answer that rejects like a command of Rust; `journal_id` is its record in the Journal. */
+export function refuse(code: string, journal_id: string | null = null) {
   return () => {
     // The backend rejects with this object, not with an Error.
     // eslint-disable-next-line @typescript-eslint/only-throw-error
-    throw cmdError(code);
+    throw { ...cmdError(code), journal_id };
   };
 }
 

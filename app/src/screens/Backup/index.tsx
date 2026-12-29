@@ -18,6 +18,7 @@ import { ScreenLayout } from "../../components/ScreenLayout";
 import { formatBytes } from "../../lib/format";
 import { useAppStore } from "../../store/app";
 import { useBackupStore } from "../../store/backup";
+import { useToastStore } from "../../store/toast";
 import { DEFAULT_SETUP } from "./choice";
 import { Encryption, type PasswordCheck } from "./Encryption";
 import { NameFormat } from "./NameFormat";
@@ -36,12 +37,22 @@ export function BackupSetup() {
   const { t, i18n } = useTranslation();
   const setup = useQuery(setupQuery);
   const drives = useQuery(drivesQuery);
-  const apps = useQuery(runningAppsQuery).data ?? [];
+  const running = useQuery(runningAppsQuery);
+  const apps = running.data ?? [];
 
-  // After a backup that has failed the choice is as it was. Only once.
+  // After a backup that has failed and after the Journal the choice is as it was. Only once.
   const [before] = useState(() => useBackupStore.getState().choice ?? DEFAULT_SETUP);
+  const latest = useRef(before);
+  const shows = useRef(true);
   useEffect(() => {
+    shows.current = true;
     useBackupStore.setState({ choice: undefined });
+    return () => {
+      shows.current = false;
+      if (useAppStore.getState().screen === "journal") {
+        useBackupStore.setState({ choice: latest.current });
+      }
+    };
   }, []);
   const [target, setTarget] = useState<Target | undefined>(before.target);
   const [folder, setFolder] = useState(before.folder);
@@ -50,8 +61,20 @@ export function BackupSetup() {
   const [ownEncrypt, setEncrypt] = useState(before.encrypt);
   const [ownName, setName] = useState(before.name);
   const [confirmed, setConfirmed] = useState<Confirmed>(before.confirmed);
+  const choice = {
+    target,
+    folder,
+    format: ownFormat,
+    encrypt: ownEncrypt,
+    name: ownName,
+    confirmed,
+  };
+  useEffect(() => {
+    latest.current = choice;
+  });
   const [notice, setNotice] = useState<Notice>();
-  const [starting, setStarting] = useState(false);
+  // It goes on while the user is in the Journal.
+  const starting = useBackupStore((state) => state.starting);
   const [refusal, setRefusal] = useState<unknown>();
   const list = useRef<HTMLDivElement>(null);
   const whole = useRef<HTMLDivElement>(null);
@@ -114,17 +137,19 @@ export function BackupSetup() {
     } else {
       const huge = warnings.some(({ kind }) => kind === "huge_file");
       const { verify } = setup.data.config.backup;
-      const choice = { target, folder, format: ownFormat, encrypt: ownEncrypt, name: ownName };
-      setStarting(true);
       startBackup(
         { parent_dir: dir, name },
         // All of them are confirmed.
         { ...options, huge_file_confirmed: huge },
         secret,
         verify,
-        { ...choice, confirmed },
+        choice,
       ).catch((error: unknown) => {
-        setStarting(false);
+        if (!shows.current) {
+          // The user has gone on, e.g. to the Journal.
+          useToastStore.getState().showFailure(t("screen.backup.start_failed"), error);
+          return;
+        }
         setRefusal(error);
         // Something has changed since the last check: its reason is shown at the place.
         void refreshEstimate();
@@ -137,7 +162,7 @@ export function BackupSetup() {
   const waiting = notice === "wait" && dir !== undefined && !estimate && error === null;
   const shown = starting ? "starting" : waiting ? "wait" : undefined;
   const bytes = (value: number) => formatBytes(value, i18n.language);
-  const failed = setup.error ?? size.error ?? drives.error;
+  const failed = setup.error ?? size.error ?? drives.error ?? running.error;
   return (
     <ScreenLayout
       wide

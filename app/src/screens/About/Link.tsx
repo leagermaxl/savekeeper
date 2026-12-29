@@ -35,7 +35,7 @@ export function Link({ name, url, label }: Props) {
       </Button>
       {open.error && (
         <div className="mt-1">
-          <ErrorText error={t("screen.about.browser_failed", { url })} />
+          <ErrorText error={open.error} text={t("screen.about.browser_failed", { url })} />
         </div>
       )}
     </div>

@@ -105,9 +105,9 @@ export async function startBackup(
   verify: boolean,
   choice: SetupChoice,
 ): Promise<void> {
-  await whenListening();
   useBackupStore.setState({ starting: true });
   try {
+    await whenListening();
     const job = await commands.startBackup(target, options, password);
     useBackupStore.getState().begin(job, { verify, encrypt: options.encrypt }, choice);
   } finally {

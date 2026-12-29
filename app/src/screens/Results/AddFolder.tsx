@@ -102,7 +102,12 @@ function Refusal({ error }: { error: unknown }) {
   const { t } = useTranslation();
   // The settings allow the drive with Windows, here it is refused.
   const notAllowed = isCmdError(error) && error.code === "folder_not_allowed";
-  return <ErrorText error={notAllowed ? t("screen.results.add_folder.not_allowed") : error} />;
+  return (
+    <ErrorText
+      error={error}
+      text={notAllowed ? t("screen.results.add_folder.not_allowed") : undefined}
+    />
+  );
 }
 
 /** `undefined`: the new row with the focus says it all. */

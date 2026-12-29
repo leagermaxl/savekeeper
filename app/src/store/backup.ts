@@ -63,7 +63,10 @@ export interface BackupStore {
   backup: Backup | undefined;
   /** The backup that ended last: its end may come before `start_backup` answers. */
   ended: JobFinished | undefined;
-  /** The settings of the last backup for «Try again», without the password. */
+  /**
+   * The settings of the last backup for «Try again», or of the next one while the Journal is over
+   * them; without the password.
+   */
   choice: SetupChoice | undefined;
   /** This page waits for the answer of `start_backup`. */
   starting: boolean;
@@ -260,6 +263,16 @@ function withoutResult({ outcome, error }: JobFinished): BackupResultDto {
 
 const isShown = ({ screen, back }: AppStore) =>
   [screen, ...back].some((it) => it === "summary" || it === "backup-progress");
+
+// The way back from the Journal to the settings of a backup is gone, and so are their choices.
+// But if a backup has begun meanwhile, they are its own: «Try again» needs them.
+useAppStore.subscribe((now, before) => {
+  const wasOver = before.screen === "journal" && before.back.includes("backup-setup");
+  const begun = now.screen === "backup-progress";
+  if (wasOver && !begun && ![now.screen, ...now.back].includes("backup-setup")) {
+    useBackupStore.setState({ choice: undefined });
+  }
+});
 
 // The summary is only shown once: after it the backup is forgotten, also by a reloaded page.
 useAppStore.subscribe((now, before) => {

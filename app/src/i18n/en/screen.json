@@ -326,6 +326,7 @@
       "dir": "{{total}}"
     },
     "start": "Start backup",
+    "start_failed": "Could not start the backup",
     "blocked": "The backup can't be saved to the chosen place. The reason is shown below it",
     "notice": {
       "wait": "Wait, the chosen place is still being checked",
