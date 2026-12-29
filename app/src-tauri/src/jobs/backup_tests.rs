@@ -132,9 +132,15 @@ impl Pc {
     }
 }
 
-/// The outcome in `sk://job-finished`, and the result that has come before it.
+/// The outcome in `sk://job-finished`, and the result that has come before it. The result goes to
+/// the page directly, events of the engine through the queue of the bridge, so on a busy computer
+/// some of them come between the two.
 fn finished(events: &[Received]) -> (&Value, &Value) {
-    let [.., ("sk://backup-finished", result), ("sk://job-finished", end)] = events else {
+    let Some((("sk://job-finished", end), before)) = events.split_last() else {
+        panic!("{events:?}");
+    };
+    let last = before.iter().rfind(|(name, _)| *name != "sk://event");
+    let Some(("sk://backup-finished", result)) = last else {
         panic!("{events:?}");
     };
     assert_eq!(end["kind"], "backup");
@@ -148,6 +154,19 @@ fn phases(events: &[Received]) -> Vec<&str> {
         (event["type"] == "backup_phase_started").then(|| event["phase"].as_str().unwrap())
     });
     phases.collect()
+}
+
+#[test]
+fn a_late_engine_event_may_come_after_the_result() {
+    let events = [
+        ("sk://backup-finished", json!({ "job": 1, "result": "r" })),
+        ("sk://event", json!({ "job": 1 })),
+        (
+            "sk://job-finished",
+            json!({ "job": 1, "kind": "backup", "outcome": "ok" }),
+        ),
+    ];
+    assert_eq!(finished(&events), (&json!("ok"), &json!("r")));
 }
 
 #[test]
