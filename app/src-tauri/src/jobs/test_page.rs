@@ -9,7 +9,7 @@ use tauri::{AppHandle, Listener, Manager, State};
 use tauri_specta::Event;
 
 use super::cloud::tests::question;
-use super::JobId;
+use super::{CloudConfirmationDto, JobId};
 use crate::events::CloudConfirmationAsked;
 use crate::state::AppState;
 
@@ -20,8 +20,11 @@ const LIMIT: Duration = Duration::from_secs(60);
 pub type Received = (&'static str, Value);
 
 /// The scan `job` asks about the cloud and waits for the answer.
-pub async fn ask(app: &AppHandle<MockRuntime>, job: JobId) {
-    let confirmation = question(job);
+pub async fn ask(app: &AppHandle<MockRuntime>, job: JobId, can_remember: bool) {
+    let confirmation = CloudConfirmationDto {
+        can_remember,
+        ..question(job)
+    };
     let jobs = &app.state::<AppState>().inner().jobs;
     let answer = jobs.ask_about_cloud(confirmation.clone());
     CloudConfirmationAsked { confirmation }.emit(app).unwrap();

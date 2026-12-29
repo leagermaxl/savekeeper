@@ -100,6 +100,7 @@ fn a_scan_is_busy_and_waits_for_the_answer_about_the_cloud() {
         total_bytes: 1,
         est_cost_usd: None,
         sample: vec![],
+        can_remember: true,
     };
     let _answer = page.state().jobs.ask_about_cloud(question);
     wait_for(&page, Look::Paused(100));

@@ -29,7 +29,13 @@ fn start_with<R: Runtime>(
     let state = app.state::<AppState>();
     let data = state.data_dir.clone()?;
     // Every scan gets a pipeline of its own, with the config of this moment.
-    let config = state.config();
+    let mut config = state.config();
+    // A consent is only for the AI from the settings (SPEC-08 §4.8): a scan with another one asks
+    // in any case. Only the copy of this scan changes.
+    let can_remember = options.llm == config.llm.mode;
+    if !can_remember {
+        Arc::make_mut(&mut config).llm.confirm_cloud_each_scan = true;
+    }
     let spec = JobSpec {
         kind: JobKind::Scan,
         progress: Some(ScanProgress::new(&options, Instant::now())),
@@ -41,6 +47,7 @@ fn start_with<R: Runtime>(
             app: app_in_job.clone(),
             job: job.id,
             local_endpoint: config.llm.local.endpoint.clone(),
+            can_remember,
         };
         let pipeline = pipeline(config, &data).with_cloud_confirmation(Arc::new(question));
         let report = adjust(pipeline)
