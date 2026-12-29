@@ -1,6 +1,7 @@
 //! Steps for which the backup was made without anything (SPEC-13 §4.6).
 
 use super::*;
+use crate::plan::UnsavedReason;
 
 const LIST: &str = "a3";
 
@@ -30,10 +31,18 @@ fn status(report: &RestoreReport, step: &str) -> StepStatus {
 
 #[test]
 fn a_step_without_its_export_is_not_done() {
-    for (value, words) in [
-        ("failed", "the export failed"),
-        ("unavailable", "nothing to export"),
-        ("elevation_denied", "administrator rights"),
+    for (value, words, reason) in [
+        ("failed", "the export failed", UnsavedReason::Failed),
+        (
+            "unavailable",
+            "nothing to export, or the other computer could not do it",
+            UnsavedReason::Unavailable,
+        ),
+        (
+            "elevation_denied",
+            "administrator rights",
+            UnsavedReason::ElevationDenied,
+        ),
     ] {
         for (step, exporter) in [(PROGRAMS, "winget"), (WIFI, "wifi"), (DRIVERS, "drivers")] {
             let pc = pc(&[(step, exporter)], value);
@@ -43,6 +52,10 @@ fn a_step_without_its_export_is_not_done() {
             assert_eq!(codes(&report), [Code::NotSaved]);
             assert_eq!(report.errors[0].finding_id, Some(id(step)));
             assert!(report.errors[0].message.contains(words), "{value}");
+            assert_eq!(report.errors[0].not_saved_reason, Some(reason));
+            assert_eq!(report.not_restored[0].not_saved_reason, Some(reason));
+            let json = serde_json::to_value(&report).unwrap();
+            assert_eq!(json["not_restored"][0]["not_saved_reason"], value);
             assert_eq!(reasons(&report, step), [Code::NotSaved]);
         }
     }

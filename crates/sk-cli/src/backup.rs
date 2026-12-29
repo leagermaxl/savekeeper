@@ -23,6 +23,7 @@ use sk_engine::BackupJob;
 use tokio::sync::mpsc::unbounded_channel;
 
 use crate::cli::BackupArgs;
+use crate::passphrase::Purpose;
 use crate::progress::{follow, Progress};
 use crate::scan::ctrl_c;
 use crate::{commands, passphrase, Status};
@@ -65,7 +66,7 @@ pub(crate) async fn run(args: BackupArgs) -> anyhow::Result<Status> {
     check(&job, &report, &selection, &target)?;
     if encrypt {
         eprintln!("{}", messages::PLAIN_COPY_WARNING);
-        match passphrase::read(&mut interrupt).await? {
+        match passphrase::read(Purpose::New, &mut interrupt).await? {
             Some(passphrase) => job = job.with_passphrase(passphrase),
             None => {
                 eprintln!("cancelled");

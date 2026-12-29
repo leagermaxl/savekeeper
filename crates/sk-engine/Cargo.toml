@@ -25,6 +25,8 @@ sk-games.workspace = true
 sk-heuristics.workspace = true
 # The `Classify` phase (SPEC-08 T-08-12).
 sk-llm.workspace = true
+# `RestoreJob` (SPEC-13 T-13-08).
+sk-restore.workspace = true
 sk-rules.workspace = true
 sk-scan.workspace = true
 # The `Score` phase (SPEC-09 T-09-08).
@@ -47,7 +49,7 @@ blake3.workspace = true
 sk-llm = { workspace = true, features = ["mock"] }
 sk-testkit.workspace = true
 tempfile.workspace = true
-tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync", "time"] }
 # A local Ollama emulation: the preview against a request body (SPEC-08 T-08-17).
 wiremock.workspace = true
 zip = { workspace = true, features = ["deflate-flate2-zlib-rs"] }

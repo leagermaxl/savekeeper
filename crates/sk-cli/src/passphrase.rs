@@ -13,31 +13,46 @@ use zeroize::Zeroizing;
 /// Bytes for a piped line that need no second buffer.
 const USUAL_LEN: usize = 4096;
 
+/// What the passphrase is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Purpose {
+    /// A new backup: the passphrase has a least length, and is asked for twice.
+    New,
+    /// A backup that has one.
+    Existing,
+}
+
+/// Whether [`read`] asks a person, who may try again.
+pub(crate) fn is_typed() -> bool {
+    io::stdin().is_terminal()
+}
+
 /// Asks for the passphrase; `None` if `interrupt` completes first.
 pub(crate) async fn read(
+    purpose: Purpose,
     interrupt: impl Future<Output = ()>,
 ) -> anyhow::Result<Option<Passphrase>> {
-    let console = if io::stdin().is_terminal() {
+    let console = if is_typed() {
         Some(Arc::new(open_console()?))
     } else {
         None
     };
     let input = console.clone();
     let input = tokio::task::spawn_blocking(move || match input {
-        Some(console) => prompt(&console),
+        Some(console) => prompt(purpose, &console),
         None => {
-            let line = from_input(io::stdin().lock())?;
+            let line = from_input(purpose, io::stdin().lock())?;
             if looks_replaced(&line) {
-                eprintln!(
+                crate::say::err(
                     "warning: the passphrase has `??`. Windows PowerShell 5 replaces non-Latin \
                      characters by `?`; if you did not write them, type the passphrase in the \
-                     console instead"
+                     console instead",
                 );
             }
             if has_outer_space(&line) {
-                eprintln!(
+                crate::say::err(
                     "warning: the passphrase starts or ends with a space, and the space is a \
-                     part of it. `echo secret | ...` in cmd adds one at the end"
+                     part of it. `echo secret | ...` in cmd adds one at the end",
                 );
             }
             Ok(Some(line))
@@ -81,7 +96,7 @@ fn has_outer_space(passphrase: &str) -> bool {
 }
 
 /// The first line of `input` without its line break.
-fn from_input(mut input: impl BufRead) -> anyhow::Result<Zeroizing<String>> {
+fn from_input(purpose: Purpose, mut input: impl BufRead) -> anyhow::Result<Zeroizing<String>> {
     let mut line = Zeroizing::new(Vec::with_capacity(USUAL_LEN));
     input
         .read_until(b'\n', &mut line)
@@ -100,20 +115,34 @@ fn from_input(mut input: impl BufRead) -> anyhow::Result<Zeroizing<String>> {
         // It would become a part of the passphrase that nobody can type.
         bail!("standard input starts with a byte order mark; send the passphrase without it");
     }
-    check(line)?;
+    check(purpose, line)?;
     Ok(Zeroizing::new(line.to_owned()))
 }
 
-/// Asks twice in the console; `None` after Ctrl+C.
-fn prompt(console: &HiddenInput) -> anyhow::Result<Option<Zeroizing<String>>> {
-    eprintln!("Without the passphrase nobody can open the backup. It is not saved anywhere.");
-    ask_twice(|text| {
-        eprint!("{text}");
+/// Asks in the console, for a new passphrase twice; `None` after Ctrl+C.
+fn prompt(purpose: Purpose, console: &HiddenInput) -> anyhow::Result<Option<Zeroizing<String>>> {
+    let ask = |text: &str| {
+        crate::say::ask(text);
         let line = console.read_line();
         // The line break is not shown either.
-        eprintln!();
+        crate::say::err("");
         line
-    })
+    };
+    if purpose == Purpose::Existing {
+        return ask_once(ask);
+    }
+    crate::say::err("Without the passphrase nobody can open the backup. It is not saved anywhere.");
+    ask_twice(ask)
+}
+
+fn ask_once(
+    mut ask: impl FnMut(&str) -> io::Result<Option<Zeroizing<String>>>,
+) -> anyhow::Result<Option<Zeroizing<String>>> {
+    let line = ask("Passphrase of the backup: ").context("cannot read the passphrase")?;
+    if let Some(line) = &line {
+        check(Purpose::Existing, line)?;
+    }
+    Ok(line)
 }
 
 fn ask_twice(
@@ -146,10 +175,17 @@ fn check_typed(passphrase: &str) -> anyhow::Result<()> {
              the console could not read; choose another passphrase"
         );
     }
-    check(passphrase)
+    check(Purpose::New, passphrase)
 }
 
-fn check(passphrase: &str) -> anyhow::Result<()> {
+fn check(purpose: Purpose, passphrase: &str) -> anyhow::Result<()> {
+    if purpose == Purpose::Existing {
+        // The backup may be of a version with another least length.
+        if passphrase.is_empty() {
+            bail!("no passphrase was given");
+        }
+        return Ok(());
+    }
     if passphrase.chars().count() < MIN_PASSPHRASE_CHARS {
         bail!("the passphrase needs at least {MIN_PASSPHRASE_CHARS} characters");
     }
@@ -170,7 +206,10 @@ mod tests {
             ("long enough\r", "long enough\r"),
             ("длинный пароль\n", "длинный пароль"),
         ] {
-            assert_eq!(*from_input(input.as_bytes()).unwrap(), expected);
+            assert_eq!(
+                *from_input(Purpose::New, input.as_bytes()).unwrap(),
+                expected
+            );
         }
     }
 
@@ -185,7 +224,7 @@ mod tests {
             (b"secret \xff long\n", "not UTF-8"),
             (b"\xef\xbb\xbfsecret long\n", "byte order mark"),
         ] {
-            let error = format!("{:?}", from_input(input).unwrap_err());
+            let error = format!("{:?}", from_input(Purpose::New, input).unwrap_err());
             assert!(error.contains(expected), "{error}");
             assert!(!error.contains("secret") && !error.contains("секрет"));
         }
@@ -227,6 +266,25 @@ mod tests {
         // Ctrl+C.
         assert_eq!(ask(&[None]).0.unwrap(), None);
         assert_eq!(ask(&[Some("long enough"), None]).0.unwrap(), None);
+    }
+
+    /// Whether it is right tells the backup.
+    #[test]
+    fn an_existing_passphrase_is_only_not_empty() {
+        let read = |input: &str| from_input(Purpose::Existing, input.as_bytes());
+        assert_eq!(*read("short\r\n").unwrap(), "short");
+        assert_eq!(
+            read("\r\n").unwrap_err().to_string(),
+            "no passphrase was given"
+        );
+        let ask = |line: Option<&str>| {
+            let line = line.map(|line| Zeroizing::new(line.to_owned()));
+            ask_once(|_| Ok(line.clone()))
+        };
+        assert_eq!(ask(Some("a\tb")).unwrap().unwrap().as_str(), "a\tb");
+        assert!(ask(Some("")).is_err());
+        // Ctrl+C.
+        assert!(ask(None).unwrap().is_none());
     }
 
     #[test]

@@ -4,7 +4,7 @@ mod exports;
 
 use std::collections::BTreeSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use sk_backup::{
@@ -197,11 +197,7 @@ impl BackupJob {
                 events.clone(),
             )),
         };
-        let elevation: Arc<dyn ElevationBroker> = match &self.elevation {
-            Some(elevation) => Arc::clone(elevation),
-            None if env.is_elevated => Arc::new(AlreadyElevatedBroker),
-            None => Arc::new(ShellRunasBroker::new(&self.data_dir)),
-        };
+        let elevation = broker(self.elevation.as_ref(), &env, &self.data_dir);
         let excludes = self.excludes(&env, &events);
         BackupContext {
             scanner,
@@ -280,9 +276,22 @@ impl BackupJob {
     }
 }
 
+/// `replaced`, or the broker for the rights of this process.
+pub(crate) fn broker(
+    replaced: Option<&Arc<dyn ElevationBroker>>,
+    env: &Environment,
+    data_dir: &Path,
+) -> Arc<dyn ElevationBroker> {
+    match replaced {
+        Some(elevation) => Arc::clone(elevation),
+        None if env.is_elevated => Arc::new(AlreadyElevatedBroker),
+        None => Arc::new(ShellRunasBroker::new(data_dir)),
+    }
+}
+
 /// `env` with what the `Environment` phase of a scan adds to it: launchers for the path
 /// templates, installed programs for the exports `programs` and `checklist`.
-fn enriched(
+pub(crate) fn enriched(
     env: &Environment,
     scanner: &dyn FsScanner,
     registry: &Arc<dyn RegistryReader>,

@@ -11,7 +11,7 @@ use sk_core::env::{
     CloudProvider, CloudRoot, DriveBus, DriveInfo, DriveKind, DriveMedia, Environment,
     InstalledGame, InstalledProgram, KnownFolder, LauncherInfo, OsInfo, ProgramSource, StoreUser,
 };
-use sk_core::events::{BackupPhase, Event, LogLevel, ScanPhase};
+use sk_core::events::{BackupPhase, Event, LogLevel, RestorePhase, ScanPhase};
 use sk_core::model::{IssueSeverity, ScanIssue};
 use sk_core::version::AppInfo;
 
@@ -137,6 +137,9 @@ fn events() -> Vec<Event> {
         },
         Event::BackupPhaseStarted {
             phase: BackupPhase::Files,
+        },
+        Event::RestorePhaseStarted {
+            phase: RestorePhase::Files,
         },
         Event::Log {
             level: LogLevel::Info,

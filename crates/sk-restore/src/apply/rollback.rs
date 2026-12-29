@@ -292,6 +292,7 @@ impl Rollback<'_> {
                 target: Some(target.as_str().to_owned()),
                 message: MessageCleaner::new(env).clean(message),
                 processes: Vec::new(),
+                not_saved_reason: None,
             });
         }
     }

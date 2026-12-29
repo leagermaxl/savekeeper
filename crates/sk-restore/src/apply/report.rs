@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::rollback::RollbackSummary;
 use super::system::results::{DriversResult, ProgramResult, WifiResult};
-use crate::plan::{BlockReason, EntryProblem, ManualProgram};
+use crate::plan::{BlockReason, EntryProblem, ManualProgram, UnsavedReason};
 
 /// Result of [`apply`](crate::apply). Folders of the user in paths are tokens
 /// (`{DOCUMENTS}\…`); the journal has the absolute ones.
@@ -98,8 +98,29 @@ impl RestoreReport {
             code,
             files: 0,
             processes: Vec::new(),
+            not_saved_reason: None,
         });
         self.sort_not_restored();
+    }
+
+    /// Notes an export that the backup was made without.
+    pub(super) fn add_not_saved(&mut self, id: &FindingId, reason: UnsavedReason) {
+        let code = RestoreErrorCode::NotSaved;
+        self.add_not_restored(id, code);
+        for noted in &mut self.not_restored {
+            if noted.finding_id == *id && noted.code == code {
+                noted.not_saved_reason = Some(reason);
+            }
+        }
+        self.add_error(RestoreIssue {
+            code,
+            finding_id: Some(id.clone()),
+            entry: None,
+            target: None,
+            message: reason.message().to_owned(),
+            processes: Vec::new(),
+            not_saved_reason: Some(reason),
+        });
     }
 
     pub(super) fn sort_not_restored(&mut self) {
@@ -280,7 +301,7 @@ pub enum RestoreErrorCode {
     CloudOnly,
     /// A policy of this computer forbids changes of the registry with `reg.exe`.
     RegistryDisabled,
-    /// `reg.exe` cannot be started: it is missing or blocked.
+    /// There is no `reg.exe`.
     RegistryToolMissing,
     /// `reg.exe` has failed; a part of the values may be set.
     RegistryImportFailed,
@@ -349,6 +370,10 @@ pub struct NotRestored {
     pub files: u64,
     /// Names of the programs to close, sorted.
     pub processes: Vec<String>,
+    /// Why the backup does not have it, if `code` is [`RestoreErrorCode::NotSaved`].
+    /// [`UnsavedReason::Unavailable`] is not an error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_saved_reason: Option<UnsavedReason>,
 }
 
 /// One thing that went wrong.
@@ -368,6 +393,9 @@ pub struct RestoreIssue {
     /// Processes that hold the file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub processes: Vec<LockedProcess>,
+    /// As in [`NotRestored::not_saved_reason`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_saved_reason: Option<UnsavedReason>,
 }
 
 /// A link of the backup. It is not made again (§4.3).

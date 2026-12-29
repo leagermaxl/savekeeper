@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use serde::{Deserialize, Serialize};
 use sk_backup::{ExportStatus, FindingStatus, ManifestExport, ManifestTarget};
 use sk_core::model::FindingId;
 
@@ -24,13 +25,15 @@ pub struct UnsavedExport {
 }
 
 /// Why an export is not in the backup.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum UnsavedReason {
     /// The export has failed.
     Failed,
     /// The user did not allow the administrator rights for it.
     ElevationDenied,
-    /// The other computer had nothing to save, or could not do it.
+    /// The other computer had nothing to export, or could not do it. Not an error of the
+    /// restore.
     Unavailable,
     /// Only a part is saved, or the backup was stopped before.
     Incomplete,
@@ -42,7 +45,10 @@ impl UnsavedReason {
         match self {
             Self::Failed => "not in the backup: the export failed",
             Self::ElevationDenied => "not in the backup: administrator rights were not allowed",
-            Self::Unavailable => "not in the backup: there was nothing to export",
+            Self::Unavailable => {
+                "not in the backup: there was nothing to export, or the other computer could not \
+                 do it"
+            }
             Self::Incomplete => "not all of it is in the backup",
         }
     }

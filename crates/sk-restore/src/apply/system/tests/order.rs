@@ -2,6 +2,8 @@
 
 use std::io;
 
+use sk_core::events::{Event, RestorePhase};
+
 use super::*;
 use crate::apply::registry::access::RegAccess;
 use crate::apply::{rollback_files, RestoreContext, RollbackStatus};
@@ -57,6 +59,16 @@ fn pc() -> Pc {
     pc
 }
 
+/// The steps that have begun, by the events.
+fn phases(runner: &Runner<'_>) -> Vec<RestorePhase> {
+    let events = runner.events().into_iter();
+    let phase = |event| match event {
+        Event::RestorePhaseStarted { phase } => Some(phase),
+        _ => None,
+    };
+    events.filter_map(phase).collect()
+}
+
 #[test]
 fn programs_come_first_and_drivers_last() {
     let pc = pc();
@@ -78,6 +90,9 @@ fn programs_come_first_and_drivers_last() {
     let expected = ["list", "winget Git.Git", "file", "registry", "netsh Home"];
     assert_eq!(calls, expected);
     assert_eq!(runner.elevation.tasks().len(), 1);
+    use RestorePhase::{Drivers, Files, Programs, Registry, Wifi};
+    let expected = [Programs, Files, Registry, Wifi, Drivers];
+    assert_eq!(phases(&runner), expected);
     let last = records(&pc, &report).pop().unwrap();
     assert_eq!(last.0, JournalAction::InstallDrivers);
     let steps = &report.steps;
@@ -116,7 +131,11 @@ fn after_a_stop_the_later_steps_are_only_counted() {
     let mut system = FakeSystem::installed(&[]);
     system.cancel_at = Some("Git.Git");
     let system = leak(system);
-    let report = run(&pc, &system, MockBroker::new(), &plan_of(&pc), ALL);
+    let mut runner = Runner::new(&pc);
+    runner.system = &system;
+    runner.cancel = system.cancel.clone();
+    let report = runner.run_steps(&pc.open(), &plan_of(&pc), ALL);
+    assert_eq!(phases(&runner), [RestorePhase::Programs]);
     assert_eq!(system.calls(), ["list", "winget Git.Git"]);
     assert_eq!(report.status, RestoreStatus::Cancelled);
     assert_eq!(report.steps.programs, StepStatus::Cancelled);

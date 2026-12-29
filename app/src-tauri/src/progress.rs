@@ -185,6 +185,7 @@ impl ScanProgress {
             }
             Event::BackupProgress { .. }
             | Event::BackupPhaseStarted { .. }
+            | Event::RestorePhaseStarted { .. }
             | Event::ProgramInstall { .. }
             | Event::Log { .. } => {}
         }

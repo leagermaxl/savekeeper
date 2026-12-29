@@ -290,6 +290,7 @@ impl Rollback<'_> {
                 target: key(record).map(|key| format!(r"HKCU\{key}")),
                 message: MessageCleaner::new(self.ctx.env).clean(&failure.message),
                 processes: Vec::new(),
+                not_saved_reason: None,
             });
         }
     }

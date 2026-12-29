@@ -5,6 +5,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use sk_core::env::KnownFolder;
+use sk_core::events::{Event, RestorePhase};
 use sk_core::path::to_extended;
 use sk_core::win::elevation::{ElevatedOutcome, ElevatedTask, ElevationError};
 use time::OffsetDateTime;
@@ -17,8 +18,8 @@ use super::outcome;
 use super::registry::files::RegFiles;
 use super::registry::RegistryPhase;
 use super::report::{
-    self, FileCounts, RegistryCounts, RestoreErrorCode, RestoreIssue, RestoreReport, RestoreStatus,
-    StepResults, StepStatus,
+    self, FileCounts, RegistryCounts, RestoreErrorCode, RestoreReport, RestoreStatus, StepResults,
+    StepStatus,
 };
 use super::stop::Stop;
 use super::system::drivers::{Given, Prepared};
@@ -120,20 +121,33 @@ impl<'a> Run<'a> {
     /// broker, its result for [`after_elevation`](Self::after_elevation).
     pub fn before_elevation(&mut self, tools: &Tools<'_>) -> Option<ElevatedTask> {
         if self.steps.programs {
+            self.phase(RestorePhase::Programs);
             self.programs(tools);
         }
         if self.steps.files {
+            self.phase(RestorePhase::Files);
             self.files(tools);
         }
         if self.steps.registry {
+            self.phase(RestorePhase::Registry);
             self.registry(tools);
         }
         if self.steps.wifi {
+            self.phase(RestorePhase::Wifi);
             self.wifi(tools);
         }
-        match self.steps.drivers {
-            true => self.prepare_drivers(tools),
-            false => None,
+        if !self.steps.drivers {
+            return None;
+        }
+        self.phase(RestorePhase::Drivers);
+        self.prepare_drivers(tools)
+    }
+
+    /// Reports the start of a step, unless an earlier one has ended the restore.
+    fn phase(&self, phase: RestorePhase) {
+        if self.stop.is_none() {
+            // Nobody listening is not an error.
+            let _ = self.ctx.events.send(Event::RestorePhaseStarted { phase });
         }
     }
 
@@ -155,16 +169,7 @@ impl<'a> Run<'a> {
         let mut is_missing = false;
         for export in unsaved.filter(|e| exporters.contains(&e.exporter_id.as_str())) {
             is_missing = true;
-            let code = RestoreErrorCode::NotSaved;
-            self.report.add_not_restored(&export.finding, code);
-            self.report.add_error(RestoreIssue {
-                code,
-                finding_id: Some(export.finding.clone()),
-                entry: None,
-                target: None,
-                message: export.reason.message().to_owned(),
-                processes: Vec::new(),
-            });
+            self.report.add_not_saved(&export.finding, export.reason);
         }
         is_missing
     }

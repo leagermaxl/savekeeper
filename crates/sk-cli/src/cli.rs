@@ -6,6 +6,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use sk_core::config::BackupFormat;
 use sk_core::model::LlmMode;
 use sk_core::version;
+use sk_restore::ConflictStrategy;
 
 /// SaveKeeper command-line interface for development and debugging.
 #[derive(Debug, Parser)]
@@ -21,6 +22,8 @@ pub(crate) enum Command {
     Scan(ScanArgs),
     /// Back up findings of a saved report.
     Backup(BackupArgs),
+    /// Restore a backup to this computer.
+    Restore(RestoreArgs),
     /// Work with rule files.
     Rules {
         #[command(subcommand)]
@@ -177,6 +180,74 @@ impl From<FormatArg> for BackupFormat {
     }
 }
 
+#[derive(Debug, Args)]
+pub(crate) struct RestoreArgs {
+    /// The backup: `<name>.zip`, `<name>.zip.age` or the folder of a `dir` backup. The passphrase
+    /// of an encrypted one is asked for, or read as one line of UTF-8 from standard input if
+    /// that is not a terminal.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) from: PathBuf,
+    /// Only show what would be restored where. Nothing is changed.
+    #[arg(long)]
+    pub(crate) dry_run: bool,
+    /// What to do with files that exist and are different. It has no effect on the registry:
+    /// values of the backup replace the present ones there.
+    #[arg(long, value_enum, default_value = "skip")]
+    pub(crate) strategy: StrategyArg,
+    /// What to restore, separated by commas. Only files, unless you ask for more.
+    #[arg(
+        long,
+        value_enum,
+        value_delimiter = ',',
+        default_value = "files",
+        value_name = "STEP,..."
+    )]
+    pub(crate) steps: Vec<StepArg>,
+    /// First read the files of the backup that are restored, and those that no step restores, and
+    /// compare them with their hashes. Without it, a file is compared when it is written.
+    #[arg(long)]
+    pub(crate) verify: bool,
+}
+
+/// `--strategy` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum StrategyArg {
+    /// Leave the file that is there.
+    Skip,
+    /// Replace it, and keep the old one in `.savekeeper-restore-backup`.
+    Overwrite,
+    /// Restore the file under another name.
+    Rename,
+    /// Replace the file if the one in the backup is newer, else leave it.
+    Newer,
+}
+
+impl From<StrategyArg> for ConflictStrategy {
+    fn from(arg: StrategyArg) -> Self {
+        match arg {
+            StrategyArg::Skip => ConflictStrategy::Skip,
+            StrategyArg::Overwrite => ConflictStrategy::Overwrite,
+            StrategyArg::Rename => ConflictStrategy::Rename,
+            StrategyArg::Newer => ConflictStrategy::NewerWins,
+        }
+    }
+}
+
+/// `--steps` values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
+pub(crate) enum StepArg {
+    /// Install the programs of the backup with winget, after a question in the console.
+    Programs,
+    /// Files.
+    Files,
+    /// Registry keys of this user.
+    Registry,
+    /// Wi-Fi networks that are not here.
+    Wifi,
+    /// Drivers; Windows asks for administrator rights if the program does not have them.
+    Drivers,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -262,6 +333,42 @@ mod tests {
         assert!(backup(&["--format", "rar"]).is_err());
         assert!(parse(&["backup", "--report", "r.json"]).is_err());
         assert!(parse(&["backup", "--to", "b"]).is_err());
+    }
+
+    #[test]
+    fn restore_arguments() {
+        let restore = |more: &[&str]| -> Result<RestoreArgs, clap::Error> {
+            match parse(&[&["restore", "--from", "b.zip"], more].concat())?.command {
+                Command::Restore(args) => Ok(args),
+                other => panic!("not restore: {other:?}"),
+            }
+        };
+        // Without a wish of the user nothing that exists is changed, and no program is started.
+        let args = restore(&[]).unwrap();
+        assert_eq!(args.from, PathBuf::from("b.zip"));
+        assert_eq!(args.steps, [StepArg::Files]);
+        assert_eq!(args.strategy, StrategyArg::Skip);
+        assert!(!args.dry_run && !args.verify);
+
+        let args = restore(&["--steps", "files,registry", "--dry-run", "--verify"]).unwrap();
+        assert_eq!(args.steps, [StepArg::Files, StepArg::Registry]);
+        assert!(args.dry_run && args.verify);
+        for (value, strategy) in [
+            ("skip", ConflictStrategy::Skip),
+            ("overwrite", ConflictStrategy::Overwrite),
+            ("rename", ConflictStrategy::Rename),
+            ("newer", ConflictStrategy::NewerWins),
+        ] {
+            let args = restore(&["--strategy", value]).unwrap();
+            assert_eq!(ConflictStrategy::from(args.strategy), strategy);
+        }
+
+        assert!(parse(&["restore"]).is_err());
+        assert!(restore(&["--steps", ""]).is_err());
+        assert!(restore(&["--steps", "all"]).is_err());
+        // The passphrase is never an argument.
+        assert!(restore(&["--passphrase", "secret"]).is_err());
+        assert!(restore(&["secret"]).is_err());
     }
 
     #[test]

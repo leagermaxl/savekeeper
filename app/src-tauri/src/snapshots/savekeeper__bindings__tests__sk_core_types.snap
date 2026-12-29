@@ -400,6 +400,10 @@ current: string | null } |
 { type: "backup_phase_started"; 
 /**  The phase. */
 phase: BackupPhase } | 
+/**  A step of a restore began (SPEC-13 FR-13-13); steps that are not run have no event. */
+{ type: "restore_phase_started"; 
+/**  The step. */
+phase: RestorePhase } | 
 /**  A program of the backup got to another stage of its installation (SPEC-13 §4.5). */
 { type: "program_install"; 
 /**  `PackageIdentifier` of winget. */
@@ -873,6 +877,19 @@ export type RegHive =
 "hkcu" | 
 /**  `HKEY_LOCAL_MACHINE`; read only, for reference (Uninstall keys etc.). */
 "hklm";
+
+/**  Steps of a restore, in their order (SPEC-13 FR-13-13). */
+export type RestorePhase = 
+/**  Programs. */
+"programs" | 
+/**  Files. */
+"files" | 
+/**  Registry keys. */
+"registry" | 
+/**  Wi-Fi networks. */
+"wifi" | 
+/**  Drivers. */
+"drivers";
 
 /**  `scan` section. */
 export type ScanConfig = {

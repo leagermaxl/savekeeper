@@ -26,6 +26,7 @@ pub const GRAPH: &[(&str, &[&str])] = &[
             "sk-llm",
             "sk-score",
             "sk-backup",
+            "sk-restore",
         ],
     ),
     ("sk-cli", &["sk-engine"]),
@@ -89,6 +90,7 @@ mod tests {
         assert!(reachable("sk-backup", "sk-system"));
         assert!(reachable("sk-cli", "sk-core"));
         assert!(reachable("savekeeper-app", "sk-llm"));
+        assert!(reachable("sk-cli", "sk-restore"));
     }
 
     #[test]

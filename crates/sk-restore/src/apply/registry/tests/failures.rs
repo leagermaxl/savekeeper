@@ -54,7 +54,8 @@ fn errors_of_reg_exe_have_codes() {
         code: 1,
         stderr: String::new(),
     };
-    let missing = || ExportError::Io(std::io::ErrorKind::NotFound.into());
+    let missing = || ExportError::Io(ErrorKind::NotFound.into());
+    let broken_pipe = || ExportError::Io(ErrorKind::BrokenPipe.into());
     let (yes, no) = (JournalStatus::Failed, JournalStatus::Pending);
     for (mode, code, status) in [
         (
@@ -64,6 +65,7 @@ fn errors_of_reg_exe_have_codes() {
         ),
         (Mode::Refuses(missing), Code::RegistryToolMissing, yes),
         (Mode::Fails(failed), Code::RegistryImportFailed, no),
+        (Mode::Fails(broken_pipe), Code::RegistryImportFailed, no),
         (
             Mode::Fails(|| ExportError::Timeout),
             Code::RegistryTimeout,

@@ -306,6 +306,7 @@ impl RegistryPhase<'_> {
             target: Some(display(finding)),
             message: MessageCleaner::new(self.ctx.env).clean(&failure.message),
             processes: Vec::new(),
+            not_saved_reason: None,
         });
         self.add_not_restored(finding, code, processes);
     }
@@ -321,6 +322,7 @@ impl RegistryPhase<'_> {
             code,
             files: 0,
             processes,
+            not_saved_reason: None,
         });
     }
 

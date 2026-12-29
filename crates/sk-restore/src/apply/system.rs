@@ -102,6 +102,7 @@ impl Step<'_> {
             target: Some(item.target.to_owned()),
             message: MessageCleaner::new(self.ctx.env).clean(message),
             processes: Vec::new(),
+            not_saved_reason: None,
         });
     }
 }

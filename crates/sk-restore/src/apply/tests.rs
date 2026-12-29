@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 use sk_core::env::KnownFolder;
-use sk_core::events::Event;
+use sk_core::events::{Event, RestorePhase};
 use sk_core::model::FindingId;
 use sk_core::path::to_extended;
 use sk_core::win::elevation::MockBroker;

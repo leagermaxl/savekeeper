@@ -5,7 +5,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use indicatif::{HumanBytes, ProgressBar, ProgressStyle};
-use sk_core::events::{BackupPhase, Event, LogLevel, ScanPhase};
+use sk_core::events::{BackupPhase, Event, InstallStage, LogLevel, RestorePhase, ScanPhase};
 use sk_core::model::{IssueSeverity, ScanIssue};
 use sk_core::CancellationToken;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -58,15 +58,23 @@ impl Progress {
                 self.bar.set_prefix(backup_phase_name(phase));
                 self.bar.set_message("");
             }
-            Event::PhaseFinished { .. }
-            | Event::FindingsAdded { .. }
-            | Event::ProgramInstall { .. } => {}
+            Event::RestorePhaseStarted { phase } => self.phase(restore_phase_name(phase)),
+            Event::ProgramInstall { id, stage } => {
+                self.bar.set_message(format!("{id}: {}", stage_name(stage)));
+            }
+            Event::PhaseFinished { .. } | Event::FindingsAdded { .. } => {}
         }
+    }
+
+    /// Shows what is done now.
+    pub(crate) fn phase(&self, name: &'static str) {
+        self.bar.set_prefix(name);
+        self.bar.set_message("");
     }
 
     /// Prints a line above the spinner, also when the spinner is hidden.
     pub(crate) fn print(&self, line: &str) {
-        self.bar.suspend(|| eprintln!("{line}"));
+        self.bar.suspend(|| crate::say::err(line));
     }
 
     pub(crate) fn finish(&self) {
@@ -122,6 +130,28 @@ fn backup_phase_name(phase: BackupPhase) -> &'static str {
         BackupPhase::Encrypt => "encrypt",
         BackupPhase::CheckEncrypted => "check encrypted",
         BackupPhase::Finish => "finish",
+    }
+}
+
+fn restore_phase_name(phase: RestorePhase) -> &'static str {
+    match phase {
+        RestorePhase::Programs => "programs",
+        RestorePhase::Files => "files",
+        RestorePhase::Registry => "registry",
+        RestorePhase::Wifi => "wifi",
+        RestorePhase::Drivers => "drivers",
+    }
+}
+
+fn stage_name(stage: InstallStage) -> &'static str {
+    match stage {
+        InstallStage::Started => "started",
+        InstallStage::Found => "found",
+        InstallStage::Downloading => "downloading",
+        InstallStage::Installing => "installing",
+        InstallStage::Installed => "installed",
+        InstallStage::AlreadyInstalled => "already installed",
+        InstallStage::Failed => "failed",
     }
 }
 
@@ -205,6 +235,25 @@ mod tests {
             phase: BackupPhase::Finish,
         });
         assert_eq!(progress.bar.prefix(), "finish");
+        assert_eq!(progress.bar.message(), "");
+    }
+
+    #[test]
+    fn restore_phase_is_shown_with_its_programs() {
+        let progress = Progress::new();
+        progress.handle(Event::RestorePhaseStarted {
+            phase: RestorePhase::Programs,
+        });
+        progress.handle(Event::ProgramInstall {
+            id: "Git.Git".to_owned(),
+            stage: InstallStage::Downloading,
+        });
+        assert_eq!(progress.bar.prefix(), "programs");
+        assert_eq!(progress.bar.message(), "Git.Git: downloading");
+        progress.handle(Event::RestorePhaseStarted {
+            phase: RestorePhase::Files,
+        });
+        assert_eq!(progress.bar.prefix(), "files");
         assert_eq!(progress.bar.message(), "");
     }
 
