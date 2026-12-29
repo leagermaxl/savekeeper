@@ -104,15 +104,28 @@ pub enum OpenTarget {
         /// As the estimate has it.
         path: String,
     },
+    /// `LICENSE` next to the program.
+    License,
+    /// `THIRD_PARTY_LICENSES.html` next to the program, in the browser.
+    ThirdPartyLicenses,
+    /// A web page in the browser. A link without an address is refused with `unknown_link`.
+    Link {
+        /// Its name: the addresses are known only here.
+        link: AppLink,
+    },
 }
 
-/// Shows a file or a folder of the program, or a finding, in Explorer.
+/// Shows a file or a folder of the program, a finding or a known web page.
 #[tauri::command]
 #[specta::specta]
 pub async fn open_path(state: State<'_, AppState>, target: OpenTarget) -> Result<(), CmdError> {
     let shown = async {
         let data = || state.data_dir.as_ref().map_err(CmdError::clone);
         let missing = || CmdError::new("file_missing");
+        let next_to_program = |name: &str| {
+            let dir = state.program_dir.as_ref().ok_or_else(missing)?;
+            Ok::<_, CmdError>(dir.join(name))
+        };
         let place = match target {
             OpenTarget::Finding { id } => Place::File(finding_path(&state, &id)?),
             OpenTarget::DataDir => Place::data(data()?),
@@ -133,6 +146,14 @@ pub async fn open_path(state: State<'_, AppState>, target: OpenTarget) -> Result
             OpenTarget::StalePartial { path } => {
                 let known = state.leftovers.find(&path);
                 Place::File(known.ok_or_else(|| CmdError::new("unknown_partial"))?)
+            }
+            OpenTarget::License => Place::Text(next_to_program("LICENSE")?),
+            OpenTarget::ThirdPartyLicenses => {
+                Place::Document(next_to_program("THIRD_PARTY_LICENSES.html")?)
+            }
+            OpenTarget::Link { link } => {
+                let address = link.address();
+                Place::Page(address.ok_or_else(|| CmdError::new("unknown_link"))?)
             }
         };
         let explorer = Arc::clone(&state.explorer);

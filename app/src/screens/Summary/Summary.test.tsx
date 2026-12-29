@@ -222,3 +222,15 @@ describe("the way out", () => {
     expect(sessionStorage.getItem("backup")).not.toContain(BACKUP);
   });
 });
+
+/** The taskbar icon is red until the user leaves the screen (SPEC-11 §4.18). */
+test.each<[Partial<BackupResultDto>, number]>([
+  [{ outcome: "failed", error: failure("backup_drive_gone") }, 1],
+  [{}, 0],
+])("after %j the taskbar forgets %d errors", async (more, times) => {
+  const calls = await summary(more);
+  const forgotten = () => calls.filter(([name]) => name === "clear_taskbar_error").length;
+  expect(forgotten()).toBe(0);
+  await press("К результатам");
+  expect(forgotten()).toBe(times);
+});

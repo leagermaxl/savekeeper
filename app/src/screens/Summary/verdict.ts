@@ -16,3 +16,8 @@ export function hasBackup(outcome: BackupOutcome): boolean {
 export function isReady(outcome: BackupOutcome): boolean {
   return outcome === "complete" || outcome === "with_issues";
 }
+
+/** The taskbar icon shows it as an error, the same as `Jobs::end` in Rust. */
+export function isError({ outcome, error }: BackupResultDto): boolean {
+  return error !== null || outcome === "verify_failed";
+}

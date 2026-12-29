@@ -14,7 +14,7 @@ pub mod scan;
 pub mod test_page;
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
@@ -25,9 +25,11 @@ use specta::Type;
 use tokio::sync::{oneshot, Notify};
 use uuid::Uuid;
 
-use crate::backup_result::{BackupEnded, BackupResultDto};
+use crate::backup_result::{BackupEnded, BackupOutcome, BackupResultDto};
+use crate::closing::{CloseKind, Unfinished};
 use crate::error::CmdError;
-use crate::progress::{ScanProgress, ScanProgressDto};
+use crate::progress::{ScanProgress, ScanProgressDto, ScanRunState};
+use crate::taskbar::{Look, Share};
 
 pub use bridge::{start, JobContext, JobError, JobSpec};
 use locked::Waiting;
@@ -78,6 +80,8 @@ struct JobHandle {
     changed: Arc<Notify>,
     /// Only for scans.
     progress: Option<ScanProgress>,
+    /// Only for backups.
+    share: Share,
     /// A backup that waits for the user.
     waiting: Option<Waiting>,
     /// How the backup ended. It stays until the next one: the page may be reloaded.
@@ -111,6 +115,9 @@ pub struct Jobs {
     scans: AtomicU64,
     /// Number of living [`Deletion`]s. It grows only under the lock of `jobs`.
     deletions: Arc<AtomicUsize>,
+    /// The last scan or backup has failed, and the user is still looking at the error. It is
+    /// used only under the lock of `jobs`.
+    error: AtomicBool,
 }
 
 impl Jobs {
@@ -152,12 +159,16 @@ impl Jobs {
             ended: CancellationToken::new(),
             changed: Arc::clone(&begun.changed),
             progress,
+            share: Share::default(),
             waiting: None,
             result: None,
         };
         jobs.insert(begun.id, handle);
         if kind == JobKind::Scan {
             self.scans.fetch_add(1, Ordering::Relaxed);
+        }
+        if matches!(kind, JobKind::Scan | JobKind::Backup) {
+            self.error.store(false, Ordering::Relaxed);
         }
         Ok(begun)
     }
@@ -175,6 +186,78 @@ impl Jobs {
         job.waiting = None;
         job.cancel.cancel();
         job.changed.notify_one();
+    }
+
+    /// Asks all jobs to stop. Returns what is cancelled at their ends.
+    pub fn cancel_all(&self) -> Vec<CancellationToken> {
+        let running: Vec<_> = self
+            .lock()
+            .iter()
+            .filter(|(_, job)| !job.ended.is_cancelled())
+            .map(|(id, job)| (*id, job.ended.clone()))
+            .collect();
+        running
+            .into_iter()
+            .map(|(id, ended)| {
+                self.cancel(id);
+                ended
+            })
+            .collect()
+    }
+
+    /// The running job that the window must not be closed without a question about: the backup
+    /// if there are two.
+    pub fn unfinished(&self) -> Option<Unfinished> {
+        let jobs = self.lock();
+        [
+            (JobKind::Backup, CloseKind::Backup),
+            (JobKind::Scan, CloseKind::Scan),
+        ]
+        .into_iter()
+        .find_map(|(wanted, kind)| {
+            let (id, job) = jobs
+                .iter()
+                .find(|(_, job)| job.kind == wanted && !job.ended.is_cancelled())?;
+            Some(Unfinished {
+                job: *id,
+                kind,
+                ended: job.ended.clone(),
+            })
+        })
+    }
+
+    /// What the taskbar icon has to show; about the backup if a scan is running too.
+    pub fn look(&self) -> Look {
+        let jobs = self.lock();
+        let running = |kind| {
+            jobs.values()
+                .find(|job| job.kind == kind && !job.ended.is_cancelled())
+        };
+        if let Some(backup) = running(JobKind::Backup) {
+            return match (&backup.waiting, backup.share.percent()) {
+                (Some(_), percent) => Look::Paused(percent.unwrap_or(100)),
+                (None, Some(percent)) => Look::Share(percent),
+                (None, None) => Look::None,
+            };
+        }
+        if let Some(scan) = running(JobKind::Scan) {
+            let state = scan.progress.as_ref().map(ScanProgress::state);
+            return match state {
+                Some(ScanRunState::WaitingCloud) => Look::Paused(100),
+                _ => Look::Busy,
+            };
+        }
+        if self.error.load(Ordering::Relaxed) {
+            Look::Error
+        } else {
+            Look::None
+        }
+    }
+
+    /// The user has left the screen with the error.
+    pub fn forget_error(&self) {
+        let _jobs = self.lock();
+        self.error.store(false, Ordering::Relaxed);
     }
 
     /// The question about the cloud of the scan `id` appeared (`open`) or was answered
@@ -228,11 +311,12 @@ impl Jobs {
 
     /// The backup `id` cannot read the files of `apps` and waits. The answer never comes if the
     /// backup is cancelled.
-    fn wait_for_answer(&self, id: JobId, apps: Vec<LockedAppDto>) -> oneshot::Receiver<Answer> {
+    pub fn wait_for_answer(&self, id: JobId, apps: Vec<LockedAppDto>) -> oneshot::Receiver<Answer> {
         let (answer, receiver) = oneshot::channel();
         let mut jobs = self.lock();
         if let Some(job) = jobs.get_mut(&id).filter(|job| !job.cancel.is_cancelled()) {
             job.waiting = Some(Waiting { apps, answer });
+            job.changed.notify_one();
         }
         receiver
     }
@@ -246,7 +330,10 @@ impl Jobs {
 
     /// The backup goes on, or `not_waiting`: only the first answer counts.
     pub fn answer(&self, id: JobId, answer: Answer) -> Result<(), CmdError> {
-        let waiting = self.lock().get_mut(&id).and_then(|job| job.waiting.take());
+        let waiting = self.lock().get_mut(&id).and_then(|job| {
+            job.changed.notify_one();
+            job.waiting.take()
+        });
         waiting
             .and_then(|waiting| waiting.answer.send(answer).ok())
             .ok_or_else(|| CmdError::new("not_waiting"))
@@ -287,12 +374,11 @@ impl Jobs {
 
     /// Takes an event of the job into its progress.
     fn apply(&self, id: JobId, event: &Event, now: Instant) {
-        if let Some(progress) = self
-            .lock()
-            .get_mut(&id)
-            .and_then(|job| job.progress.as_mut())
-        {
-            progress.apply(event, now);
+        if let Some(job) = self.lock().get_mut(&id) {
+            job.share.apply(event);
+            if let Some(progress) = &mut job.progress {
+                progress.apply(event, now);
+            }
         }
     }
 
@@ -311,6 +397,12 @@ impl Jobs {
             return false;
         };
         job.ended.cancel();
+        let broken = |ended: &BackupEnded| ended.dto.outcome == BackupOutcome::VerifyFailed;
+        if job.result.as_ref().is_some_and(broken)
+            || error.is_some() && matches!(job.kind, JobKind::Scan | JobKind::Backup)
+        {
+            self.error.store(true, Ordering::Relaxed);
+        }
         if job.kind == JobKind::Backup {
             job.waiting = None;
             // It has always one, whatever has crashed.

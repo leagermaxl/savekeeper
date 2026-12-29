@@ -6,6 +6,7 @@ import { queryClient } from "./api/queries";
 import { useAddFolderStore } from "./store/add-folder";
 import { useAppStore } from "./store/app";
 import { useBackupStore } from "./store/backup";
+import { useCloseStore } from "./store/close";
 import { useJobStore } from "./store/job";
 import { useManifestStore } from "./store/manifest";
 import { useJournalStore } from "./store/journal";
@@ -17,6 +18,7 @@ beforeEach(() => {
   useAddFolderStore.setState(useAddFolderStore.getInitialState(), true);
   useAppStore.setState(useAppStore.getInitialState(), true);
   useBackupStore.setState(useBackupStore.getInitialState(), true);
+  useCloseStore.setState(useCloseStore.getInitialState(), true);
   useJobStore.setState(useJobStore.getInitialState(), true);
   useJournalStore.setState(useJournalStore.getInitialState(), true);
   useManifestStore.setState(useManifestStore.getInitialState(), true);

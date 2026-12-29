@@ -1,6 +1,7 @@
 import { commands, events } from "../bindings";
 import { useAddFolderStore } from "../store/add-folder";
 import { useBackupStore } from "../store/backup";
+import { useCloseStore } from "../store/close";
 import { useJobStore } from "../store/job";
 import { useJournalStore } from "../store/journal";
 import { useManifestStore } from "../store/manifest";
@@ -43,6 +44,7 @@ export function listenToJobs(): () => void {
       backup.finish(payload);
       useManifestStore.getState().finish(payload);
       useAddFolderStore.getState().finish(payload);
+      useCloseStore.getState().finish(payload);
     }),
     events.skUserFinding.listen(({ payload: { outcome } }) => {
       takeUserFinding(outcome);
@@ -51,6 +53,9 @@ export function listenToJobs(): () => void {
       useManifestStore.getState().takeOutcome(payload);
       // Another number of games or another time of the last check.
       void queryClient.invalidateQueries(manifestInfoQuery);
+    }),
+    events.skCloseRequested.listen(({ payload }) => {
+      useCloseStore.getState().ask(payload);
     }),
     events.skJournalChanged.listen(({ payload }) => {
       useJournalStore.getState().takeChange(payload);

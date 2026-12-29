@@ -9,11 +9,12 @@ import { PathText } from "../../components/PathText";
 import { ScreenLayout } from "../../components/ScreenLayout";
 import { Warning } from "../../components/Warning";
 import { formatBytes } from "../../lib/format";
+import { useTaskbarError } from "../../lib/taskbar";
 import { useAppStore } from "../../store/app";
 import { useBackupStore } from "../../store/backup";
 import { useJournalStore } from "../../store/journal";
 import { NotSaved } from "./NotSaved";
-import { hasBackup, isReady, verdict } from "./verdict";
+import { hasBackup, isError, isReady, verdict } from "./verdict";
 
 /** How the backup ended (SPEC-11 §4.14). */
 export function Summary() {
@@ -21,6 +22,7 @@ export function Summary() {
   const backup = useBackupStore((state) => state.backup);
   const result = backup?.result;
   const { go } = useAppStore.getState();
+  useTaskbarError(result !== undefined && isError(result));
   // Nobody comes here without a result, but the way out must be there.
   const retry = result !== undefined && !hasBackup(result.outcome);
   const title = result ? t(`screen.summary.verdict.${verdict(result)}`) : t("screen.summary.title");

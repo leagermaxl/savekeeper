@@ -2,19 +2,66 @@
 
 use std::process::ExitCode;
 
+use sk_core::win::dialog::{self, Icon};
+use sk_core::win::single_instance::{self, SingleInstanceError};
 use tauri::{AppHandle, Builder, Context, Manager, RunEvent, Runtime};
 use tauri_specta::{collect_commands, collect_events};
 
 use crate::state::AppState;
+use crate::webview2::Lang;
 use crate::{commands, events, journal, progress, window};
 
 /// Opens the main window and runs until it is closed. Returns, unlike `App::run`: the log
-/// must still get its last lines.
-pub fn run() -> tauri::Result<ExitCode> {
-    let code = configure(Builder::default(), AppState::load())
-        .build(context())?
-        .run_return(on_run_event);
+/// must still get its last lines. `windows` is the language of Windows.
+///
+/// If the window of the program is already open, it comes to the front, and this process ends
+/// inside `build`. If only the command line is at work, there is no window to show.
+pub fn run(windows: Lang) -> tauri::Result<ExitCode> {
+    let state = AppState::load();
+    let lang = Lang::chosen(state.config().ui.language, windows);
+    let app = configure(only_one(Builder::default(), &state), state).build(context())?;
+    match single_instance::acquire() {
+        // Until the end of the program.
+        Ok(guard) => {
+            app.manage(guard);
+        }
+        Err(SingleInstanceError::AlreadyRunning) => {
+            tracing::error!("SaveKeeper is already running without a window");
+            if let Err(error) = dialog::message("SaveKeeper", running_text(lang), Icon::Error) {
+                tracing::error!(%error, "the dialog about the other program failed");
+            }
+            return Ok(ExitCode::FAILURE);
+        }
+        // Nobody else is known to be running, and the user needs the program.
+        Err(error) => tracing::error!(%error, "no lock against a second instance"),
+    }
+    let code = app.run_return(on_run_event);
     Ok(u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from))
+}
+
+/// The plugins of the real program only: they look for its other instance and keep the place of
+/// its window. The first one must be the first of all.
+fn only_one<R: Runtime>(builder: Builder<R>, state: &AppState) -> Builder<R> {
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        window::activate(app);
+    }));
+    match window::keep_place(state.data_dir.as_ref().ok()) {
+        Some(plugin) => builder.plugin(plugin),
+        None => builder,
+    }
+}
+
+fn running_text(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Ru => {
+            "SaveKeeper уже работает: например, идёт бэкап из командной строки. Дождитесь его \
+             окончания и запустите программу снова."
+        }
+        Lang::En => {
+            "SaveKeeper is already running, for example a backup from the command line. Wait for \
+             it to finish and start the program again."
+        }
+    }
 }
 
 /// The program ends, however it was closed: the last changes of the selection are not in
@@ -67,11 +114,15 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             commands::system::get_environment,
             commands::system::list_drives,
             commands::system::open_path,
+            commands::window::clear_taskbar_error::<tauri::Wry>,
+            commands::window::close_request_shown,
+            commands::window::confirm_close::<tauri::Wry>,
             commands::window::show_window::<tauri::Wry>,
         ])
         .events(collect_events![
             events::BackupFinished,
             events::BackupLocked,
+            events::CloseRequested,
             events::JobFinished,
             progress::ScanProgressDto,
             events::JobEvent,

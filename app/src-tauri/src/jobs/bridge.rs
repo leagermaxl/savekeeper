@@ -119,6 +119,7 @@ impl<R: Runtime> Bridge<R> {
         let mut feed = Feed::default();
         let result = loop {
             let wake = self.show_progress(&mut feed);
+            crate::taskbar::update(&self.app);
             tokio::select! {
                 result = &mut work => break result,
                 Some(event) = events.recv() => self.relay(event),
@@ -153,6 +154,7 @@ impl<R: Runtime> Bridge<R> {
             outcome,
             error,
         });
+        crate::taskbar::update(&self.app);
         if matches!(self.kind, JobKind::Scan | JobKind::Backup) && outcome != JobOutcome::Cancelled
         {
             crate::window::attract_attention(&self.app);

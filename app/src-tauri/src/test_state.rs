@@ -23,6 +23,7 @@ pub fn state(dir: &Path) -> AppState {
         portable: true,
     };
     AppState {
+        program_dir: Some(dir.join("program")),
         env: OnceCell::new_with(Some(Arc::new(Environment::fake(&dir.join("pc"))))),
         secrets: |_| Box::new(EnvStore::new()),
         key_state: |_| ApiKeyState::None,

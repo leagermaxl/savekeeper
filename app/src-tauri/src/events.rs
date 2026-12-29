@@ -8,6 +8,7 @@ use specta::Type;
 use tauri_specta::Event;
 
 use crate::backup_result::BackupResultDto;
+use crate::closing::CloseKind;
 use crate::error::CmdError;
 use crate::jobs::{JobId, JobKind, LockedAppDto, LockedRetryDto};
 
@@ -132,6 +133,15 @@ impl From<sk_engine::UserFindingOutcome> for UserFindingOutcome {
             Outcome::AlreadyIncluded { parent } => Self::AlreadyIncluded { parent },
         }
     }
+}
+
+/// `sk://close-requested`: the user closes the window while a job is running. The page shows the
+/// question and answers with `close_request_shown`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type, Event)]
+#[tauri_specta(event_name = "sk://close-requested")]
+pub struct CloseRequested {
+    /// What would be stopped.
+    pub kind: CloseKind,
 }
 
 /// `sk://journal-changed`: there is something new in the Journal, at most twice a second. The

@@ -1,6 +1,7 @@
 //! WebView2 is looked for before the window is created, and native dialogs tell about the
 //! problems: without it there is no page to show them (SPEC-14 §4.3).
 
+use sk_core::config::UiLanguage;
 use sk_core::win::dialog::{self, Icon};
 
 /// Evergreen Bootstrapper of Microsoft (SPEC-14 FR-14-03).
@@ -30,7 +31,7 @@ pub struct Missing {
     pub reason: String,
 }
 
-/// Language of the dialogs: the page and its texts are not there yet.
+/// Language of the native dialogs: the page and its texts are not there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lang {
     /// Russian.
@@ -47,6 +48,15 @@ impl Lang {
             Self::Ru
         } else {
             Self::En
+        }
+    }
+
+    /// The language of the settings; `windows` is the one of Windows.
+    pub fn chosen(setting: UiLanguage, windows: Self) -> Self {
+        match setting {
+            UiLanguage::Auto => windows,
+            UiLanguage::Ru => Self::Ru,
+            UiLanguage::En => Self::En,
         }
     }
 }
@@ -179,6 +189,11 @@ mod tests {
             ("", Lang::En),
         ] {
             assert_eq!(Lang::new(windows), lang, "{windows}");
+        }
+        for windows in [Lang::Ru, Lang::En] {
+            assert_eq!(Lang::chosen(UiLanguage::Auto, windows), windows);
+            assert_eq!(Lang::chosen(UiLanguage::Ru, windows), Lang::Ru);
+            assert_eq!(Lang::chosen(UiLanguage::En, windows), Lang::En);
         }
     }
 

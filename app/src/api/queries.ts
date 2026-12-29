@@ -34,6 +34,12 @@ export const startInfoQuery = queryOptions({
   queryFn: () => commands.getStartInfo(),
 });
 
+/** Version and links of the program. */
+export const appInfoQuery = queryOptions({
+  queryKey: ["app-info"],
+  queryFn: () => commands.appInfo(),
+});
+
 export const configQuery = queryOptions({
   queryKey: ["config"],
   queryFn: () => commands.getConfig(),

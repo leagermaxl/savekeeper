@@ -42,6 +42,8 @@ sk-system.workspace = true
 specta.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
+tauri-plugin-single-instance.workspace = true
+tauri-plugin-window-state.workspace = true
 tauri-specta.workspace = true
 # `local-offset`: the default name of a backup.
 time = { workspace = true, features = ["local-offset"] }

@@ -716,8 +716,55 @@
     "ai_settings": "AI settings",
     "search_settings": "Search settings"
   },
+  "close": {
+    "scan_title": "Close the app and stop the scan?",
+    "scan_text": "What was found will not be saved.",
+    "backup_title": "Close the app and stop the backup?",
+    "backup_text": "The backup is not finished. What has been written will be deleted.",
+    "keep_scan": "Keep scanning",
+    "keep_backup": "Keep backing up",
+    "close": "Stop and close"
+  },
   "about": {
-    "title": "About"
+    "title": "About",
+    "slogan": "Save what matters. The rest grows back.",
+    "build": "Build {{hash}}, {{date}}",
+    "build_no_hash": "Build of {{date}}",
+    "build_dirty": ", modified",
+    "copy_version": "Copy version",
+    "data_heading": "What the app does with your data",
+    "data_read": "Scans and backups only read your files. No analytics or tracking.",
+    "net_lead": "The app goes online only for this:",
+    "settings_failed": "Couldn't read the settings",
+    "net": {
+      "games": "Game save database",
+      "ai": "AI analysis",
+      "weekly_download": "once a week, download",
+      "days_download_one": "every day, download",
+      "days_download_other": "every {{count, number}} days, download",
+      "hours_download_one": "every hour, download",
+      "hours_download_other": "every {{count, number}} hours, download",
+      "scan_download": "before every scan, download",
+      "manual": "only when you ask",
+      "ai_off": "off",
+      "ai_local": "on this PC, offline",
+      "ai_ask": "sends folder and file names after you allow it",
+      "ai_no_ask": "sends folder and file names"
+    },
+    "never_sent": "Your user name, computer name and file contents are never sent.",
+    "peek_sent": "Your user name and computer name are never sent. The beginning of small text files is sent to AI.",
+    "winget_note": "winget (part of Windows) lists apps during a backup and installs them during a restore. It contacts Microsoft and app vendors' servers.",
+    "change": "Change in Settings",
+    "licenses_heading": "Licenses",
+    "mit": "SaveKeeper is open source under the MIT License.",
+    "open_mit": "MIT License",
+    "open_third_party": "Third-party licenses",
+    "file_missing": "The file was not found next to the app",
+    "browser_failed": "Couldn't open the browser. Address: {{url}}",
+    "link_ludusavi": "Ludusavi Manifest license",
+    "link_pcgw": "PCGamingWiki data license",
+    "project": "Project page",
+    "bug": "Found a bug? Open the journal"
   },
   "restore": {
     "title": "Restore"

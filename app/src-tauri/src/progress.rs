@@ -229,7 +229,8 @@ impl ScanProgress {
         (!left.is_zero()).then(|| now + left)
     }
 
-    fn state(&self) -> ScanRunState {
+    /// What the scan is doing as a whole.
+    pub fn state(&self) -> ScanRunState {
         if let Some((error, _)) = &self.failed {
             ScanRunState::Failed {
                 error: error.clone(),

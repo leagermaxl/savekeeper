@@ -3,6 +3,7 @@ import { useEffect } from "react";
 
 import { listenToJobs } from "./api/events";
 import { queryClient } from "./api/queries";
+import { CloseQuestion } from "./components/CloseQuestion";
 import { Toast } from "./components/Toast";
 import { SCREENS } from "./screens";
 import { useAppStore } from "./store/app";
@@ -16,6 +17,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <Current key={screen} />
       <Toast />
+      <CloseQuestion />
     </QueryClientProvider>
   );
 }

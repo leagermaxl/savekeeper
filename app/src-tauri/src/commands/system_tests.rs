@@ -116,3 +116,44 @@ fn explorer_shows_a_finding_of_the_open_report() {
     }
     assert_eq!(*shown.lock().unwrap(), [Place::File(folder)]);
 }
+
+/// Only files next to the program and addresses of the program (SPEC-11 §4.19).
+#[test]
+fn licenses_and_pages_are_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let (page, shown) = page(dir.path());
+    let open = |target: serde_json::Value| {
+        let target = serde_json::from_value(target).unwrap();
+        block_on(open_path(page.state(), target)).map_err(|error| (error.code, error.journal_id))
+    };
+    let program = dir.path().join("program");
+    let files = [
+        ("license", "LICENSE"),
+        ("third_party_licenses", "THIRD_PARTY_LICENSES.html"),
+    ];
+    for (kind, _) in files {
+        // An expected refusal: it is not in the Journal.
+        let missing = Err(("file_missing".to_owned(), None));
+        assert_eq!(open(json!({ "kind": kind })), missing);
+    }
+    std::fs::create_dir(&program).unwrap();
+    for (kind, name) in files {
+        std::fs::write(program.join(name), "MIT").unwrap();
+        assert_eq!(open(json!({ "kind": kind })), Ok(()));
+    }
+    let link = |link: &str| json!({ "kind": "link", "link": link });
+    assert_eq!(open(link("ludusavi_license")), Ok(()));
+    let manifest = AppLink::LudusaviLicense.address().unwrap();
+    let places = [
+        Place::Text(program.join("LICENSE")),
+        Place::Document(program.join("THIRD_PARTY_LICENSES.html")),
+        Place::Page(manifest),
+    ];
+    assert_eq!(*shown.lock().unwrap(), places);
+
+    if env!("CARGO_PKG_REPOSITORY").is_empty() {
+        assert_eq!(open(link("project")).unwrap_err().0, "unknown_link");
+    }
+    let address = link("https://example.com");
+    assert!(serde_json::from_value::<OpenTarget>(address).is_err());
+}

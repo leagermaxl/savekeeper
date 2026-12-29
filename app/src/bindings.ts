@@ -176,8 +176,23 @@ export const commands = {
 	 *  the window, an external disk may have been plugged in.
 	 */
 	listDrives: () => __TAURI_INVOKE<DriveInfo[]>("list_drives"),
-	/**  Shows a file or a folder of the program, or a finding, in Explorer. */
+	/**  Shows a file or a folder of the program, a finding or a known web page. */
 	openPath: (target: OpenTarget) => __TAURI_INVOKE<null>("open_path", { target }),
+	/**
+	 *  The user has left the screen with the error of a scan or a backup: the taskbar icon forgets
+	 *  it (SPEC-11 §4.18).
+	 */
+	clearTaskbarError: () => __TAURI_INVOKE<null>("clear_taskbar_error"),
+	/**
+	 *  The page shows the question of `sk://close-requested`. Without this answer a system dialog
+	 *  asks (SPEC-11 §4.18).
+	 */
+	closeRequestShown: () => __TAURI_INVOKE<null>("close_request_shown"),
+	/**
+	 *  The user agrees to stop the job: stops it, waits for its end for up to 2 seconds and ends the
+	 *  program. Does nothing without a question, or if the job is over by now.
+	 */
+	confirmClose: () => __TAURI_INVOKE<null>("confirm_close"),
 	/**
 	 *  Shows the window, which starts hidden: the page calls it after its first paint
 	 *  (SPEC-11 §4.11). A failure is only logged: a hidden page has nobody to tell about it.
@@ -189,6 +204,7 @@ export const commands = {
 export const events = {
 	skBackupFinished: makeEvent<BackupFinished>("sk://backup-finished"),
 	skBackupLocked: makeEvent<BackupLocked>("sk://backup-locked"),
+	skCloseRequested: makeEvent<CloseRequested>("sk://close-requested"),
 	skEvent: makeEvent<JobEvent>("sk://event"),
 	skJobFinished: makeEvent<JobFinished>("sk://job-finished"),
 	skJournalChanged: makeEvent<JournalChanged>("sk://journal-changed"),
@@ -482,6 +498,22 @@ export type ChildStat = {
 	bytes: number,
 	/**  Number of files inside. */
 	files: number,
+};
+
+/**  What would be lost. */
+export type CloseKind = 
+/**  A scan is running. */
+"scan" | 
+/**  A backup is running. */
+"backup";
+
+/**
+ *  `sk://close-requested`: the user closes the window while a job is running. The page shows the
+ *  question and answers with `close_request_shown`.
+ */
+export type CloseRequested = {
+	/**  What would be stopped. */
+	kind: CloseKind,
 };
 
 /**  Cloud provider. */
@@ -1677,7 +1709,15 @@ job: string } |
  */
 { kind: "stale_partial"; 
 /**  As the estimate has it. */
-path: string };
+path: string } | 
+/**  `LICENSE` next to the program. */
+{ kind: "license" } | 
+/**  `THIRD_PARTY_LICENSES.html` next to the program, in the browser. */
+{ kind: "third_party_licenses" } | 
+/**  A web page in the browser. A link without an address is refused with `unknown_link`. */
+{ kind: "link"; 
+/**  Its name: the addresses are known only here. */
+link: AppLink };
 
 /**  Operating system version. */
 export type OsInfo = {

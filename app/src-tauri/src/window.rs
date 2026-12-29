@@ -6,15 +6,18 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use sk_core::config::Theme as ThemeSetting;
+use sk_core::config::{DataDir, Theme as ThemeSetting};
 use sk_core::win::window_icon::{self, WindowIconError, WindowIcons};
+use tauri::plugin::TauriPlugin;
 use tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID;
 use tauri::window::Color;
 use tauri::{
     App, AppHandle, Error, Manager, Runtime, Theme, UserAttentionType, WebviewWindow,
     WebviewWindowBuilder, Window, WindowEvent,
 };
+use tauri_plugin_window_state::StateFlags;
 
+use crate::closing;
 use crate::state::AppState;
 
 /// Label of the only window in `tauri.conf.json`.
@@ -23,6 +26,15 @@ pub const MAIN: &str = "main";
 /// How long the window waits for the page. A page that did not load or broke never asks to be
 /// shown, and a program without a window cannot be closed.
 const SHOW_ANYWAY: Duration = Duration::from_secs(3);
+
+/// Where the size and the place of the window are kept, in the data folder.
+const PLACE: &str = "window-state.json";
+
+/// What of the window is kept. Never `VISIBLE`: the window would appear before the page is drawn
+/// (SPEC-11 §4.11).
+const KEPT: StateFlags = StateFlags::SIZE
+    .union(StateFlags::POSITION)
+    .union(StateFlags::MAXIMIZED);
 
 /// The icons that the window uses now (SPEC-14 §4.11).
 #[derive(Default)]
@@ -131,6 +143,35 @@ fn window_theme(theme: ThemeSetting) -> Option<Theme> {
     }
 }
 
+/// Brings the window to the front: the user has started the program once more, or has to answer
+/// a question. A window that is still hidden appears by itself, with the page already drawn.
+pub fn activate<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    let shown = window.is_visible().and_then(|visible| {
+        if !visible {
+            return Ok(());
+        }
+        window.unminimize()?;
+        window.set_focus()
+    });
+    if let Err(error) = shown {
+        tracing::warn!(%error, "cannot bring the window to the front");
+    }
+}
+
+/// The plugin that keeps the size and the place of the window in the data folder. `None` if there
+/// is no such folder: then the window always opens the same.
+pub fn keep_place<R: Runtime>(data: Option<&DataDir>) -> Option<TauriPlugin<R>> {
+    // The plugin joins the name to its own folder, and a full path replaces that.
+    let file = data?.root.join(PLACE).to_str()?.to_owned();
+    let plugin = tauri_plugin_window_state::Builder::new()
+        .with_state_flags(KEPT)
+        .with_filename(file);
+    Some(plugin.build())
+}
+
 /// Flashes the taskbar icon until the user opens the window; nothing if they are in it.
 pub fn attract_attention<R: Runtime>(app: &AppHandle<R>) {
     let Some(window) = app.get_webview_window(MAIN) else {
@@ -147,11 +188,18 @@ pub fn attract_attention<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Asks before the window is closed during a scan or a backup.
+///
 /// Keeps the background in step with the theme: it shows at the edges while the window is
 /// being resized. Keeps the icons in step with the scale of the screen.
 pub fn on_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     let webview = || window.get_webview_window(window.label());
     match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            if !closing::requested(window.app_handle()) {
+                api.prevent_close();
+            }
+        }
         WindowEvent::ThemeChanged(theme) => {
             if let Some(Err(error)) =
                 webview().map(|window| window.set_background_color(Some(background(*theme))))
@@ -178,6 +226,8 @@ fn background(theme: Theme) -> Color {
 
 #[cfg(test)]
 mod tests {
+    use tauri_plugin_window_state::AppHandleExt;
+
     use super::*;
 
     #[test]
@@ -188,6 +238,46 @@ mod tests {
         let file = dir.path().join("file");
         std::fs::write(&file, "").unwrap();
         assert_eq!(webview_dir(&file), None);
+    }
+
+    #[test]
+    fn a_kept_window_does_not_appear_before_the_page() {
+        assert!(!KEPT.contains(StateFlags::VISIBLE));
+        assert!(KEPT.contains(StateFlags::SIZE | StateFlags::POSITION));
+        assert!(keep_place::<tauri::test::MockRuntime>(None).is_none());
+    }
+
+    /// The plugin has its own folder in the profile; only a full path as the file name replaces
+    /// it. The «profile» is a temporary folder here, whatever the plugin does.
+    #[test]
+    fn the_place_of_the_window_is_in_the_data_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let profile = dir.path().join("profile");
+        let state = crate::test_state::state(dir.path());
+        let data = state.data_dir.as_ref().unwrap();
+        std::fs::create_dir_all(&data.root).unwrap();
+        let file = data.root.join("window-state.json");
+        let place = serde_json::json!({ MAIN: {
+            "width": 1000, "height": 700, "x": 10, "y": 20, "prev_x": 1, "prev_y": 2,
+            "maximized": true, "visible": true, "decorated": true, "fullscreen": false,
+        }});
+        let before = place.to_string();
+        std::fs::write(&file, &before).unwrap();
+
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context.config_mut().identifier = profile.to_str().unwrap().to_owned();
+        let app = tauri::test::mock_builder()
+            .plugin(keep_place(Some(data)).unwrap())
+            .build(context)
+            .unwrap();
+        assert_eq!(app.path().app_config_dir().unwrap(), profile);
+        app.handle().save_window_state(KEPT).unwrap();
+
+        let after = std::fs::read_to_string(&file).unwrap();
+        assert_ne!(after, before, "written again, with line breaks");
+        let after: serde_json::Value = serde_json::from_str(&after).unwrap();
+        assert_eq!(after, place, "it was read from there too");
+        assert_eq!(std::fs::read_dir(&profile).unwrap().count(), 0);
     }
 
     #[test]

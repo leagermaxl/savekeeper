@@ -16,6 +16,11 @@ pub enum Place {
     File(PathBuf),
     /// A document, opened in the program Windows has for it.
     Document(PathBuf),
+    /// A text file, opened in Notepad: `LICENSE` has no extension, so Windows would ask which
+    /// program to use.
+    Text(PathBuf),
+    /// A web page, opened in the browser.
+    Page(String),
 }
 
 /// Asks Explorer; the first argument is the Windows folder, if it is known. Tests replace it.
@@ -46,23 +51,25 @@ impl Place {
     pub fn prepare(&self) -> io::Result<bool> {
         match self {
             Self::Folder(folder) => std::fs::create_dir_all(folder).map(|()| true),
-            Self::File(file) | Self::Document(file) => file.try_exists(),
+            Self::File(file) | Self::Document(file) | Self::Text(file) => file.try_exists(),
+            Self::Page(_) => Ok(true),
         }
     }
 
-    /// The command line. Explorer opens a document like a double click. The quotes are always
-    /// there: Explorer cuts an argument at a comma.
+    /// The command line; `None` for a web page, it needs no program. Explorer opens a document
+    /// like a double click. The quotes are always there: Explorer cuts an argument at a comma.
     #[cfg_attr(not(any(windows, test)), expect(dead_code, reason = "Windows only"))]
-    fn argument(&self) -> std::ffi::OsString {
+    fn argument(&self) -> Option<std::ffi::OsString> {
         let (option, path) = match self {
-            Self::Folder(path) | Self::Document(path) => ("", path),
+            Self::Folder(path) | Self::Document(path) | Self::Text(path) => ("", path),
             Self::File(file) => ("/select,", file),
+            Self::Page(_) => return None,
         };
         let mut argument = std::ffi::OsString::from(option);
         argument.push("\"");
         argument.push(path);
         argument.push("\"");
-        argument
+        Some(argument)
     }
 }
 
@@ -70,6 +77,9 @@ fn show(windows: Option<&Path>, place: &Place) -> io::Result<()> {
     // A test that forgot to replace it must not open windows on the desktop.
     if cfg!(test) {
         return Err(io::Error::other("not in tests"));
+    }
+    if let Place::Page(url) = place {
+        return sk_core::win::dialog::open_page(url);
     }
     win::show(windows, place)
 }
@@ -84,15 +94,22 @@ mod win {
     use super::Place;
 
     pub fn show(windows: Option<&Path>, place: &Place) -> io::Result<()> {
+        let argument = place
+            .argument()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let program = match place {
+            Place::Text(_) => "notepad.exe",
+            _ => "explorer.exe",
+        };
         // Never by the name alone: the current folder and `PATH` may have another one.
         let windows = windows.map(Path::to_path_buf).or_else(|| {
             let system = std::env::var_os("SystemRoot")?;
             Some(PathBuf::from(system)).filter(|windows| windows.is_absolute())
         });
         let windows = windows.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
-        // Its exit code says nothing: it is not 0 even after a success.
-        Command::new(windows.join("explorer.exe"))
-            .raw_arg(place.argument())
+        // The exit code says nothing: that of Explorer is not 0 even after a success.
+        Command::new(windows.join(program))
+            .raw_arg(argument)
             .spawn()
             .map(drop)
     }
@@ -126,11 +143,15 @@ mod tests {
                 r#""D:/a b/report.html""#,
             ),
             (
+                Place::Text(PathBuf::from("D:/a b/LICENSE")),
+                r#""D:/a b/LICENSE""#,
+            ),
+            (
                 Place::File(PathBuf::from("D:/a b/c.json")),
                 r#"/select,"D:/a b/c.json""#,
             ),
         ] {
-            assert_eq!(place.argument(), argument);
+            assert_eq!(place.argument().unwrap(), argument);
         }
     }
 
@@ -152,7 +173,11 @@ mod tests {
 
     #[test]
     fn tests_do_not_open_the_real_explorer() {
-        let place = Place::Folder(PathBuf::from("."));
-        assert!(system()(None, &place).is_err());
+        for place in [
+            Place::Folder(PathBuf::from(".")),
+            Place::Page("https://example.com".to_owned()),
+        ] {
+            assert!(system()(None, &place).is_err());
+        }
     }
 }

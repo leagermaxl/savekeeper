@@ -8,6 +8,7 @@ mod args;
 mod backup_result;
 #[cfg(test)]
 mod bindings;
+mod closing;
 mod commands;
 mod error;
 mod events;
@@ -22,6 +23,7 @@ mod progress;
 mod selection;
 mod settings;
 mod state;
+mod taskbar;
 #[cfg(test)]
 mod test_report;
 #[cfg(test)]
@@ -78,7 +80,7 @@ fn gui() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    app::run().unwrap_or_else(|error| {
+    app::run(lang).unwrap_or_else(|error| {
         tracing::error!(%error, "the program could not start");
         complain(&format!("error: {error}"));
         ExitCode::FAILURE

@@ -21,12 +21,14 @@ use specta::Type;
 use tauri::async_runtime::spawn_blocking;
 use tokio::sync::{Mutex, OnceCell};
 
+use crate::closing::Closing;
 use crate::error::CmdError;
 use crate::explorer::{self, Explorer};
 use crate::jobs::Jobs;
 use crate::journal::{Journal, View};
 use crate::leftovers::Leftovers;
 use crate::selection::{SelectionFiles, SelectionTotals};
+use crate::taskbar::Taskbar;
 
 /// Where the cloud key of a config is looked for.
 pub type Secrets = fn(&CloudLlmConfig) -> Box<dyn SecretStore>;
@@ -38,6 +40,8 @@ pub type KeyState = fn(&CloudLlmConfig) -> ApiKeyState;
 pub struct AppState {
     /// Where the program writes; an error if there is no such folder.
     pub data_dir: Result<DataDir, CmdError>,
+    /// The folder of the program, where its licenses are.
+    pub program_dir: Option<PathBuf>,
     /// What is wrong with the folder of the program.
     pub data_dir_warning: Option<DataDirWarning>,
     /// The config in use. Only [`AppState::change_config`] replaces it.
@@ -74,6 +78,10 @@ pub struct AppState {
     pub jobs: Jobs,
     /// Messages of backups, commands and of the scan that has no report (SPEC-11 §4.17).
     pub journal: Journal,
+    /// The question about closing the window.
+    pub closing: Closing,
+    /// What the taskbar icon shows.
+    pub taskbar: Taskbar,
 }
 
 /// What was open when the reading of a saved scan began. See [`AppState::open_saved`].
@@ -140,6 +148,7 @@ impl AppState {
         let scans = data_dir.as_ref().ok().map(DataDir::scans);
         Self {
             data_dir,
+            program_dir: program_dir(),
             data_dir_warning: None,
             config: RwLock::new(Arc::new(config)),
             changing_config: Mutex::default(),
@@ -157,6 +166,8 @@ impl AppState {
             loading: Mutex::default(),
             jobs: Jobs::default(),
             journal: Journal::default(),
+            closing: Closing::default(),
+            taskbar: Taskbar::default(),
         }
     }
 
@@ -358,12 +369,13 @@ fn find_data_dir() -> Result<DataDir, CmdError> {
         .map_err(|error| failed(error.to_string()))
 }
 
+fn program_dir() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.to_path_buf())
+}
+
 /// The program was started from inside a ZIP file.
 fn inside_zip() -> bool {
-    std::env::current_exe().is_ok_and(|exe| {
-        exe.parent()
-            .is_some_and(|dir| DataDir::is_inside_zip(dir, &std::env::temp_dir()))
-    })
+    program_dir().is_some_and(|dir| DataDir::is_inside_zip(&dir, &std::env::temp_dir()))
 }
 
 /// SPEC-14 §5. Without a data folder only the ZIP file is worth a warning: then nothing is

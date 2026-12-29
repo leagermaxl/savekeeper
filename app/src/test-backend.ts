@@ -4,6 +4,7 @@ import { act } from "@testing-library/react";
 import { queryClient } from "./api/queries";
 import {
   events,
+  type CloseKind,
   type CmdError,
   type Config,
   type DriveInfo,
@@ -171,7 +172,12 @@ export function journal(scan: JournalScan, records: JournalRecordDto[] = []): Jo
 export function backend(answers: Answers = {}): [command: string, args: unknown][] {
   const all: Answers = {
     app_info: {
-      info: { version: "0.1.0+g1a2b3c4d", build_date: "2026-12-26", portable: true },
+      info: {
+        version: "0.1.0+g1a2b3c4d",
+        git_hash: "1a2b3c4d",
+        build_date: "2026-12-26",
+        portable: true,
+      },
       links: {},
     },
     get_scan_progress: null,
@@ -196,6 +202,9 @@ export function backend(answers: Answers = {}): [command: string, args: unknown]
     estimate_size: { total_bytes: 0, file_count: 0, estimated_archive_bytes: 0, required_bytes: 0 },
     add_user_finding: JOB,
     ignore_unknown: null,
+    close_request_shown: null,
+    confirm_close: null,
+    clear_taskbar_error: null,
     ...answers,
   };
   const calls: [string, unknown][] = [];
@@ -231,6 +240,11 @@ export async function send(progress: ScanProgressDto): Promise<void> {
 export async function changeJournal(change: JournalChanged): Promise<void> {
   const { scan_attention, backup_attention } = change;
   await act(() => events.skJournalChanged.emit({ scan_attention, backup_attention }));
+}
+
+/** Rust asks because the user closes the window. */
+export async function pressCross(kind: CloseKind): Promise<void> {
+  await act(() => events.skCloseRequested.emit({ kind }));
 }
 
 /** Rust tells what came of an update of the game database. */

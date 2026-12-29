@@ -2,11 +2,11 @@
 
 use std::collections::BTreeMap;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
 
 /// A web page known to the program (SPEC-11 §4.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Type)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum AppLink {
     /// The project page.
@@ -30,6 +30,11 @@ impl AppLink {
         Self::LudusaviLicense,
         Self::PcgwLicense,
     ];
+
+    /// The address in this build; `None` if the link has none.
+    pub fn address(self) -> Option<String> {
+        self.url(env!("CARGO_PKG_REPOSITORY"))
+    }
 
     /// The address. `repository` is `CARGO_PKG_REPOSITORY`; while it is empty the
     /// project has no page, so there is no address.

@@ -4,12 +4,14 @@ import { useTranslation } from "react-i18next";
 import { START_SCAN, startScan } from "../../api/mutations";
 import { Button } from "../../components/Button";
 import { ErrorText } from "../../components/ErrorText";
+import { useTaskbarError } from "../../lib/taskbar";
 import { useAppStore } from "../../store/app";
 import { useScanChoice } from "../../store/scan-choice";
 
 /** What to do after a scan that has failed. */
 export function Failed() {
   const { t } = useTranslation();
+  useTaskbarError(true);
   const { go, openJournal } = useAppStore.getState();
   const options = useScanChoice((state) => state.lastOptions);
   const retry = useMutation({ mutationKey: START_SCAN, mutationFn: startScan });
