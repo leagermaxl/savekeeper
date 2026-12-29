@@ -6,7 +6,7 @@
 //! `params.include_keys = true` (FR-06-06); otherwise every key element is removed from
 //! the exported files, including the encrypted one `netsh` writes by default.
 
-mod keys;
+pub(crate) mod keys;
 
 #[cfg(test)]
 mod tests;
@@ -265,7 +265,7 @@ pub(crate) fn sensitivity(params: &serde_json::Value) -> Sensitivity {
 }
 
 /// `{WINDIR}\System32\netsh.exe` (SPEC-06 §4.6 item 3: full path, no `PATH` lookup).
-fn netsh_exe(env: &Environment) -> Option<PathBuf> {
+pub(crate) fn netsh_exe(env: &Environment) -> Option<PathBuf> {
     windir(env).map(|dir| dir.join("System32").join(NETSH_EXE))
 }
 
@@ -324,7 +324,7 @@ fn is_unreadable(err: &std::io::Error) -> bool {
 }
 
 /// Whether `path` is a profile file (`*.xml`, any case).
-fn is_profile(path: &Path) -> bool {
+pub(crate) fn is_profile(path: &Path) -> bool {
     path.is_file()
         && path
             .extension()

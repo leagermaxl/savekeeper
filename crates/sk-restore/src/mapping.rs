@@ -6,7 +6,7 @@
 
 mod drives;
 mod guard;
-mod names;
+pub(crate) mod names;
 mod steam;
 mod warnings;
 

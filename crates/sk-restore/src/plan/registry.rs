@@ -1,15 +1,11 @@
 //! Registry keys of the backup (SPEC-13 FR-13-09, §4.4).
 
-use std::fs;
-use std::io::Read;
-
 use sk_backup::{ManifestFinding, ManifestTarget};
 use sk_core::model::RegHive;
-use sk_core::path::to_extended;
 use sk_core::registry::{KeyState, RegistryReader};
 use sk_core::CancellationToken;
 
-use super::hash::parse;
+use super::checked::{self, ContentProblem};
 use super::types::PlannedRegistry;
 use super::{BlockReason, EntryProblem, PlanStatus};
 use crate::reg_file::{check_key, starts_programs, RegFile, Scope, Unusable};
@@ -17,13 +13,6 @@ use crate::{OpenedBackup, RestoreError};
 
 /// Largest `.reg` file that is read; real ones are some KiB.
 const MAX_BYTES: u64 = 64 << 20;
-
-/// Why a key is not restored.
-#[derive(Debug)]
-pub(crate) struct KeyProblem {
-    pub problem: EntryProblem,
-    pub message: String,
-}
 
 /// The key that a registry finding is about, relative to `HKEY_CURRENT_USER`, and whether its
 /// subkeys belong to it. `None` for other findings.
@@ -49,61 +38,26 @@ pub(crate) fn load(
     finding: &ManifestFinding,
     archive_path: &str,
     scope: Scope<'_>,
-) -> Result<Result<RegFile, KeyProblem>, RestoreError> {
-    let corrupted = |message: &str| KeyProblem {
-        problem: EntryProblem::Corrupted,
-        message: message.to_owned(),
-    };
+) -> Result<Result<RegFile, ContentProblem>, RestoreError> {
     let size = finding.size.unwrap_or_default();
-    if size > MAX_BYTES {
-        return Ok(Err(corrupted("the registry file is too large")));
-    }
-    let read = |content: &mut dyn Read| {
-        let mut bytes = Vec::new();
-        content
-            .take(size + 1)
-            .read_to_end(&mut bytes)
-            .map(|_| bytes)
+    let hash = finding.blake3.as_deref();
+    let bytes = match checked::read(backup, archive_path, size, hash, MAX_BYTES)? {
+        Ok(bytes) => bytes,
+        Err(problem) => return Ok(Err(problem)),
     };
-    let bytes = match backup.read_file(archive_path, read) {
-        Ok(Ok(bytes)) => bytes,
-        failed => {
-            check_backup(backup)?;
-            return Ok(Err(match failed {
-                Err(RestoreError::MissingInArchive { .. }) => KeyProblem {
-                    problem: EntryProblem::MissingInArchive,
-                    message: String::new(),
-                },
-                Err(e) => corrupted(&e.to_string()),
-                Ok(Err(e)) => corrupted(&e.to_string()),
-                Ok(Ok(_)) => corrupted(""),
-            }));
-        }
-    };
-    let hash = parse(finding.blake3.as_deref());
-    if bytes.len() as u64 != size || hash != Some(blake3::hash(&bytes)) {
-        return Ok(Err(corrupted("the registry file has another hash")));
-    }
     Ok(match RegFile::parse(&bytes, scope) {
-        Ok(file) if file.has_links() => Err(corrupted("the registry file makes a link")),
+        Ok(file) if file.has_links() => {
+            Err(ContentProblem::corrupted("the registry file makes a link"))
+        }
         Ok(file) => Ok(file),
-        Err(Unusable::Blocked(reason)) => Err(KeyProblem {
+        Err(Unusable::Blocked(reason)) => Err(ContentProblem {
             problem: EntryProblem::Blocked(reason),
             message: String::new(),
         }),
-        Err(Unusable::Invalid(reason)) => Err(corrupted(&format!("the registry file: {reason}"))),
+        Err(Unusable::Invalid(reason)) => Err(ContentProblem::corrupted(&format!(
+            "the registry file: {reason}"
+        ))),
     })
-}
-
-/// Without its drive everything in a backup would look damaged.
-pub(super) fn check_backup(backup: &OpenedBackup) -> Result<(), RestoreError> {
-    match fs::metadata(to_extended(backup.path())) {
-        Ok(_) => Ok(()),
-        Err(source) => Err(RestoreError::Io {
-            path: backup.path().to_path_buf(),
-            source,
-        }),
-    }
 }
 
 /// What a plan says about a registry finding.

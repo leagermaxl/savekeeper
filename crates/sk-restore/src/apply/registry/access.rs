@@ -1,6 +1,6 @@
 //! What the registry step does with the registry of this computer; tests have their own.
 
-use std::io;
+use std::io::{self, ErrorKind};
 use std::path::Path;
 
 use sk_core::CancellationToken;
@@ -41,10 +41,14 @@ pub(super) fn is_set(access: &dyn RegAccess, file: &RegFile) -> bool {
 pub(super) fn import_code(e: &ExportError) -> (RestoreErrorCode, bool) {
     match e {
         ExportError::NotAvailable => (RestoreErrorCode::RegistryDisabled, true),
-        ExportError::Io(_) => (RestoreErrorCode::RegistryToolMissing, true),
+        // There is no such program. Any other error may come after its start, such as one of
+        // its pipes.
+        ExportError::Io(e) if e.kind() == ErrorKind::NotFound => {
+            (RestoreErrorCode::RegistryToolMissing, true)
+        }
         ExportError::Timeout => (RestoreErrorCode::RegistryTimeout, false),
         ExportError::Cancelled => (RestoreErrorCode::Cancelled, false),
-        ExportError::ProcessFailed { .. } | ExportError::NeedsElevation => {
+        ExportError::Io(_) | ExportError::ProcessFailed { .. } | ExportError::NeedsElevation => {
             (RestoreErrorCode::RegistryImportFailed, false)
         }
     }

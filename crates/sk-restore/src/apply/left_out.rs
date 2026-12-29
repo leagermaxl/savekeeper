@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 use sk_backup::EntryKind;
 use sk_core::model::FindingId;
 
-use super::files::{FilePhase, Stop};
+use super::files::FilePhase;
 use super::report::RestoreErrorCode;
+use super::stop::Stop;
 use crate::plan::{FileAction, PlanStatus};
 
 impl FilePhase<'_> {
@@ -38,11 +39,7 @@ impl FilePhase<'_> {
 
     /// Counts the files that `stop` has kept from being restored.
     pub(super) fn add_unreached(&mut self, stop: &Stop) {
-        let stopped = match stop {
-            Stop::Cancelled => RestoreErrorCode::Cancelled,
-            Stop::Backup(_) => RestoreErrorCode::BackupUnavailable,
-            Stop::Journal(_) => RestoreErrorCode::JournalFailed,
-        };
+        let stopped = stop.code();
         let plan = self.plan;
         let findings = plan.findings.iter().filter(|finding| {
             let is_placed = matches!(finding.status, PlanStatus::Ready | PlanStatus::Corrupted);

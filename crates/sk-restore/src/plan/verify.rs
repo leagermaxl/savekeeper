@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sk_core::model::FindingId;
 
+use super::checked::check_backup;
 use super::hash::{parse, Hasher};
-use super::registry::check_backup;
 use super::EntryProblem;
 use crate::{OpenedBackup, RestoreError};
 

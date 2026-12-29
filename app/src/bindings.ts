@@ -985,6 +985,16 @@ current: string | null } |
 { type: "backup_phase_started"; 
 /**  The phase. */
 phase: BackupPhase } | 
+/**  A step of a restore began (SPEC-13 FR-13-13); steps that are not run have no event. */
+{ type: "restore_phase_started"; 
+/**  The step. */
+phase: RestorePhase } | 
+/**  A program of the backup got to another stage of its installation (SPEC-13 §4.5). */
+{ type: "program_install"; 
+/**  `PackageIdentifier` of winget. */
+id: string; 
+/**  The stage. */
+stage: InstallStage } | 
 /**  A log line for the UI. */
 { type: "log"; 
 /**  Severity. */
@@ -1216,6 +1226,29 @@ export type HeuristicsConfig = {
 	/**  Thresholds of the classification rules. */
 	thresholds: HeuristicThresholds,
 };
+
+/**
+ *  Stages of [`Event::ProgramInstall`]. Between the first and the last one they come from the
+ *  text of winget, so any of them may be missing.
+ */
+export type InstallStage = 
+/**  winget was started for the program. */
+"started" | 
+/**  winget has found it. */
+"found" | 
+/**  The installer is being downloaded. */
+"downloading" | 
+/**  The installer runs. */
+"installing" | 
+/**  Last: it is installed now. */
+"installed" | 
+/**  Last: it was there already. */
+"already_installed" | 
+/**
+ *  Last: it is not installed. After all programs `Installed` may still follow: winget is asked
+ *  again.
+ */
+"failed";
 
 /**  A game installed through a launcher. */
 export type InstalledGame = {
@@ -1909,6 +1942,19 @@ export type RegHive =
 "hkcu" | 
 /**  `HKEY_LOCAL_MACHINE`; read only, for reference (Uninstall keys etc.). */
 "hklm";
+
+/**  Steps of a restore, in their order (SPEC-13 FR-13-13). */
+export type RestorePhase = 
+/**  Programs. */
+"programs" | 
+/**  Files. */
+"files" | 
+/**  Registry keys. */
+"registry" | 
+/**  Wi-Fi networks. */
+"wifi" | 
+/**  Drivers. */
+"drivers";
 
 /**  Whether a folder of `scan.extra_roots` is there now. */
 export type RootState = 

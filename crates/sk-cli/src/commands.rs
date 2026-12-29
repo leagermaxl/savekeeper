@@ -41,7 +41,10 @@ pub(crate) fn data_dir() -> anyhow::Result<DataDir> {
         } else {
             "the program folder is not writable"
         };
-        eprintln!("warning: {reason}, data is kept in {}", data.root.display());
+        crate::say::err(&format!(
+            "warning: {reason}, data is kept in {}",
+            data.root.display()
+        ));
     }
     Ok(data)
 }

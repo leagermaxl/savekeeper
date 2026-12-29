@@ -5,7 +5,7 @@ use std::future::Future;
 use async_trait::async_trait;
 use sk_core::CancellationToken;
 
-use super::{Cmd, CmdOutput};
+use super::{Cmd, CmdOutput, OnLine};
 use crate::error::ExportError;
 
 /// Runs external commands for exporters; replaced by [`FakeCmdRunner`] in tests so that
@@ -14,6 +14,19 @@ use crate::error::ExportError;
 pub(crate) trait CmdRunner: Send + Sync {
     /// Runs `cmd` to completion, as [`Cmd::run`] does.
     async fn run(&self, cmd: Cmd, cancel: &CancellationToken) -> Result<CmdOutput, ExportError>;
+
+    /// [`run`](Self::run) that gives the lines of stdout to `on_line`, as
+    /// [`Cmd::run_lines`] does; here all of them at the end.
+    async fn run_lines(
+        &self,
+        cmd: Cmd,
+        cancel: &CancellationToken,
+        on_line: OnLine<'_>,
+    ) -> Result<CmdOutput, ExportError> {
+        let output = self.run(cmd, cancel).await?;
+        output.stdout.lines().for_each(on_line);
+        Ok(output)
+    }
 }
 
 /// The real runner: [`Cmd::run`].
@@ -24,6 +37,15 @@ pub(crate) struct SystemCmdRunner;
 impl CmdRunner for SystemCmdRunner {
     async fn run(&self, cmd: Cmd, cancel: &CancellationToken) -> Result<CmdOutput, ExportError> {
         cmd.run(cancel).await
+    }
+
+    async fn run_lines(
+        &self,
+        cmd: Cmd,
+        cancel: &CancellationToken,
+        on_line: OnLine<'_>,
+    ) -> Result<CmdOutput, ExportError> {
+        cmd.run_lines(cancel, on_line).await
     }
 }
 
@@ -38,6 +60,10 @@ pub(crate) fn run_blocking(runner: &dyn CmdRunner, cmd: Cmd) -> Result<CmdOutput
 ///
 /// It runs on a current-thread runtime in a separate thread, so this works both inside and
 /// outside a Tokio runtime (`detect` is called from `spawn_blocking`).
+///
+/// It returns as soon as `future` is ready. Work on the blocking pool that `future` has given up
+/// is not waited for: a read of a pipe that a descendant of the process keeps open lasts until
+/// that one ends, which may be never.
 pub fn block_on<T: Send>(
     future: impl Future<Output = Result<T, ExportError>> + Send,
 ) -> Result<T, ExportError> {
@@ -48,7 +74,9 @@ pub fn block_on<T: Send>(
                 let runtime = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
                     .build()?;
-                runtime.block_on(future)
+                let result = runtime.block_on(future);
+                runtime.shutdown_background();
+                result
             })?;
         match worker.join() {
             Ok(result) => result,

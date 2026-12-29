@@ -27,7 +27,7 @@ use uuid::Uuid;
 use super::journal::{JournalAction, JournalRecord, JournalStatus, RestoreLog, RESTORES};
 use super::outcome::{holders, LOCKERS_BATCH, STEP_BYTES};
 use super::report::{RestoreErrorCode, RestoreIssue, RestoreReport};
-use super::{write_report, RestoreContext, SyncFile};
+use super::{run::write_report, RestoreContext, SyncFile};
 use crate::mapping::{Guard, LocalDisk};
 use crate::plan::hash::Hasher;
 use crate::RestoreError;
@@ -292,6 +292,7 @@ impl Rollback<'_> {
                 target: Some(target.as_str().to_owned()),
                 message: MessageCleaner::new(env).clean(message),
                 processes: Vec::new(),
+                not_saved_reason: None,
             });
         }
     }

@@ -7,8 +7,9 @@ use sk_backup::{EntryKind, ManifestEntry};
 use sk_core::path::{eq_ci, starts_with_ci};
 use time::OffsetDateTime;
 
-use super::files::{FilePhase, Stop};
+use super::files::FilePhase;
 use super::report::RestoreErrorCode;
+use super::stop::Stop;
 use crate::mapping::Spot;
 use crate::plan::claims::{key, Key};
 use crate::plan::decide::{content, Decision};

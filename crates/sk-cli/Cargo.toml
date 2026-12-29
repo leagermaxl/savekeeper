@@ -31,6 +31,8 @@ sk-core.workspace = true
 sk-engine.workspace = true
 # `manifest update` and the manifest source in `env` (SPEC-05 T-05-10).
 sk-games.workspace = true
+# `restore` (SPEC-13 T-13-08).
+sk-restore.workspace = true
 sk-rules.workspace = true
 sk-scan.workspace = true
 # RFC 3339 `fetched_at` of the manifest in `env`.
@@ -46,6 +48,8 @@ time.workspace = true
 [dev-dependencies]
 assert_cmd.workspace = true
 async-trait.workspace = true
+# Backups made by hand in the tests of `restore`.
+blake3.workspace = true
 predicates.workspace = true
 # `ExportRunner` of the `backup` tests.
 sk-system.workspace = true

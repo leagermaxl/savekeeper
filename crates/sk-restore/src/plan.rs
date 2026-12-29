@@ -1,13 +1,15 @@
 //! The restore plan: what goes where and what is already there (SPEC-13 §4.1, §4.2).
 
 mod build;
+pub(crate) mod checked;
 pub(crate) mod claims;
 pub(crate) mod decide;
 pub(crate) mod folders;
 pub(crate) mod hash;
 pub(crate) mod registry;
-mod system;
+pub(crate) mod system;
 mod types;
+mod unsaved;
 mod verify;
 
 use std::path::PathBuf;
@@ -22,15 +24,17 @@ pub(crate) use build::MAX_NAMES;
 pub(crate) use hash::HashCache;
 pub(crate) use types::Step;
 pub use types::{
-    ActionCount, Conflict, ConflictKind, ConflictStrategy, EntryProblem, FailedEntry, FileAction,
-    PlanActionsSummary, PlanOptions, PlanTotals, PlannedDrivers, PlannedFinding, PlannedProgram,
-    PlannedRegistry, PlannedWifi, ProgramsPlan, RestorePlan,
+    ActionCount, Conflict, ConflictKind, ConflictStrategy, DamagedList, EntryProblem, FailedEntry,
+    FileAction, ManualProgram, PlanActionsSummary, PlanOptions, PlanTotals, PlannedDrivers,
+    PlannedFinding, PlannedProgram, PlannedRegistry, PlannedWifi, ProgramsPlan, RestorePlan,
 };
+pub use unsaved::{UnsavedExport, UnsavedReason};
 
 /// Plans the restore of a backup to this computer. Only reads: nothing is created or changed
 /// (FR-13-04).
 ///
-/// `env` has `launchers` filled (SPEC-05) and `running_processes` as they are now. Files that
+/// `env` has `launchers` (SPEC-05) and `installed_programs` (`sk_system::enrich`) filled and
+/// `running_processes` as they are now. Files that
 /// exist here with the size of the saved one are read to compare the hashes, so this may take
 /// long: do not call it on a UI thread, and use [`PlanOptions::cancel`] to stop it. A second
 /// plan for the same [`OpenedBackup`] does not read files again that did not change.

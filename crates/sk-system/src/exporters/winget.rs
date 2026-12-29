@@ -29,7 +29,7 @@ const TITLE: &str = "system.title.winget";
 const MISSING: &str = "system.winget.missing";
 
 /// `reason_key`: winget is older than [`MIN_VERSION`].
-const OUTDATED: &str = "system.winget.outdated";
+pub(crate) const OUTDATED: &str = "system.winget.outdated";
 
 /// Warning: `winget export` wrote the file but exited with a non-zero code.
 const ISSUE_EXIT_CODE: &str = "issue.system.winget_export_exit_code";
@@ -86,14 +86,12 @@ impl WingetExporter {
         locate(env, path_var)
     }
 
-    /// `detect` without the platform check: locate winget and check its version.
-    pub(crate) fn probe(&self, env: &Environment) -> Availability {
-        let Some(exe) = self.locate(env) else {
-            return unavailable(MISSING);
-        };
+    /// Path and version of a winget that can be used, else the `reason_key`.
+    pub(crate) fn find(&self, env: &Environment) -> Result<(String, String), &'static str> {
+        let exe = self.locate(env).ok_or(MISSING)?;
         let Some(program) = exe.to_str() else {
             tracing::debug!("winget path is not valid Unicode");
-            return unavailable(MISSING);
+            return Err(MISSING);
         };
         let cmd = Cmd::new(program)
             .args(["--version"])
@@ -103,20 +101,29 @@ impl WingetExporter {
             Ok(output) if output.code == 0 => output,
             Ok(output) => {
                 tracing::debug!(code = output.code, "winget --version failed");
-                return unavailable(MISSING);
+                return Err(MISSING);
             }
             Err(err) => {
                 tracing::debug!(error = %err, "winget --version did not run");
-                return unavailable(MISSING);
+                return Err(MISSING);
             }
         };
         let Some((text, version)) = parse_version(&output.stdout) else {
             tracing::debug!("winget --version output is not a version");
-            return unavailable(MISSING);
+            return Err(MISSING);
         };
-        if version < MIN_VERSION {
-            return unavailable(OUTDATED);
+        match version < MIN_VERSION {
+            true => Err(OUTDATED),
+            false => Ok((program.to_owned(), text)),
         }
+    }
+
+    /// `detect` without the platform check: locate winget and check its version.
+    pub(crate) fn probe(&self, env: &Environment) -> Availability {
+        let text = match self.find(env) {
+            Ok((_, text)) => text,
+            Err(reason) => return unavailable(reason),
+        };
         let programs = env.installed_programs.len() as u64;
         Availability::Available {
             estimated_bytes: Some(ESTIMATE_BASE_BYTES + programs * ESTIMATE_BYTES_PER_PROGRAM),
@@ -170,18 +177,7 @@ impl SystemExporter for WingetExporter {
         let program = exe.to_str().ok_or(ExportError::NotAvailable)?;
         std::fs::create_dir_all(ctx.target_dir)?;
         let out_file = ctx.target_dir.join(EXPORT_FILE);
-        let args: [&OsStr; 6] = [
-            "export".as_ref(),
-            "-o".as_ref(),
-            out_file.as_os_str(),
-            "--include-versions".as_ref(),
-            "--accept-source-agreements".as_ref(),
-            "--disable-interactivity".as_ref(),
-        ];
-        let cmd = Cmd::new(program)
-            .args(args)
-            .timeout(export_timeout(ctx))
-            .encoding(OutputEncoding::Utf8);
+        let cmd = export_cmd(program, &out_file).timeout(export_timeout(ctx));
         let output = self.runner.run(cmd, ctx.cancel).await?;
 
         let file = describe_file(ctx.target_dir, EXPORT_FILE)
@@ -204,6 +200,19 @@ impl SystemExporter for WingetExporter {
             restore_hint: restore_hint(),
         })
     }
+}
+
+/// `winget export` into `out_file`.
+pub(crate) fn export_cmd(program: &str, out_file: &Path) -> Cmd {
+    let args: [&OsStr; 6] = [
+        "export".as_ref(),
+        "-o".as_ref(),
+        out_file.as_os_str(),
+        "--include-versions".as_ref(),
+        "--accept-source-agreements".as_ref(),
+        "--disable-interactivity".as_ref(),
+    ];
+    Cmd::new(program).args(args).encoding(OutputEncoding::Utf8)
 }
 
 /// Timeout of `winget export` from the configuration (`system.winget_timeout_s`).

@@ -71,6 +71,7 @@ impl<'a> Outcome<'a> {
                 target: Some(self.template(target)),
                 message: self.cleaner.clean(message),
                 processes: Vec::new(),
+                not_saved_reason: None,
             });
         }
     }
@@ -94,6 +95,7 @@ impl<'a> Outcome<'a> {
             code,
             files: 0,
             processes: processes.to_vec(),
+            not_saved_reason: None,
         });
         all.files += files;
     }
@@ -156,8 +158,10 @@ impl<'a> Outcome<'a> {
             .map(|folder| self.template(&super::old_files::plain(folder)))
             .collect();
         report.files = self.counts;
-        report.not_restored = self.not_restored.into_values().collect();
-        report.errors = self.errors;
+        report.not_restored.extend(self.not_restored.into_values());
+        report.sort_not_restored();
+        report.errors.extend(self.errors);
+        report.errors.truncate(RestoreReport::SHOWN);
         report.links = self.links;
     }
 }
@@ -184,6 +188,7 @@ pub(super) fn issue(env: &Environment, code: RestoreErrorCode, error: &io::Error
         target: None,
         message: MessageCleaner::new(env).clean(&error.to_string()),
         processes: Vec::new(),
+        not_saved_reason: None,
     }
 }
 

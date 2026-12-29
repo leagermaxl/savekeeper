@@ -22,11 +22,11 @@ use sk_core::model::{FindingId, RegHive};
 use sk_core::privacy::MessageCleaner;
 use sk_system::ExportError;
 
-use super::files::Stop;
 use super::journal::{Journal, JournalAction, JournalRecord, JournalStatus, RecordId};
 use super::outcome;
 use super::report::{NotRestored, RegistryCounts, RestoreErrorCode, RestoreIssue, RestoreReport};
 use super::retry::code_of;
+use super::stop::Stop;
 use super::{RestoreContext, SyncFile};
 use crate::plan::registry::{key_of, load};
 use crate::reg_file::{RegFile, Scope};
@@ -91,7 +91,7 @@ impl RegistryPhase<'_> {
             is_registry && (finding.archive_path.is_some() || is_blocked(finding))
         });
         if let Some(stop) = stop {
-            self.skip(findings, stop_code(stop));
+            self.skip(findings, stop.code());
             return Ok(());
         }
         let running = outcome::running(self.backup, self.ctx.env);
@@ -122,7 +122,7 @@ impl RegistryPhase<'_> {
             };
             let is_open = self.counts.tried() == before;
             let rest = is_open.then_some(finding).into_iter().chain(findings);
-            self.skip(rest, stop_code(&stop));
+            self.skip(rest, stop.code());
             return Err(stop);
         }
         self.journal.sync().map_err(Stop::Journal)
@@ -306,6 +306,7 @@ impl RegistryPhase<'_> {
             target: Some(display(finding)),
             message: MessageCleaner::new(self.ctx.env).clean(&failure.message),
             processes: Vec::new(),
+            not_saved_reason: None,
         });
         self.add_not_restored(finding, code, processes);
     }
@@ -321,32 +322,23 @@ impl RegistryPhase<'_> {
             code,
             files: 0,
             processes,
+            not_saved_reason: None,
         });
     }
 
     /// Adds the keys to the `report`, which has the files already.
-    pub fn finish(self, report: &mut RestoreReport) {
+    pub fn finish(self, report: &mut RestoreReport) -> Journal {
         report.registry = self.counts;
         report.not_restored.extend(self.not_restored);
-        report.not_restored.sort_by(|a, b| {
-            let key = |n: &NotRestored| (n.finding_id.clone(), n.code);
-            key(a).cmp(&key(b))
-        });
+        report.sort_not_restored();
         report.errors.extend(self.errors);
         report.errors.truncate(RestoreReport::SHOWN);
+        self.journal
     }
 }
 
 fn is_blocked(finding: &ManifestFinding) -> bool {
     matches!(key_of(finding), Some(Err(_)))
-}
-
-fn stop_code(stop: &Stop) -> RestoreErrorCode {
-    match stop {
-        Stop::Cancelled => RestoreErrorCode::Cancelled,
-        Stop::Backup(_) => RestoreErrorCode::BackupUnavailable,
-        Stop::Journal(_) => RestoreErrorCode::JournalFailed,
-    }
 }
 
 /// `HKCU\Software\…`, for the user.

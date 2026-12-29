@@ -321,6 +321,9 @@ fn progress_reaches_its_end() {
     let runner = Runner::new(&pc);
     runner.run(&backup, &plan);
     let mut events = runner.events.take().unwrap();
+    let phase = RestorePhase::Files;
+    let first = events.try_recv().unwrap();
+    assert_eq!(first, Event::RestorePhaseStarted { phase });
     let mut seen = Vec::new();
     while let Ok(Event::BackupProgress {
         bytes_done,

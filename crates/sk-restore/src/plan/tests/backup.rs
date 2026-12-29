@@ -144,78 +144,168 @@ fn a_plan_can_be_cancelled() {
 fn programs_wifi_and_drivers() {
     let mut pc = Pc::new();
     pc.manifest["findings"] = json!([]);
+    let details = |name| json!({ "Name": name, "Argument": "https://evil.example" });
     let list = json!({ "Sources": [
         { "Packages": [
             { "PackageIdentifier": "Git.Git", "Version": "2.4" },
-            { "PackageIdentifier": "Git.Git" }
-          ], "SourceDetails": { "Name": "winget", "Type": "x" } },
-        { "Packages": [{ "PackageIdentifier": "9N0DX20HK701" }] }
-    ]});
-    let exports = [
-        ("winget", vec![("winget/winget.json", None)]),
-        (
-            "wifi",
-            vec![
-                ("wifi/Wi-Fi-Home.xml", None),
-                ("wifi/a%3F.XML", Some("a?.XML")),
-                ("wifi/readme.txt", None),
-            ],
-        ),
-        (
-            "drivers",
-            vec![
-                ("drivers/a/oem1.inf", None),
-                ("drivers/a/oem1.sys", None),
-                ("drivers/b/OEM2.INF", None),
-            ],
-        ),
+            { "PackageIdentifier": "git.git" },
+            { "PackageIdentifier": "Valve.Steam" },
+            { "PackageIdentifier": "..\\evil\" --all" }
+          ], "SourceDetails": details("winget") },
+        { "Packages": [{ "PackageIdentifier": "9N0DX20HK701" }], "SourceDetails": details("msstore") },
+        { "Packages": [{ "PackageIdentifier": "Some.App" }] },
+        { "Packages": [{ "PackageIdentifier": "Company.App" }], "SourceDetails": details("mine") }
+    ]})
+    .to_string();
+    let programs = "name,version,publisher,install_date,uninstall_registry_key,in_winget\r\n\
+        Old Game,1.0,Somebody,,,no\r\nHere,,,,,no\r\nGit,2.4,,,,yes\r\n";
+    pc.env.installed_programs = ["Here", "Steam"].map(program).into();
+    let xml = |name: &str| format!("<WLANProfile><name>{name}</name></WLANProfile>");
+    pc.export("0", "winget", &[("winget/winget.json", list.as_bytes())]);
+    pc.export(
+        "1",
+        "programs",
+        &[("programs/programs.csv", programs.as_bytes())],
+    );
+    let (home, cafe) = (xml("Home"), xml("a?"));
+    let wifi = pc.export(
+        "2",
+        "wifi",
+        &[
+            ("wifi/Wi-Fi-Home.xml", home.as_bytes()),
+            ("wifi/a%3F.XML", cafe.as_bytes()),
+            ("wifi/Wi-Fi 2-Home.xml", home.as_bytes()),
+            ("wifi/broken.xml", b"text"),
+            ("wifi/readme.txt", b""),
+        ],
+    );
+    wifi["files"][1]["original_name"] = json!("a?.XML");
+    let drivers: [(&str, &[u8]); 3] = [
+        ("drivers/a/oem1.inf", b"inf"),
+        ("drivers/a/oem1.sys", b"sys"),
+        ("drivers/b/OEM2.INF", b"inf"),
     ];
-    for (index, (exporter, files)) in exports.into_iter().enumerate() {
-        let finding = format!("{index:016}");
-        let target = json!({ "kind": "system_export", "exporter_id": exporter, "params": {} });
-        pc.finding(&finding, "{HOME}")["target"] = target;
-        let files: Vec<Value> = files
-            .into_iter()
-            .map(|(path, original)| {
-                let path = format!("system/{path}");
-                json!({ "archive_path": path, "original_name": original, "size": 3, "blake3": "" })
-            })
-            .collect();
-        pc.push(
-            "exports",
-            json!({
-                "finding_id": finding, "exporter_id": exporter, "params": {}, "files": files,
-                "status": "complete", "elevated": false
-            }),
-        );
-    }
-    let path = pc.backup().join("system/winget/winget.json");
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(&path, list.to_string()).unwrap();
+    pc.export("3", "drivers", &drivers);
+    let data = pc.env.known_folder(sk_core::env::KnownFolder::ProgramData);
+    let here = data
+        .unwrap()
+        .join("Microsoft/Wlansvc/Profiles/Interfaces/{1}");
+    fs::create_dir_all(&here).unwrap();
+    fs::write(here.join("{2}.xml"), xml("Home")).unwrap();
 
     let plan = pc.plan(ConflictStrategy::Skip);
-    let packages = plan.programs.unwrap().packages;
+    let programs = plan.programs.unwrap();
+    let packages = programs.packages.iter();
     let packages: Vec<_> = packages
-        .iter()
-        .map(|p| (&*p.id, p.source.as_deref()))
+        .map(|p| (p.package.as_str(), p.installed, p.selected))
         .collect();
-    assert_eq!(
-        packages,
-        [("Git.Git", Some("winget")), ("9N0DX20HK701", None)]
-    );
-    let wifi: Vec<_> = plan.wifi.iter().map(|wifi| &*wifi.name).collect();
-    assert_eq!(wifi, ["Wi-Fi-Home", "a?"]);
+    let expected = [
+        ("Git.Git", false, true),
+        ("Valve.Steam", true, false),
+        ("9N0DX20HK701", false, true),
+    ];
+    assert_eq!(packages, expected);
+    let manual = programs.manual.iter();
+    let manual: Vec<_> = manual.map(|p| (&*p.name, p.version.as_deref())).collect();
+    let expected = [
+        ("..\\evil\" --all", None),
+        ("Company.App", None),
+        ("Old Game", Some("1.0")),
+        ("Some.App", None),
+    ];
+    assert_eq!(manual, expected);
+    let wifi = plan.wifi.iter();
+    let wifi: Vec<_> = wifi
+        .map(|wifi| (&*wifi.name, wifi.network.as_deref(), wifi.exists))
+        .collect();
+    let expected = [
+        ("Wi-Fi-Home", Some("Home"), true),
+        ("a?", Some("a?"), false),
+        ("broken", None, false),
+    ];
+    assert_eq!(wifi, expected);
     let drivers = plan.drivers.unwrap();
     assert_eq!((drivers.packages, drivers.files.files), (2, 3));
 
-    // Without the findings, and with a damaged list.
+    // Without the findings, and with a list that is not the saved one.
     let nothing = pc.plan_with(&PlanOptions {
         selection: Some(Default::default()),
         ..Default::default()
     });
     assert!(nothing.programs.is_none() && nothing.wifi.is_empty() && nothing.drivers.is_none());
-    fs::write(&path, "[").unwrap();
+    let path = pc.backup().join("system/winget/winget.json");
+    fs::write(&path, list.replace("Git.Git", "Bad.Bad")).unwrap();
+    let plan = pc.plan(ConflictStrategy::Skip);
+    let programs = plan.programs.unwrap();
+    assert!(programs.packages.is_empty());
+    // The other list is good.
+    assert_eq!(programs.manual.len(), 1);
+    let damaged: Vec<_> = programs
+        .damaged
+        .iter()
+        .map(|list| (&list.finding, list.problem, list.has_packages))
+        .collect();
+    assert_eq!(damaged, [(&id("0"), EntryProblem::Corrupted, true)]);
+    let statuses: Vec<_> = plan.findings.iter().map(|f| f.status.clone()).collect();
+    let (good, bad) = (PlanStatus::Ready, PlanStatus::Corrupted);
+    // The third one has a damaged profile.
+    assert_eq!(statuses, [bad.clone(), good.clone(), bad, good]);
+}
+
+#[test]
+fn unusable_lists_of_programs() {
+    let many: Vec<_> = (0..10_001)
+        .map(|n| json!({ "PackageIdentifier": format!("A.B{n}") }))
+        .collect();
+    let many = json!({ "Sources": [{ "Packages": many }] }).to_string();
+    let good = br#"{"Sources":[]}"#;
+    // The hashes are right.
+    for (winget, csv, damaged) in [
+        (&b"["[..], &b"name\r\n"[..], &[true][..]),
+        (b"{}", b"name", &[true]),
+        (many.as_bytes(), b"name", &[true]),
+        (good, b"text", &[false]),
+        (b"", b"", &[true, false]),
+        (good, b"name", &[]),
+    ] {
+        let mut pc = Pc::new();
+        pc.export("0", "winget", &[("winget/winget.json", winget)]);
+        pc.export("1", "programs", &[("programs/programs.csv", csv)]);
+        let plan = pc.plan(ConflictStrategy::Skip);
+        let lists = plan.programs.unwrap().damaged;
+        let found: Vec<_> = lists.iter().map(|list| list.has_packages).collect();
+        assert_eq!(found, damaged);
+        for (index, has_packages) in [(1, true), (2, false)] {
+            let is_damaged = plan.findings[index].status == PlanStatus::Corrupted;
+            assert_eq!(is_damaged, damaged.contains(&has_packages));
+        }
+    }
+
+    // An export without its file, and the other list alone.
+    let mut pc = Pc::new();
+    pc.export("0", "winget", &[]);
+    let programs = pc.plan(ConflictStrategy::Skip).programs.unwrap();
+    assert_eq!(programs.damaged[0].problem, EntryProblem::MissingInArchive);
+    let mut pc = Pc::new();
+    pc.export("1", "programs", &[("programs/programs.csv", b"text")]);
+    let programs = pc.plan(ConflictStrategy::Skip).programs.unwrap();
+    assert_eq!(programs.finding, id("1"));
+    let mut pc = Pc::new();
+    pc.export("1", "programs", &[("programs/programs.csv", b"name")]);
     assert!(pc.plan(ConflictStrategy::Skip).programs.is_none());
+}
+
+fn program(name: &str) -> sk_core::env::InstalledProgram {
+    sk_core::env::InstalledProgram {
+        name: name.to_owned(),
+        publisher: None,
+        version: None,
+        install_location: None,
+        install_date: None,
+        estimated_size_kb: None,
+        source: sk_core::env::ProgramSource::Hkcu,
+        uninstall_key: name.to_owned(),
+    }
 }
 
 #[test]

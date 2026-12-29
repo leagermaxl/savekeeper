@@ -196,6 +196,35 @@ fn a_crash_can_be_undone() {
     assert_eq!(registry.now(), parsed(OLD));
 }
 
+/// The connection to `reg.exe` breaks after it has set a value. If there is no `reg.exe`, nothing
+/// was changed, and the rollback leaves the key alone.
+#[test]
+fn an_io_error_of_the_import_can_be_undone() {
+    let broken_pipe = || ExportError::Io(ErrorKind::BrokenPipe.into());
+    let missing = || ExportError::Io(ErrorKind::NotFound.into());
+    for (mode, status, restored) in [
+        (Mode::Fails(broken_pipe), JournalStatus::Pending, 1),
+        (Mode::Refuses(missing), JournalStatus::Failed, 0),
+    ] {
+        let pc = pc("\"a\"=\"restored\"\r\n\"b\"=\"restored\"");
+        let registry = FakeReg::new(OLD);
+        registry.mode(mode);
+        let report = restore(&pc, &registry);
+        assert_eq!(counts(&report), [0, 0, 1, 0]);
+        assert_eq!(registry.now() != parsed(OLD), restored == 1);
+        let log = log(&pc, &report);
+        assert_eq!(log.records[0].status, status);
+
+        registry.mode(Mode::Works);
+        let imports = registry.imports();
+        let result = undo(&pc, &log, &registry);
+        assert_eq!(result.status, Status::Finished);
+        assert_eq!((result.restored, result.has_new), (restored, false));
+        assert_eq!(registry.imports() - imports, restored as usize);
+        assert_eq!(registry.now(), parsed(OLD));
+    }
+}
+
 #[test]
 fn an_error_or_a_stop_can_be_repeated() {
     let pc = pc(SAVED);

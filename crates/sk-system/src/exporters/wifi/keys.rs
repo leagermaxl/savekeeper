@@ -54,6 +54,18 @@ pub(crate) fn has_protected_key(data: &[u8]) -> bool {
     }
 }
 
+/// The profile `data` (file content) as text, without the byte order mark; `None` if it is not
+/// UTF-8 or UTF-16.
+pub(crate) fn text(data: &[u8]) -> Option<String> {
+    match Text::parse(data) {
+        Text::Units8(units) => {
+            let text = std::str::from_utf8(units).ok()?;
+            Some(text.strip_prefix('\u{feff}').unwrap_or(text).to_owned())
+        }
+        Text::Units16 { units, .. } => String::from_utf16(&units).ok(),
+    }
+}
+
 /// File content as code units.
 enum Text<'a> {
     /// UTF-8 or another ASCII-compatible encoding.

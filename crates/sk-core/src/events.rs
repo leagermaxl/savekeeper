@@ -64,6 +64,18 @@ pub enum Event {
         /// The phase.
         phase: BackupPhase,
     },
+    /// A step of a restore began (SPEC-13 FR-13-13); steps that are not run have no event.
+    RestorePhaseStarted {
+        /// The step.
+        phase: RestorePhase,
+    },
+    /// A program of the backup got to another stage of its installation (SPEC-13 §4.5).
+    ProgramInstall {
+        /// `PackageIdentifier` of winget.
+        id: String,
+        /// The stage.
+        stage: InstallStage,
+    },
     /// A log line for the UI.
     Log {
         /// Severity.
@@ -116,6 +128,44 @@ pub enum BackupPhase {
     Finish,
 }
 
+/// Steps of a restore, in their order (SPEC-13 FR-13-13).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum RestorePhase {
+    /// Programs.
+    Programs,
+    /// Files.
+    Files,
+    /// Registry keys.
+    Registry,
+    /// Wi-Fi networks.
+    Wifi,
+    /// Drivers.
+    Drivers,
+}
+
+/// Stages of [`Event::ProgramInstall`]. Between the first and the last one they come from the
+/// text of winget, so any of them may be missing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallStage {
+    /// winget was started for the program.
+    Started,
+    /// winget has found it.
+    Found,
+    /// The installer is being downloaded.
+    Downloading,
+    /// The installer runs.
+    Installing,
+    /// Last: it is installed now.
+    Installed,
+    /// Last: it was there already.
+    AlreadyInstalled,
+    /// Last: it is not installed. After all programs `Installed` may still follow: winget is asked
+    /// again.
+    Failed,
+}
+
 /// Severity of an [`Event::Log`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
@@ -162,7 +212,7 @@ struct Slot {
 /// `Progress` and `BackupProgress` go out at most every 100 ms per phase;
 /// in between the newest one is kept and sent by [`flush`](Self::flush),
 /// on drop, or before any other event. Other events are never held back, and
-/// after `BackupPhaseStarted` the first progress of the new phase is not either.
+/// after a phase of a backup or restore starts, the first progress of the new phase is not either.
 /// Can be shared between threads.
 #[derive(Debug)]
 pub struct ThrottledSink {
@@ -209,9 +259,9 @@ impl ThrottledSink {
             }
             None => {
                 self.flush_pending(&mut slots, now);
-                if matches!(event, Event::BackupPhaseStarted { .. }) {
-                    // `BackupProgress` does not name its phase: else the counters of the
-                    // previous one would stay visible, e.g. during a key derivation.
+                if let Event::BackupPhaseStarted { .. } | Event::RestorePhaseStarted { .. } = event
+                {
+                    // `BackupProgress` does not name it: else the old counters would stay.
                     slots.remove(&Key::Backup);
                 }
                 self.deliver(event);
@@ -391,6 +441,7 @@ mod tests {
             current: None,
         };
         let phase = |phase| Event::BackupPhaseStarted { phase };
+        let step = |phase| Event::RestorePhaseStarted { phase };
         let sent = [
             phase(BackupPhase::Files),
             backup(1),
@@ -401,6 +452,9 @@ mod tests {
             backup(3),
             phase(BackupPhase::CheckEncrypted),
             phase(BackupPhase::Finish),
+            backup(4),
+            step(RestorePhase::Drivers),
+            backup(5),
         ];
         for event in &sent {
             sink.send_at(event.clone(), t0);

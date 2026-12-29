@@ -6,6 +6,7 @@
 //! [`CmdRunner`] so tests can replace them with a fake (SPEC-06 §6).
 
 mod decode;
+mod lines;
 mod runner;
 
 #[cfg(test)]
@@ -14,6 +15,7 @@ mod tests;
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 use std::process::{ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use sk_core::win::process::ProcessJob;
@@ -39,6 +41,10 @@ pub const OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
 /// How long to wait for a killed process to be reaped.
 const REAP_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// How long the output is read after the end of a process whose descendants may go on: they may
+/// hold its pipes open.
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
+
 /// Longest piece of stderr written to the log on failure.
 const LOG_STDERR_CHARS: usize = 2000;
 
@@ -63,6 +69,7 @@ pub struct Cmd {
     /// Inherited variables removed from the environment of the process.
     env_removed: Vec<OsString>,
     encoding: OutputEncoding,
+    keeps_descendants: bool,
 }
 
 /// Result of a finished process.
@@ -89,6 +96,7 @@ impl Cmd {
             env: Vec::new(),
             env_removed: Vec::new(),
             encoding: OutputEncoding::default(),
+            keeps_descendants: false,
         }
     }
 
@@ -132,6 +140,20 @@ impl Cmd {
         self
     }
 
+    /// Leaves the descendants of the process alone when it ends by itself; a timeout and a
+    /// cancellation still kill all of them. For installers, which may go on after the program
+    /// that has started them, or start the installed program (SPEC-06 §4.6 item 2).
+    pub(crate) fn keep_descendants(mut self) -> Self {
+        self.keeps_descendants = true;
+        self
+    }
+
+    /// Whether [`keep_descendants`](Self::keep_descendants) is set (tests).
+    #[cfg(test)]
+    pub(crate) fn keeps_descendants(&self) -> bool {
+        self.keeps_descendants
+    }
+
     /// The program to run.
     pub fn get_program(&self) -> &OsStr {
         &self.program
@@ -169,11 +191,32 @@ impl Cmd {
         self.run_observed(cancel, |_| {}).await
     }
 
+    /// [`run`](Self::run) that gives every line of stdout to `on_line` when it ends. A line
+    /// also ends at a carriage return, which programs use to redraw it.
+    pub(crate) async fn run_lines(
+        self,
+        cancel: &CancellationToken,
+        on_line: OnLine<'_>,
+    ) -> Result<CmdOutput, ExportError> {
+        let mut lines = lines::Splitter::new(self.encoding, on_line);
+        self.run_with(cancel, |_| {}, &mut |chunk| lines.push(chunk))
+            .await
+    }
+
     /// [`run`](Self::run) that reports the pid of the started process (for tests).
     pub(crate) async fn run_observed(
         self,
         cancel: &CancellationToken,
         on_spawn: impl FnOnce(u32),
+    ) -> Result<CmdOutput, ExportError> {
+        self.run_with(cancel, on_spawn, &mut |_| {}).await
+    }
+
+    async fn run_with(
+        self,
+        cancel: &CancellationToken,
+        on_spawn: impl FnOnce(u32),
+        on_stdout: OnChunk<'_>,
     ) -> Result<CmdOutput, ExportError> {
         if cancel.is_cancelled() {
             return Err(ExportError::Cancelled);
@@ -191,27 +234,68 @@ impl Cmd {
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
 
+        // Set when the process has ended by itself and its descendants may go on: from then on
+        // nothing is killed, and its result counts.
+        let is_released = AtomicBool::new(false);
         let outcome = {
             let child = &mut child;
-            let job = &job;
+            let (job, is_released) = (&job, &is_released);
+            let keeps = self.keeps_descendants;
             let work = async move {
+                let mut ignored = |_: &[u8]| {};
+                let drained = CancellationToken::new();
+                let readers = async {
+                    tokio::join!(
+                        read_limited(stdout, OUTPUT_LIMIT, on_stdout, &drained),
+                        read_limited(stderr, OUTPUT_LIMIT, &mut ignored, &drained)
+                    )
+                };
                 let wait = async {
                     let status = child.wait().await;
-                    // Descendants left behind may keep the pipes open: end them so the
-                    // readers see EOF. Closing the job at return would kill them anyway.
-                    let _ = job.terminate();
+                    if keeps {
+                        is_released.store(true, Ordering::Relaxed);
+                        if let Err(err) = job.release() {
+                            tracing::warn!(error = %err, "cannot release job object");
+                        }
+                    } else {
+                        // Descendants left behind may keep the pipes open: end them so the
+                        // readers see EOF. Closing the job at return would kill them anyway.
+                        let _ = job.terminate();
+                    }
                     status
                 };
-                tokio::join!(
-                    wait,
-                    read_limited(stdout, OUTPUT_LIMIT),
-                    read_limited(stderr, OUTPUT_LIMIT)
-                )
+                tokio::pin!(readers, wait);
+                let status = tokio::select! {
+                    (out, err) = &mut readers => return (wait.await, out, err),
+                    status = &mut wait => status,
+                };
+                if keeps {
+                    tokio::select! {
+                        (out, err) = &mut readers => return (status, out, err),
+                        // The rest is the output of a descendant.
+                        () = tokio::time::sleep(DRAIN_TIMEOUT) => drained.cancel(),
+                    }
+                }
+                let (out, err) = readers.await;
+                (status, out, err)
+            };
+            let unless_released = || async {
+                if is_released.load(Ordering::Relaxed) {
+                    std::future::pending::<()>().await;
+                }
+            };
+            let cancelled = async {
+                cancel.cancelled().await;
+                unless_released().await;
+            };
+            let timeout = async {
+                tokio::time::sleep(self.timeout).await;
+                unless_released().await;
             };
             tokio::select! {
                 biased;
-                () = cancel.cancelled() => Outcome::Cancelled,
-                () = tokio::time::sleep(self.timeout) => Outcome::Timeout,
+                () = cancelled => Outcome::Cancelled,
+                () = timeout => Outcome::Timeout,
                 done = work => Outcome::Finished(done),
             }
         };
@@ -303,10 +387,21 @@ async fn kill(job: &ProcessJob, child: &mut Child) {
     let _ = tokio::time::timeout(REAP_TIMEOUT, child.wait()).await;
 }
 
-/// Reads `reader` to the end, keeping at most `limit` bytes; the flag tells whether
-/// anything was discarded. Reading continues past the limit so the child never blocks
-/// on a full pipe.
-async fn read_limited<R: AsyncRead + Unpin>(reader: Option<R>, limit: usize) -> Captured {
+/// Called with a line of output.
+pub(crate) type OnLine<'a> = &'a (dyn Fn(&str) + Send + Sync);
+
+/// Called with a piece of raw output.
+type OnChunk<'a> = &'a mut (dyn FnMut(&[u8]) + Send);
+
+/// Reads `reader` to the end or until `stop`, keeping at most `limit` bytes; the flag tells
+/// whether anything was discarded. `on_chunk` gets everything. Reading continues past the limit
+/// so the child never blocks on a full pipe.
+async fn read_limited<R: AsyncRead + Unpin>(
+    reader: Option<R>,
+    limit: usize,
+    on_chunk: OnChunk<'_>,
+    stop: &CancellationToken,
+) -> Captured {
     let mut data = Vec::new();
     let mut truncated = false;
     let Some(mut reader) = reader else {
@@ -314,10 +409,15 @@ async fn read_limited<R: AsyncRead + Unpin>(reader: Option<R>, limit: usize) -> 
     };
     let mut buf = vec![0u8; 64 * 1024];
     loop {
-        let n = reader.read(&mut buf).await?;
+        let n = tokio::select! {
+            biased;
+            read = reader.read(&mut buf) => read?,
+            () = stop.cancelled() => break,
+        };
         if n == 0 {
             break;
         }
+        on_chunk(&buf[..n]);
         let keep = n.min(limit.saturating_sub(data.len()));
         data.extend_from_slice(&buf[..keep]);
         truncated |= keep < n;

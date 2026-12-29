@@ -212,6 +212,10 @@ expression: "json!({\n    \"ApiKeySource\": [ApiKeySource::CredentialManager, Ap
       "type": "backup_phase_started"
     },
     {
+      "phase": "files",
+      "type": "restore_phase_started"
+    },
+    {
       "level": "info",
       "message": "done",
       "type": "log"

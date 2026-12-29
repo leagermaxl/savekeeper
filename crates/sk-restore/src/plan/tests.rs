@@ -20,6 +20,7 @@ mod collisions;
 mod conflicts;
 mod places;
 mod speed;
+mod unsaved;
 
 pub(crate) const ID: &str = "3fa2c9e01b7d44aa";
 pub(crate) const OTHER: &str = "91bd0f7e2c3a1188";
@@ -105,6 +106,33 @@ impl Pc {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, content).unwrap();
         self.entry(id, "file", name, content)
+    }
+
+    /// Saves an export: the paths of its files below `system/`, as they are in the backup, and
+    /// their contents.
+    pub fn export(&mut self, id: &str, exporter: &str, files: &[(&str, &[u8])]) -> &mut Value {
+        let target = json!({ "kind": "system_export", "exporter_id": exporter, "params": {} });
+        self.finding(id, "{HOME}")["target"] = target;
+        let files: Vec<Value> = files
+            .iter()
+            .map(|(path, content)| {
+                let path = format!("system/{path}");
+                let at = self.backup().join(&path);
+                fs::create_dir_all(at.parent().unwrap()).unwrap();
+                fs::write(at, content).unwrap();
+                json!({
+                    "archive_path": path, "original_name": null, "size": content.len(),
+                    "blake3": blake3::hash(content).to_hex().to_string()
+                })
+            })
+            .collect();
+        self.push(
+            "exports",
+            json!({
+                "finding_id": id, "exporter_id": exporter, "params": {}, "files": files,
+                "status": "complete", "elevated": false
+            }),
+        )
     }
 
     pub fn backup(&self) -> PathBuf {

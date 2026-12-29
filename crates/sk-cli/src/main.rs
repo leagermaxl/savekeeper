@@ -12,7 +12,9 @@ mod elevated;
 mod manifest;
 mod passphrase;
 mod progress;
+mod restore;
 mod rules;
+mod say;
 mod scan;
 mod summarize;
 
@@ -63,7 +65,7 @@ fn main() -> ExitCode {
     };
     let result = run(cli);
     if let Err(error) = &result {
-        eprintln!("error: {error:#}");
+        say::err(&format!("error: {error:#}"));
     }
     ExitCode::from(exit_code(&result))
 }
@@ -98,6 +100,14 @@ fn run(cli: Cli) -> anyhow::Result<Status> {
             // Only one backup at a time (SPEC-01 §5): held until the command ends.
             let _instance = single_instance::acquire()?;
             block_on(backup::run(args))
+        }
+        Command::Restore(args) => {
+            // As a backup; a dry run changes nothing, so it need not wait.
+            let _instance = match args.dry_run {
+                true => None,
+                false => Some(single_instance::acquire()?),
+            };
+            block_on(restore::run(args))
         }
         Command::Rules {
             command: RulesCommand::Validate(args),

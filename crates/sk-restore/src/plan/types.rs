@@ -3,12 +3,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
 use sk_backup::ManifestEntry;
 use sk_core::model::{Category, FindingId};
 use sk_core::CancellationToken;
+use sk_system::PackageId;
 use time::OffsetDateTime;
 
-use super::{PlanStatus, PlanWarning};
+use super::{PlanStatus, PlanWarning, UnsavedExport};
 use crate::mapping::target;
 use crate::OpenedBackup;
 
@@ -55,6 +57,9 @@ pub struct RestorePlan {
     pub wifi: Vec<PlannedWifi>,
     /// Drivers, if the backup has them.
     pub drivers: Option<PlannedDrivers>,
+    /// Programs, Wi-Fi profiles and drivers that the backup was made without. The restore
+    /// reports them.
+    pub unsaved: Vec<UnsavedExport>,
     /// Sums over all findings.
     pub totals: PlanTotals,
     /// What the user should know before.
@@ -228,17 +233,53 @@ pub struct ProgramsPlan {
     pub finding: FindingId,
     /// Path of the list in the backup.
     pub archive_path: String,
-    /// Its programs, without repeated ones.
+    /// Its programs, without repeated ones; empty if the list is damaged or not saved.
     pub packages: Vec<PlannedProgram>,
+    /// Programs that winget cannot install: the ones of `programs.csv` that have no package and
+    /// are not here, and packages of an unknown source.
+    pub manual: Vec<ManualProgram>,
+    /// Lists in the backup that cannot be used. The restore reports them, and without the list
+    /// of packages its step fails.
+    pub damaged: Vec<DamagedList>,
 }
 
-/// A program that winget knows.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+/// A list of programs that cannot be used.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DamagedList {
+    /// Finding of the list; its status is [`PlanStatus::Corrupted`].
+    pub finding: FindingId,
+    /// Its path in the backup.
+    pub archive_path: String,
+    /// Why.
+    pub problem: EntryProblem,
+    /// It is the list of packages. Otherwise it is `programs.csv`, and
+    /// [`ProgramsPlan::manual`] is not complete.
+    pub has_packages: bool,
+}
+
+/// A program that winget can install.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlannedProgram {
-    /// `PackageIdentifier`.
-    pub id: String,
-    /// Name of its source: `winget`, `msstore`.
-    pub source: Option<String>,
+    /// The package.
+    pub package: PackageId,
+    /// It seems to be installed, by its name in `Environment::installed_programs`. The restore
+    /// asks winget.
+    pub installed: bool,
+    /// Whether the restore installs it. The caller may change this; at first, everything that is
+    /// not `installed`.
+    pub selected: bool,
+}
+
+/// A program that the user has to install.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ManualProgram {
+    /// Its name, or the identifier of a package.
+    pub name: String,
+    /// Its publisher.
+    pub publisher: Option<String>,
+    /// The version that was installed.
+    pub version: Option<String>,
 }
 
 /// A Wi-Fi profile.
@@ -250,6 +291,14 @@ pub struct PlannedWifi {
     pub archive_path: String,
     /// Name of its file without `.xml`: `Wi-Fi-HomeNet`.
     pub name: String,
+    /// Name of the network: `HomeNet`. `None` if the profile is damaged, so it cannot be
+    /// restored.
+    pub network: Option<String>,
+    /// There is a network with this name. It stays as it is: the profile in the backup may have
+    /// no password.
+    pub exists: bool,
+    /// Whether the restore adds it. The caller may change this; at first always `true`.
+    pub selected: bool,
 }
 
 /// Drivers in the backup.

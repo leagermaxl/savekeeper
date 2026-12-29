@@ -8,6 +8,7 @@ mod exclusions;
 mod exports;
 mod pc;
 mod phases;
+mod restore;
 #[cfg(windows)]
 mod win;
 
