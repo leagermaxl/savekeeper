@@ -475,6 +475,14 @@ export const SHOTS: Shot[] = [
     },
   },
   {
+    name: "question about the cloud for one scan",
+    text: () => t("screen.cloud_confirm.title"),
+    show: async () => {
+      await startScan();
+      await askCloud(question({ can_remember: false }));
+    },
+  },
+  {
     name: "question about closing",
     text: () => t("screen.close.scan_title"),
     show: async () => {

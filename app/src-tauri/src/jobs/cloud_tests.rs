@@ -4,7 +4,7 @@ use super::*;
 
 /// What a scan could ask about.
 pub(in crate::jobs) fn question(job: JobId) -> CloudConfirmationDto {
-    CloudConfirmationDto::new(job, &preview(ANTHROPIC_PROVIDER), "")
+    CloudConfirmationDto::new(job, &preview(ANTHROPIC_PROVIDER), "", true)
 }
 
 fn preview(provider: &str) -> RequestPreview {
@@ -23,8 +23,9 @@ fn preview(provider: &str) -> RequestPreview {
 #[test]
 fn the_question_names_the_computer_that_gets_the_data() {
     let job = JobId::nil();
-    let host =
-        |provider, endpoint| CloudConfirmationDto::new(job, &preview(provider), endpoint).host;
+    let host = |provider, endpoint| {
+        CloudConfirmationDto::new(job, &preview(provider), endpoint, true).host
+    };
     assert_eq!(host("anthropic", "http://10.0.0.5:1"), "api.anthropic.com");
     assert_eq!(host("ollama", " http://10.0.0.5:11434/ "), "10.0.0.5");
     assert_eq!(host("openai_compat", "https://ai.example/v1"), "ai.example");
@@ -44,6 +45,7 @@ fn the_question_has_the_numbers_and_the_sample_of_the_preview() {
             "total_bytes": 217_000,
             "est_cost_usd": 0.04,
             "sample": [{ "id": "0123456789abcdef" }],
+            "can_remember": true,
         })
     );
 }

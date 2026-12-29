@@ -34,10 +34,13 @@ pub struct CloudConfirmationDto {
     pub est_cost_usd: Option<f64>,
     /// Up to 3 folders exactly as they are sent.
     pub sample: Vec<serde_json::Value>,
+    /// The next scans may go without the question. `false` if the AI of this scan is not the one
+    /// from the settings.
+    pub can_remember: bool,
 }
 
 impl CloudConfirmationDto {
-    fn new(job: JobId, preview: &RequestPreview, local_endpoint: &str) -> Self {
+    fn new(job: JobId, preview: &RequestPreview, local_endpoint: &str, can_remember: bool) -> Self {
         let count = |count| u32::try_from(count).unwrap_or(u32::MAX);
         let endpoint = if preview.provider == ANTHROPIC_PROVIDER {
             ANTHROPIC_ENDPOINT
@@ -54,6 +57,7 @@ impl CloudConfirmationDto {
             total_bytes: preview.total_bytes_to_send,
             est_cost_usd: preview.est_cost_usd,
             sample: preview.sample.clone(),
+            can_remember,
         }
     }
 }
@@ -79,12 +83,15 @@ pub(super) struct CloudQuestion<R: Runtime> {
     pub job: JobId,
     /// `llm.local.endpoint` of this scan.
     pub local_endpoint: String,
+    /// See [`CloudConfirmationDto::can_remember`].
+    pub can_remember: bool,
 }
 
 #[async_trait]
 impl<R: Runtime> CloudConfirmation for CloudQuestion<R> {
     async fn confirm(&self, preview: &RequestPreview) -> bool {
-        let confirmation = CloudConfirmationDto::new(self.job, preview, &self.local_endpoint);
+        let confirmation =
+            CloudConfirmationDto::new(self.job, preview, &self.local_endpoint, self.can_remember);
         // First the state: the page may answer as soon as it knows.
         let answer = self
             .app

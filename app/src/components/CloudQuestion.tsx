@@ -100,16 +100,18 @@ function Question({ question }: { question: CloudConfirmationDto }) {
               />
             </Disclosure>
           </div>
-          <div className="mt-4">
-            <Choice
-              type="checkbox"
-              label={t("screen.cloud_confirm.remember")}
-              checked={remember}
-              onChange={() => {
-                setRemember(!remember);
-              }}
-            />
-          </div>
+          {question.can_remember && (
+            <div className="mt-4">
+              <Choice
+                type="checkbox"
+                label={t("screen.cloud_confirm.remember")}
+                checked={remember}
+                onChange={() => {
+                  setRemember(!remember);
+                }}
+              />
+            </div>
+          )}
           <div className="mt-6 flex justify-end gap-2">
             <Button ref={safe} onClick={decline}>
               {t("screen.cloud_confirm.decline")}

@@ -106,6 +106,15 @@ test("a consent, once and for all", async () => {
   expect(sent()).toEqual([{ job: question().job, send: true, remember: true }]);
 });
 
+test("a consent for one scan has no checkbox, also after the page was reloaded", async () => {
+  const { sent } = await scanning({ get_cloud_confirmation: question({ can_remember: false }) });
+  expect(dialog()).not.toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  fireEvent.click(button("Отправить"));
+  await settled();
+  expect(sent()).toEqual([{ job: question().job, send: true, remember: false }]);
+});
+
 test.each([
   ["not_pending", false],
   ["config_read_only", true],

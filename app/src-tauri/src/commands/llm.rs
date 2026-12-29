@@ -227,7 +227,8 @@ pub async fn get_cloud_confirmation(
 }
 
 /// Answers the question of the scan `job`, or `not_pending`. With `send` and `remember` the
-/// next scans do not ask; if that cannot be saved, this scan goes on all the same.
+/// next scans do not ask; if that cannot be saved, this scan goes on all the same. `remember` means
+/// nothing for a question with `can_remember = false`.
 #[tauri::command]
 #[specta::specta]
 pub async fn answer_cloud_confirmation(
@@ -237,8 +238,8 @@ pub async fn answer_cloud_confirmation(
     remember: bool,
 ) -> Result<(), CmdError> {
     let answered = async {
-        state.jobs.answer_about_cloud(job, send)?;
-        if send && remember {
+        let can_remember = state.jobs.answer_about_cloud(job, send)?;
+        if send && remember && can_remember {
             state
                 .change_config(|config| {
                     config.llm.confirm_cloud_each_scan = false;

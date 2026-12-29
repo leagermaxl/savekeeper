@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use sk_core::collector::{CollectContext, CollectOutput, Collector, PostCollector, PriorResults};
 use sk_core::env::{EnvError, Environment};
 use sk_core::error::CollectorError;
-use sk_core::model::{Category, Finding, FindingId, ScanReport};
+use sk_core::model::{Category, Finding, FindingId, LlmMode, ScanReport};
 use sk_core::registry::MemRegistry;
 use sk_core::CancellationToken;
 use sk_llm::mock::MockClassifier;
@@ -325,20 +325,35 @@ fn a_crashed_scan_can_be_started_again() {
 
 /// Starts a scan that wants to send an unknown folder to a cloud, up to its question.
 fn asking(scans: &Scans) -> (JobId, Arc<MockClassifier>, Value) {
-    let cloud = Arc::new(MockClassifier::new().with_local(false));
+    let (job, cloud) = scan_with_ai(scans, LlmMode::Cloud);
+    let question = question(scans).unwrap();
+    (job, cloud, question)
+}
+
+/// Starts a scan with an unknown folder for the AI of `mode`. The address in the config says
+/// whether the one of [`LlmMode::Local`] is on this computer.
+fn scan_with_ai(scans: &Scans, mode: LlmMode) -> (JobId, Arc<MockClassifier>) {
+    let config = scans.page.state().config();
+    let here = sk_llm::endpoint_is_local(&config.llm.local.endpoint).unwrap();
+    let ai = MockClassifier::new().with_local(mode == LlmMode::Local && here);
+    let ai = Arc::new(ai);
     let options = ScanOptions {
-        llm: sk_core::model::LlmMode::Cloud,
+        llm: mode,
         ..ScanOptions::default()
     };
     let unknown = vec![finding(r"{HOME}\Strange", Category::Unknown)];
-    let classifier = Arc::clone(&cloud);
+    let classifier = Arc::clone(&ai);
     let adjust = |pipeline: ScanPipeline| pipeline.with_classifier(classifier);
     let job = scans.start_with(unknown, None, options, adjust);
-    let events = scans
-        .page
-        .until(|(name, _)| *name == "sk://cloud-confirmation");
-    let question = events.last().unwrap().1["confirmation"].clone();
-    (job, cloud, question)
+    (job, ai)
+}
+
+/// The question of the running scan, or `None` if it has ended without one.
+fn question(scans: &Scans) -> Option<Value> {
+    let ends = ["sk://cloud-confirmation", "sk://job-finished"];
+    let events = scans.page.until(|(name, _)| ends.contains(name));
+    let (name, payload) = events.last().unwrap();
+    (*name == ends[0]).then(|| payload["confirmation"].clone())
 }
 
 fn issue_keys(scans: &Scans) -> Vec<String> {
@@ -394,4 +409,77 @@ fn a_scan_that_is_stopped_takes_its_question_along() {
     let events = scans.page.until_end(job);
     assert_eq!(events.last().unwrap().1["outcome"], "cancelled");
     assert_eq!(cloud.call_count(), 0);
+}
+
+const HERE: &str = "http://127.0.0.1:11434";
+const ELSEWHERE: &str = "http://ai.example:11434";
+
+/// The settings with a consent: the AI of `mode` gets the data without a question.
+fn agreed(scans: &Scans, mode: LlmMode, endpoint: &str) -> Arc<Config> {
+    let mut config = Config::default();
+    config.llm.mode = mode;
+    config.llm.local.endpoint = endpoint.to_owned();
+    config.llm.confirm_cloud_each_scan = false;
+    let config = Arc::new(config);
+    *scans.page.state().config.write().unwrap() = Arc::clone(&config);
+    config
+}
+
+/// SPEC-11 §4.12, T-11-16.
+#[test]
+fn a_consent_is_not_for_an_ai_that_is_not_in_the_settings() {
+    for (in_settings, of_scan, endpoint) in [
+        (LlmMode::Off, LlmMode::Cloud, HERE),
+        (LlmMode::Local, LlmMode::Cloud, HERE),
+        (LlmMode::Off, LlmMode::Local, ELSEWHERE),
+        (LlmMode::Cloud, LlmMode::Local, ELSEWHERE),
+    ] {
+        let case = format!("{in_settings:?} -> {of_scan:?}");
+        let scans = Scans::new();
+        let config = agreed(&scans, in_settings, endpoint);
+        // The second time as with "Repeat": the same options.
+        for send in [false, true] {
+            let (job, ai) = scan_with_ai(&scans, of_scan);
+            let question = question(&scans).expect(&case);
+            assert_eq!(question["can_remember"], false, "{case}");
+            assert_eq!(ai.call_count(), 0, "nothing before the answer: {case}");
+            let state = scans.page.state();
+            assert_eq!(state.jobs.answer_about_cloud(job, send), Ok(false));
+            scans.page.until_end(job);
+            assert_eq!(ai.call_count() > 0, send, "{case}");
+        }
+        let after = scans.page.state().config();
+        assert!(Arc::ptr_eq(&after, &config), "the settings stay: {case}");
+        assert!(!scans.dir.path().join("config.json").exists(), "{case}");
+    }
+}
+
+#[test]
+fn a_scan_does_not_ask_with_a_consent_or_about_this_computer() {
+    for (in_settings, of_scan, endpoint) in [
+        (LlmMode::Cloud, LlmMode::Cloud, HERE),
+        (LlmMode::Local, LlmMode::Local, ELSEWHERE),
+        (LlmMode::Off, LlmMode::Local, HERE),
+        (LlmMode::Cloud, LlmMode::Local, HERE),
+    ] {
+        let case = format!("{in_settings:?} -> {of_scan:?}, {endpoint}");
+        let scans = Scans::new();
+        agreed(&scans, in_settings, endpoint);
+        let (_, ai) = scan_with_ai(&scans, of_scan);
+        assert_eq!(question(&scans), None, "{case}");
+        assert!(ai.call_count() > 0, "{case}");
+    }
+}
+
+#[test]
+fn the_answer_about_the_ai_from_the_settings_can_be_remembered() {
+    let scans = Scans::new();
+    let mut config = Config::default();
+    config.llm.mode = LlmMode::Cloud;
+    *scans.page.state().config.write().unwrap() = Arc::new(config);
+    let (job, _, question) = asking(&scans);
+    assert_eq!(question["can_remember"], true);
+    let state = scans.page.state();
+    assert_eq!(state.jobs.answer_about_cloud(job, false), Ok(true));
+    scans.page.until_end(job);
 }

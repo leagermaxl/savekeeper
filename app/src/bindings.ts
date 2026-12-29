@@ -128,7 +128,8 @@ export const commands = {
 	getJournal: () => __TAURI_INVOKE<JournalDto>("get_journal"),
 	/**
 	 *  Answers the question of the scan `job`, or `not_pending`. With `send` and `remember` the
-	 *  next scans do not ask; if that cannot be saved, this scan goes on all the same.
+	 *  next scans do not ask; if that cannot be saved, this scan goes on all the same. `remember` means
+	 *  nothing for a question with `can_remember = false`.
 	 */
 	answerCloudConfirmation: (job: string, send: boolean, remember: boolean) => __TAURI_INVOKE<null>("answer_cloud_confirmation", { job, send, remember }),
 	/**  Removes that key from Windows. An environment variable stays as it is. */
@@ -158,6 +159,11 @@ export const commands = {
 	est_cost_usd: number | null,
 	/**  Up to 3 folders exactly as they are sent. */
 	sample: unknown[],
+	/**
+	 *  The next scans may go without the question. `false` if the AI of this scan is not the one
+	 *  from the settings.
+	 */
+	can_remember: boolean,
 } | null>("get_cloud_confirmation"),
 	/**  Models worth trying. `installed` are the ones of the Ollama server, if it has answered. */
 	getRecommendedModels: (installed: string[] | null) => __TAURI_INVOKE<Recommendation[]>("get_recommended_models", { installed }),
@@ -601,6 +607,11 @@ export type CloudConfirmationDto = {
 	est_cost_usd: number | null,
 	/**  Up to 3 folders exactly as they are sent. */
 	sample: unknown[],
+	/**
+	 *  The next scans may go without the question. `false` if the AI of this scan is not the one
+	 *  from the settings.
+	 */
+	can_remember: boolean,
 };
 
 /**  Cloud provider. */

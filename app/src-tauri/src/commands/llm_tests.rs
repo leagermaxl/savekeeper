@@ -291,7 +291,7 @@ fn the_preview_comes_from_the_open_report_or_the_last_scan() {
 }
 
 /// The scan that asks and the end of its work.
-fn asking(page: &Page) -> JobId {
+fn asking(page: &Page, can_remember: bool) -> JobId {
     let spec = JobSpec {
         kind: JobKind::Scan,
         progress: Some(ScanProgress::new(
@@ -301,8 +301,8 @@ fn asking(page: &Page) -> JobId {
         crashed: CmdError::new("scan_internal"),
     };
     let app = page.handle().clone();
-    let job = jobs::start(page.handle(), spec, |job| async move {
-        jobs::test_page::ask(&app, job.id).await;
+    let job = jobs::start(page.handle(), spec, move |job| async move {
+        jobs::test_page::ask(&app, job.id, can_remember).await;
         Ok(())
     })
     .unwrap();
@@ -323,7 +323,7 @@ fn only_the_first_answer_to_the_right_question_counts() {
     assert_eq!(answer(&page, JobId::nil(), true, true), not_pending);
     assert_eq!(pending(), None);
 
-    let job = asking(&page);
+    let job = asking(&page, true);
     assert_eq!(pending().unwrap().job, job);
     assert_eq!(answer(&page, JobId::nil(), true, true), not_pending);
     assert_eq!(answer(&page, job, false, true), Ok(()));
@@ -341,14 +341,37 @@ fn only_the_first_answer_to_the_right_question_counts() {
 fn a_consent_can_be_remembered() {
     let dir = tempfile::tempdir().unwrap();
     let page = Page::new(state(dir.path()));
-    let job = asking(&page);
+    let job = asking(&page, true);
     assert_eq!(answer(&page, job, true, false), Ok(()));
     page.until_end(job);
     assert!(page.state().config().llm.confirm_cloud_each_scan);
-    let job = asking(&page);
+    let job = asking(&page, true);
     assert_eq!(answer(&page, job, true, true), Ok(()));
     page.until_end(job);
     assert!(!page.state().config().llm.confirm_cloud_each_scan);
+}
+
+/// The page has no checkbox then, but nothing depends on that.
+#[test]
+fn a_consent_for_one_scan_changes_no_settings() {
+    for ask in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let page = Page::new(state(dir.path()));
+        let mut config = Config::default();
+        config.llm.confirm_cloud_each_scan = ask;
+        let before = Arc::new(config);
+        *page.state().config.write().unwrap() = Arc::clone(&before);
+
+        let job = asking(&page, false);
+        let pending = block_on(get_cloud_confirmation(page.state())).unwrap();
+        assert!(!pending.unwrap().can_remember);
+        assert_eq!(answer(&page, job, true, true), Ok(()));
+        page.until_end(job);
+        assert!(
+            Arc::ptr_eq(&page.state().config(), &before),
+            "nothing has been written, ask = {ask}"
+        );
+    }
 }
 
 #[test]
@@ -358,7 +381,7 @@ fn a_consent_that_cannot_be_remembered_still_counts() {
         config_file: ConfigFileState::Newer,
         ..state(dir.path())
     });
-    let job = asking(&page);
+    let job = asking(&page, true);
     let error = CmdError::new("config_read_only");
     assert_eq!(answer(&page, job, true, true), Err(error));
     let end = page.until_end(job);

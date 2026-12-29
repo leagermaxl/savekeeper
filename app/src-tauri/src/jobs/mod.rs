@@ -298,13 +298,15 @@ impl Jobs {
     }
 
     /// The scan `id` goes on with this answer, or `not_pending`: only the first one counts.
-    pub fn answer_about_cloud(&self, id: JobId, send: bool) -> Result<(), CmdError> {
+    /// Returns whether the answer may be remembered.
+    pub fn answer_about_cloud(&self, id: JobId, send: bool) -> Result<bool, CmdError> {
         let mut jobs = self.lock();
         let not_pending = || CmdError::new("not_pending");
         let job = jobs.get_mut(&id).ok_or_else(not_pending)?;
         let pending = job.confirmation.take().ok_or_else(not_pending)?;
         job.cloud_question(false);
-        pending.answer.send(send).map_err(|_| not_pending())
+        pending.answer.send(send).map_err(|_| not_pending())?;
+        Ok(pending.dto.can_remember)
     }
 
     /// The running scan, or the last one if it failed.

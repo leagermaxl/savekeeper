@@ -258,6 +258,7 @@ export function question(more: Partial<CloudConfirmationDto> = {}): CloudConfirm
     total_bytes: 212 * 1024,
     est_cost_usd: 0.04,
     sample: [{ id: "0123456789abcdef", summary: { path: "{LOCALAPPDATA}/Strange" } }],
+    can_remember: true,
     ...more,
   };
 }

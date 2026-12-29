@@ -459,7 +459,7 @@ fn the_page_learns_about_the_question_and_the_answer() {
     state("running");
     let _first = page.state().jobs.ask_about_cloud(question(job));
     state("waiting_cloud");
-    assert_eq!(page.state().jobs.answer_about_cloud(job, false), Ok(()));
+    assert_eq!(page.state().jobs.answer_about_cloud(job, false), Ok(true));
     state("running");
     let _second = page.state().jobs.ask_about_cloud(question(job));
     page.state().jobs.cancel(job);
