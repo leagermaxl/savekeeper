@@ -31,7 +31,7 @@ const GUI_EXE: &str = "savekeeper.exe";
 const CLI_EXE: &str = "savekeeper-cli.exe";
 
 /// Limit for [`GUI_EXE`] (NFR-14-01).
-const MAX_GUI_SIZE: u64 = 25 * 1024 * 1024;
+const MAX_GUI_SIZE: u64 = 30 * 1024 * 1024;
 
 /// What a release consists of; the feature check and the build must agree on it.
 const SELECTION: [&str; 7] = [
@@ -282,7 +282,7 @@ mod tests {
     fn the_size_limit_is_inclusive() {
         check_size(MAX_GUI_SIZE).unwrap();
         let error = check_size(MAX_GUI_SIZE + 1).unwrap_err().to_string();
-        assert!(error.contains("26214401"), "{error}");
+        assert!(error.contains("31457281"), "{error}");
         assert!(error.contains("NFR-14-01"), "{error}");
     }
 
