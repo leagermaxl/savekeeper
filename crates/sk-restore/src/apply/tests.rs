@@ -6,16 +6,18 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
+use sk_core::env::KnownFolder;
 use sk_core::events::Event;
 use sk_core::model::FindingId;
 use sk_core::path::to_extended;
 use sk_core::win::elevation::MockBroker;
-use sk_system::ExportError;
-use time::Duration;
+use sk_system::{ExportError, WifiNetworks, WingetError};
+use time::{Duration, OffsetDateTime};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
-use super::journal::{create_file, Lines};
+use super::journal::{create_file, Lines, RESTORES};
 use super::old_files::OLD_FILES;
+use super::system::access::Installer;
 use super::*;
 use crate::plan::tests::{id, link_folder, snapshot, Pc, ID, OTHER, SAVED};
 use crate::plan::{ConflictStrategy as S, PlanOptions, PlanWarning};
@@ -45,6 +47,10 @@ pub(super) struct Runner<'a> {
     pub before_write: &'a dyn Fn() -> io::Result<()>,
     before_dir: &'a dyn Fn(&Path) -> io::Result<()>,
     pub registry: &'a dyn RegAccess,
+    pub system: &'a dyn SystemAccess,
+    pub elevation: MockBroker,
+    /// Instead of `elevation`.
+    pub broker: Option<&'a dyn ElevationBroker>,
     events: RefCell<Option<UnboundedReceiver<Event>>>,
 }
 
@@ -57,6 +63,34 @@ impl RegAccess for NoRegistry {
     }
     fn import(&self, _: &Path, _: &CancellationToken) -> Result<(), ExportError> {
         unreachable!("no registry")
+    }
+}
+
+/// Nor with winget and `netsh`.
+pub(super) struct NoSystem;
+
+impl SystemAccess for NoSystem {
+    fn winget(&self, _: &Environment) -> Result<Box<dyn Installer>, WingetError> {
+        unreachable!("no winget")
+    }
+    fn has_wifi_adapter(&self) -> Option<bool> {
+        unreachable!("no Wi-Fi")
+    }
+    fn wifi_networks(
+        &self,
+        _: &Environment,
+        _: &Path,
+        _: &CancellationToken,
+    ) -> Result<WifiNetworks, ExportError> {
+        unreachable!("no netsh")
+    }
+    fn add_wifi(
+        &self,
+        _: &Environment,
+        _: &Path,
+        _: &CancellationToken,
+    ) -> Result<i32, ExportError> {
+        unreachable!("no netsh")
     }
 }
 
@@ -96,12 +130,21 @@ impl<'a> Runner<'a> {
             before_write: &|| Ok(()),
             before_dir: &|_| Ok(()),
             registry: &NoRegistry,
+            system: &NoSystem,
+            elevation: MockBroker::new(),
+            broker: None,
             events: RefCell::default(),
         }
     }
 
     fn data_dir(&self) -> PathBuf {
         data_dir(self.pc)
+    }
+
+    /// The events of the last restore.
+    pub fn events(&self) -> Vec<Event> {
+        let mut receiver = self.events.borrow_mut().take().unwrap();
+        std::iter::from_fn(|| receiver.try_recv().ok()).collect()
     }
 
     pub fn run(&self, backup: &OpenedBackup, plan: &RestorePlan) -> RestoreReport {
@@ -120,12 +163,11 @@ impl<'a> Runner<'a> {
     ) -> RestoreReport {
         let (events, receiver) = unbounded_channel();
         *self.events.borrow_mut() = Some(receiver);
-        let elevation = MockBroker::new();
         let data_dir = self.data_dir();
         let ctx = RestoreContext {
             env: &self.pc.env,
             data_dir: &data_dir,
-            elevation: &elevation,
+            elevation: self.broker.unwrap_or(&self.elevation),
             retry_locked: RetryPolicy {
                 attempts: 2,
                 delays_ms: vec![1],
@@ -156,8 +198,17 @@ impl<'a> Runner<'a> {
             },
             sync: &|_| Ok(()),
             registry: self.registry,
+            system: self.system,
         };
-        apply_with(backup, plan, steps, &ctx, &tools).unwrap()
+        let mut run = Run::start(backup, plan, steps, &ctx, &tools).unwrap();
+        if let Some(task) = run.before_elevation(&tools) {
+            let result = ctx
+                .elevation
+                .run(task, ctx.events.clone(), ctx.cancel.clone());
+            let result = sk_system::block_on(async { Ok(result.await) }).unwrap();
+            run.after_elevation(result, &tools);
+        }
+        run.finish(&tools)
     }
 }
 
@@ -249,7 +300,7 @@ fn an_apply_can_move_between_threads() {
     check(|backup, ctx| apply(backup, PLAN.get().unwrap(), ApplySteps::default(), ctx));
 }
 
-/// The real tools, and the steps that are not made yet.
+/// The real tools; without anything in the backup for a step nothing is started.
 #[tokio::test]
 async fn the_public_function_restores() {
     let mut pc = Pc::new();
@@ -266,25 +317,26 @@ async fn the_public_function_restores() {
         cancel: CancellationToken::new(),
     };
     let steps = ApplySteps {
+        programs: true,
         files: true,
+        registry: true,
         wifi: true,
         drivers: true,
-        ..Default::default()
     };
     let report = apply(&backup, &plan, steps, &ctx).await.unwrap();
     assert_eq!(read(pc.at("a/b.txt")), "saved");
     let expected = StepResults {
-        programs: StepStatus::Skipped,
+        programs: StepStatus::Done,
         files: StepStatus::Done,
-        registry: StepStatus::Skipped,
-        wifi: StepStatus::NotRun,
-        drivers: StepStatus::NotRun,
+        registry: StepStatus::Done,
+        wifi: StepStatus::Done,
+        drivers: StepStatus::Done,
     };
     assert_eq!(report.steps, expected);
     assert_eq!(report.status, RestoreStatus::Finished);
     assert_eq!(log(&pc, &report).report, report);
     let json = serde_json::to_value(&report).unwrap();
-    assert_eq!(json["steps"]["wifi"], "not_run");
+    assert_eq!(json["steps"]["wifi"], "done");
     assert_eq!(
         json["journal_path"],
         format!("restores/{}.jsonl", report.restore_id)

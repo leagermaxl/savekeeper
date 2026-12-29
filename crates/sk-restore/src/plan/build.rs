@@ -92,6 +92,7 @@ pub(super) fn plan(
         programs: None,
         wifi: Vec::new(),
         drivers: None,
+        unsaved: Vec::new(),
         totals: PlanTotals::default(),
         warnings: mapping::warnings(manifest, env, &mapped),
     };
@@ -110,7 +111,7 @@ pub(super) fn plan(
         plan.totals.actions.merge(&finding.actions);
         plan.findings.push(finding);
     }
-    system::add_exports(&mut plan, backup, &ids);
+    system::add_exports(&mut plan, backup, env, &ids, &opts.cancel)?;
     let to_write = plan.findings.iter().zip(&selected).filter(|(plan, saved)| {
         let is_registry = matches!(saved.target, ManifestTarget::Registry { .. });
         plan.actions.written().files > 0

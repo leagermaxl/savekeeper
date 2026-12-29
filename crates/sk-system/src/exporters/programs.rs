@@ -3,7 +3,7 @@
 //! for reinstalling by hand. Works without winget.
 
 mod render;
-mod winget_ids;
+pub(crate) mod winget_ids;
 
 #[cfg(test)]
 mod tests;

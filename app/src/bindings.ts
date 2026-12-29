@@ -858,6 +858,12 @@ current: string | null } |
 { type: "backup_phase_started"; 
 /**  The phase. */
 phase: BackupPhase } | 
+/**  A program of the backup got to another stage of its installation (SPEC-13 §4.5). */
+{ type: "program_install"; 
+/**  `PackageIdentifier` of winget. */
+id: string; 
+/**  The stage. */
+stage: InstallStage } | 
 /**  A log line for the UI. */
 { type: "log"; 
 /**  Severity. */
@@ -1089,6 +1095,29 @@ export type HeuristicsConfig = {
 	/**  Thresholds of the classification rules. */
 	thresholds: HeuristicThresholds,
 };
+
+/**
+ *  Stages of [`Event::ProgramInstall`]. Between the first and the last one they come from the
+ *  text of winget, so any of them may be missing.
+ */
+export type InstallStage = 
+/**  winget was started for the program. */
+"started" | 
+/**  winget has found it. */
+"found" | 
+/**  The installer is being downloaded. */
+"downloading" | 
+/**  The installer runs. */
+"installing" | 
+/**  Last: it is installed now. */
+"installed" | 
+/**  Last: it was there already. */
+"already_installed" | 
+/**
+ *  Last: it is not installed. After all programs `Installed` may still follow: winget is asked
+ *  again.
+ */
+"failed";
 
 /**  A game installed through a launcher. */
 export type InstalledGame = {

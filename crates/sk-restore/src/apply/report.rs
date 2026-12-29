@@ -8,7 +8,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::rollback::RollbackSummary;
-use crate::plan::{BlockReason, EntryProblem};
+use super::system::results::{DriversResult, ProgramResult, WifiResult};
+use crate::plan::{BlockReason, EntryProblem, ManualProgram};
 
 /// Result of [`apply`](crate::apply). Folders of the user in paths are tokens
 /// (`{DOCUMENTS}\…`); the journal has the absolute ones.
@@ -45,13 +46,30 @@ pub struct RestoreReport {
     /// Folders with the replaced files, one for each volume that has some.
     pub restore_backup_dirs: Vec<String>,
     /// What is not restored, by finding and reason; complete: `files.failed` and
-    /// `files.not_tried` together, and the same of `registry`, with `files` = 0.
+    /// `files.not_tried` together, and the same of `registry`, `programs`, `wifi` and
+    /// `drivers`, with `files` = 0.
     pub not_restored: Vec<NotRestored>,
-    /// The first [`RestoreReport::SHOWN`] files of `files.failed` and keys of
-    /// `registry.failed`; the journal has all.
+    /// The first [`RestoreReport::SHOWN`] errors: files of `files.failed`, which are all in the
+    /// journal, keys of `registry.failed`, programs, networks and drivers.
     pub errors: Vec<RestoreIssue>,
     /// The first [`RestoreReport::SHOWN`] links: they are only listed (§4.3).
     pub links: Vec<SkippedLink>,
+    /// The selected programs, in the order of the plan.
+    #[serde(default)]
+    pub programs: Vec<ProgramResult>,
+    /// Programs that the user has to install, if the step `programs` was requested.
+    #[serde(default)]
+    pub programs_manual: Vec<ManualProgram>,
+    /// The selected Wi-Fi networks, in the order of the plan.
+    #[serde(default)]
+    pub wifi: Vec<WifiResult>,
+    /// The drivers that Windows got, or may have got before an error; `None` if it got none:
+    /// all are damaged, or the administrator rights were refused.
+    #[serde(default)]
+    pub drivers: Option<DriversResult>,
+    /// Drivers work only after a restart of the computer.
+    #[serde(default)]
+    pub reboot_required: bool,
     /// Why the restore has the status [`RestoreStatus::Interrupted`].
     pub interrupted_by: Option<RestoreIssue>,
     /// The rollback; `None` if there was none.
@@ -68,6 +86,34 @@ pub struct RestoreReport {
 impl RestoreReport {
     /// Longest list of files in a report.
     pub const SHOWN: usize = 1000;
+
+    /// Notes that something of a finding that is not a file is not restored.
+    pub(super) fn add_not_restored(&mut self, id: &FindingId, code: RestoreErrorCode) {
+        let mut all = self.not_restored.iter();
+        if all.any(|other| other.finding_id == *id && other.code == code) {
+            return;
+        }
+        self.not_restored.push(NotRestored {
+            finding_id: id.clone(),
+            code,
+            files: 0,
+            processes: Vec::new(),
+        });
+        self.sort_not_restored();
+    }
+
+    pub(super) fn sort_not_restored(&mut self) {
+        self.not_restored.sort_by(|a, b| {
+            let key = |n: &NotRestored| (n.finding_id.clone(), n.code);
+            key(a).cmp(&key(b))
+        });
+    }
+
+    pub(super) fn add_error(&mut self, issue: RestoreIssue) {
+        if self.errors.len() < Self::SHOWN {
+            self.errors.push(issue);
+        }
+    }
 
     /// Whether the restore was made on this computer by this user.
     pub(super) fn is_of(&self, env: &Environment) -> bool {
@@ -137,6 +183,13 @@ pub enum StepStatus {
     Cancelled,
     /// It could not go on.
     Failed,
+    /// This computer has nothing to do it with: no winget, no Wi-Fi.
+    Unavailable,
+    /// The user did not allow it, or may not (UAC).
+    ElevationDenied,
+    /// The backup has nothing for it, because it was made without
+    /// ([`RestoreErrorCode::NotSaved`]).
+    NotSaved,
 }
 
 /// Numbers of files, with empty folders.
@@ -195,6 +248,8 @@ pub enum RestoreErrorCode {
     Corrupted,
     /// The backup does not have the file.
     MissingInArchive,
+    /// The backup was made without it, or with a part of it (`RestorePlan::unsaved`).
+    NotSaved,
     /// Nothing may be written there.
     ProtectedLocation,
     /// A registry hive other than `HKEY_CURRENT_USER`.
@@ -231,6 +286,29 @@ pub enum RestoreErrorCode {
     RegistryImportFailed,
     /// `reg.exe` did not end in time; a part of the values may be set.
     RegistryTimeout,
+    /// winget is not installed.
+    WingetMissing,
+    /// winget is older than 1.4.
+    WingetOutdated,
+    /// winget does not tell which programs are here, so none is installed: it could replace one.
+    InstalledListFailed,
+    /// winget did not install the program.
+    ProgramInstallFailed,
+    /// There is no Wi-Fi adapter, or the WLAN service does not run.
+    WifiUnavailable,
+    /// `netsh` did not add the network.
+    WifiAddFailed,
+    /// `pnputil` has failed; a part of the drivers may be installed.
+    DriverInstallFailed,
+    /// The user did not allow the administrator rights, or cannot have them.
+    ElevationDenied,
+    /// A program of the system did not end in time; a part of its work may be done.
+    ToolTimeout,
+    /// A program of the system cannot be started.
+    ToolMissing,
+    /// A temporary copy of a file from the backup could not be deleted; it is in
+    /// `restores/<restore_id>/work`.
+    TempNotRemoved,
     /// The backup cannot be read any more: its drive was removed.
     BackupUnavailable,
     /// The journal cannot be written, or a record in it is not one that a restore writes.
@@ -267,7 +345,7 @@ pub struct NotRestored {
     pub finding_id: FindingId,
     /// The reason.
     pub code: RestoreErrorCode,
-    /// Number of files; 0 for a registry key.
+    /// Number of files; 0 for anything else.
     pub files: u64,
     /// Names of the programs to close, sorted.
     pub processes: Vec<String>,

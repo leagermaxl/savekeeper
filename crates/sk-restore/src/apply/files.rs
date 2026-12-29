@@ -2,11 +2,9 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use sk_backup::{EntryKind, ManifestEntry};
-use sk_core::env::Environment;
 use sk_core::model::FindingId;
 use sk_core::path::to_extended;
 use uuid::Uuid;
@@ -14,7 +12,8 @@ use uuid::Uuid;
 use super::journal::{Journal, JournalAction, JournalRecord, JournalStatus, RecordId, RESTORES};
 use super::old_files::{plain, OldFiles};
 use super::outcome::{self, Outcome, Progress};
-use super::report::{RestoreErrorCode, RestoreIssue, RestoreReport};
+use super::report::{RestoreErrorCode, RestoreReport};
+use super::stop::Stop;
 use super::temp::TempFile;
 use super::{RestoreContext, Tools};
 use crate::mapping::{self, Guard, LocalDisk};
@@ -28,28 +27,6 @@ use crate::{OpenedBackup, RestorePlan};
 
 /// How often a file is looked at again because something has changed.
 const MAX_CHANGES: u32 = 5;
-
-/// Why the restore ends before all files were tried.
-#[derive(Debug)]
-pub(super) enum Stop {
-    /// By the user.
-    Cancelled,
-    /// The backup is gone.
-    Backup(io::Error),
-    /// The journal cannot be written, so nothing may be changed any more.
-    Journal(io::Error),
-}
-
-impl Stop {
-    pub fn issue(self, env: &Environment) -> Option<RestoreIssue> {
-        let (code, error) = match self {
-            Self::Cancelled => return None,
-            Self::Backup(e) => (RestoreErrorCode::BackupUnavailable, e),
-            Self::Journal(e) => (RestoreErrorCode::JournalFailed, e),
-        };
-        Some(outcome::issue(env, code, &error))
-    }
-}
 
 /// A file or an empty folder to restore.
 #[derive(Clone, Copy)]
@@ -175,6 +152,12 @@ impl<'a> FilePhase<'a> {
             self.add_unreached(stop);
         }
         result
+    }
+
+    /// Only counts the files: an earlier step has ended the restore.
+    pub fn skip(&mut self, stop: &Stop) {
+        self.add_unplaced();
+        self.add_unreached(stop);
     }
 
     fn restore_all(&mut self) -> Result<(), Stop> {

@@ -156,8 +156,10 @@ impl<'a> Outcome<'a> {
             .map(|folder| self.template(&super::old_files::plain(folder)))
             .collect();
         report.files = self.counts;
-        report.not_restored = self.not_restored.into_values().collect();
-        report.errors = self.errors;
+        report.not_restored.extend(self.not_restored.into_values());
+        report.sort_not_restored();
+        report.errors.extend(self.errors);
+        report.errors.truncate(RestoreReport::SHOWN);
         report.links = self.links;
     }
 }

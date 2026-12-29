@@ -1,7 +1,8 @@
 //! Helpers for external processes started by system exports (SPEC-06 §4.6).
 //!
 //! - [`ProcessJob`]: a Job Object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, so the whole
-//!   process tree dies on cancellation, on timeout or when the job is dropped.
+//!   process tree dies on cancellation, on timeout or when the job is dropped, unless it was
+//!   released.
 //! - [`oem_code_page`]: the OEM code page of the system, in which console tools without a
 //!   console (`netsh`, `schtasks`, `reg`, `pnputil`) write their output.
 //!
@@ -18,7 +19,7 @@ use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
     JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
     TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 #[cfg(windows)]
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
@@ -29,7 +30,8 @@ use super::registry;
 /// Exit code given to processes killed by [`ProcessJob::terminate`].
 pub const KILLED_EXIT_CODE: u32 = 1;
 
-/// An anonymous Job Object that kills all its processes when terminated or dropped.
+/// An anonymous Job Object that kills all its processes when terminated, or when dropped
+/// without [`release`](Self::release).
 ///
 /// Child processes of an assigned process join the job automatically, so killing the
 /// job kills the whole tree (`winget` starts helpers of its own). Outside Windows every
@@ -49,20 +51,39 @@ impl ProcessJob {
             unsafe { CreateJobObjectW(None, windows::core::PCWSTR::null()) }.map_err(to_io)?;
         // From here on `Drop` closes the handle, also on the error path below.
         let job = Self { handle };
+        job.set_limits(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)?;
+        Ok(job)
+    }
+
+    #[cfg(windows)]
+    fn set_limits(&self, flags: JOB_OBJECT_LIMIT) -> io::Result<()> {
         let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        info.BasicLimitInformation.LimitFlags = flags;
         // SAFETY: `info` is a JOBOBJECT_EXTENDED_LIMIT_INFORMATION of the passed size and
-        // outlives the call; `job.handle` is a valid job handle.
+        // outlives the call; `self.handle` is a valid job handle until `Drop`.
         unsafe {
             SetInformationJobObject(
-                job.handle,
+                self.handle,
                 JobObjectExtendedLimitInformation,
                 std::ptr::from_ref(&info).cast(),
                 size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
             )
         }
-        .map_err(to_io)?;
-        Ok(job)
+        .map_err(to_io)
+    }
+
+    /// Lets the processes that still run in the job live on when it is dropped: an installer
+    /// may go on after the program that has started it. [`terminate`](Self::terminate) still
+    /// kills them.
+    #[cfg(windows)]
+    pub fn release(&self) -> io::Result<()> {
+        self.set_limits(JOB_OBJECT_LIMIT::default())
+    }
+
+    /// Lets the processes of the job live on (stub: does nothing outside Windows).
+    #[cfg(not(windows))]
+    pub fn release(&self) -> io::Result<()> {
+        Ok(())
     }
 
     /// Creates a job (stub: does nothing outside Windows).
@@ -135,7 +156,8 @@ impl ProcessJob {
 impl Drop for ProcessJob {
     fn drop(&mut self) {
         // SAFETY: the handle is owned by `self` and not used afterwards. Closing the last
-        // handle kills the remaining processes (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`).
+        // handle kills the remaining processes (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`), unless
+        // the job was released.
         let _ = unsafe { CloseHandle(self.handle) };
     }
 }
@@ -192,9 +214,8 @@ mod tests {
         job.terminate()
     }
 
-    #[test]
-    fn terminate_kills_assigned_process() -> io::Result<()> {
-        let job = ProcessJob::new()?;
+    /// `ping` to this computer in `job`, for 30 s.
+    fn ping_in(job: &ProcessJob) -> io::Result<std::process::Child> {
         let ping = std::env::var_os("SystemRoot")
             .map(|root| std::path::PathBuf::from(root).join(r"System32\PING.EXE"))
             .ok_or_else(|| io::Error::other("SystemRoot is not set"))?;
@@ -207,7 +228,34 @@ mod tests {
             let _ = child.kill();
         }
         assigned?;
+        Ok(child)
+    }
+
+    #[test]
+    fn a_released_job_leaves_its_processes() -> io::Result<()> {
+        for is_released in [false, true] {
+            let job = ProcessJob::new()?;
+            let mut child = ping_in(&job)?;
+            if is_released {
+                job.release()?;
+            }
+            drop(job);
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let runs = child.try_wait()?.is_none();
+            let _ = child.kill();
+            child.wait()?;
+            assert_eq!(runs, is_released);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn terminate_kills_assigned_process() -> io::Result<()> {
+        let job = ProcessJob::new()?;
+        let mut child = ping_in(&job)?;
         assert_eq!(job.active_processes()?, 1);
+        // Also after a release: a cancellation may come later.
+        job.release()?;
         job.terminate()?;
         let status = child.wait()?;
         assert_eq!(status.code(), Some(KILLED_EXIT_CODE as i32));

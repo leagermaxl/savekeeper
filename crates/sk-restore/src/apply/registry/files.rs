@@ -71,16 +71,22 @@ impl RegFiles {
     }
 }
 
-/// Longest path that `reg.exe import` opens, also with the prefix `\\?\`.
-const MAX_IMPORT_PATH: usize = 259;
+/// Longest path that `reg.exe import` opens, also with the prefix `\\?\`; the same for `netsh`.
+const MAX_TOOL_PATH: usize = 259;
+
+/// Fails if the programs of Windows cannot open `path`.
+pub(in crate::apply) fn check_length(path: &Path) -> io::Result<()> {
+    if path.as_os_str().to_string_lossy().encode_utf16().count() <= MAX_TOOL_PATH {
+        return Ok(());
+    }
+    let message = "the folder of SaveKeeper has a path that is too long for reg.exe and netsh";
+    Err(io::Error::new(io::ErrorKind::InvalidFilename, message))
+}
 
 /// Writes a file for `reg.exe` and checks it. Nobody can write, move or delete it until the
 /// result is closed. A file that exists is an error.
 pub(super) fn write_new(path: &Path, content: &[u8], sync: SyncFile<'_>) -> io::Result<File> {
-    if path.as_os_str().to_string_lossy().encode_utf16().count() > MAX_IMPORT_PATH {
-        let message = "the folder of SaveKeeper has a path that is too long for reg.exe";
-        return Err(io::Error::new(io::ErrorKind::InvalidFilename, message));
-    }
+    check_length(path)?;
     let mut file = File::create_new(to_extended(path))?;
     file.write_all(content)?;
     sync(&file)?;
@@ -96,7 +102,7 @@ pub(super) fn read(path: &Path) -> io::Result<Vec<u8>> {
     read_all(&mut hold(path)?)
 }
 
-fn read_all(file: &mut File) -> io::Result<Vec<u8>> {
+pub(in crate::apply) fn read_all(file: &mut File) -> io::Result<Vec<u8>> {
     if file.metadata()?.len() > MAX_BYTES {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
@@ -105,7 +111,7 @@ fn read_all(file: &mut File) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn hold(path: &Path) -> io::Result<File> {
+pub(in crate::apply) fn hold(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(windows)]

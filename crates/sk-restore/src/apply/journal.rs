@@ -36,7 +36,7 @@ pub struct JournalRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<String>,
     /// Absolute path of the file, with the name it gets. A real path, without links. Of a
-    /// registry key: `HKEY_CURRENT_USER\Software\…`.
+    /// registry key: `HKEY_CURRENT_USER\Software\…`. See also [`JournalAction`].
     pub target: PathBuf,
     /// The temporary file next to it. While the record is `pending` it may still exist.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,6 +79,13 @@ pub enum JournalAction {
     /// Values of a registry key are set. `size` and `blake3` are those of the imported `.reg`
     /// file, `<number of the record>.restored.reg` in `restores/<restore_id>/registry`.
     ImportRegistry,
+    /// A program was installed with winget; `target` is the identifier of its package. A
+    /// rollback leaves it, as the two below.
+    InstallProgram,
+    /// A Wi-Fi network was added; `target` is its name.
+    AddWifi,
+    /// Drivers were given to Windows.
+    InstallDrivers,
     /// Another file is there and stays.
     Skip,
     /// The same content was there.
@@ -129,7 +136,7 @@ struct Line {
 }
 
 /// Where the lines of a journal go; tests have one that fails.
-pub(super) trait Lines {
+pub(super) trait Lines: Send {
     /// Adds a line with its end. It gets to the OS at once, so a crash of the program loses
     /// none.
     fn write(&mut self, line: &[u8]) -> io::Result<()>;
@@ -154,6 +161,19 @@ pub(super) fn create_file(path: &Path) -> io::Result<Box<dyn Lines>> {
     Ok(Box::new(options.open(to_extended(path))?))
 }
 
+/// A journal that takes no lines.
+struct Closed;
+
+impl Lines for Closed {
+    fn write(&mut self, _: &[u8]) -> io::Result<()> {
+        Err(io::ErrorKind::BrokenPipe.into())
+    }
+
+    fn sync(&self) -> io::Result<()> {
+        Err(io::ErrorKind::BrokenPipe.into())
+    }
+}
+
 /// Writes the journal.
 pub(super) struct Journal {
     lines: Box<dyn Lines>,
@@ -163,6 +183,11 @@ pub(super) struct Journal {
 impl Journal {
     pub fn new(lines: Box<dyn Lines>) -> Self {
         Self { lines, next: 1 }
+    }
+
+    /// Stands in for the journal while a step owns it.
+    pub fn closed() -> Self {
+        Self::new(Box::new(Closed))
     }
 
     /// The number that the next record gets; the first one is 1, and none is left out.

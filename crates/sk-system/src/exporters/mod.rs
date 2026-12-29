@@ -12,13 +12,13 @@ mod hosts;
 mod partial;
 mod powershell_modules;
 mod printers;
-mod programs;
+pub(crate) mod programs;
 mod registry_user;
 mod scheduled_tasks;
 mod source;
-mod wifi;
+pub(crate) mod wifi;
 mod windows_info;
-mod winget;
+pub(crate) mod winget;
 
 #[cfg(test)]
 mod cloud_tests;

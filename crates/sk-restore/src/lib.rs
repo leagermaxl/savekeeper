@@ -17,20 +17,24 @@ mod reg_file;
 mod zip_end;
 
 pub use apply::{
-    apply, rollback_files, rollback_registry, ApplySteps, FileCounts, JournalAction, JournalRecord,
-    JournalStatus, NotRestored, RegistryCounts, RegistryRollbackReport, RestoreContext,
-    RestoreErrorCode, RestoreIssue, RestoreLog, RestoreReport, RestoreStatus, RollbackReport,
-    RollbackStatus, RollbackSummary, SkippedLink, StepResults, StepStatus,
+    apply, rollback_files, rollback_registry, ApplySteps, DriversResult, FileCounts, JournalAction,
+    JournalRecord, JournalStatus, NotRestored, ProgramOutcome, ProgramResult, RegistryCounts,
+    RegistryRollbackReport, RestoreContext, RestoreErrorCode, RestoreIssue, RestoreLog,
+    RestoreReport, RestoreStatus, RollbackReport, RollbackStatus, RollbackSummary, SkippedLink,
+    StepResults, StepStatus, WifiOutcome, WifiResult,
 };
 pub use error::RestoreError;
 pub use find::{find_backups, FoundBackup};
 pub use open::{open, BackupSource, OpenedBackup};
 pub use plan::{
-    plan, ActionCount, BlockReason, Conflict, ConflictKind, ConflictStrategy, EntryProblem,
-    FailedEntry, FileAction, PlanActionsSummary, PlanOptions, PlanStatus, PlanTotals, PlanWarning,
-    PlannedDrivers, PlannedFinding, PlannedProgram, PlannedRegistry, PlannedWifi, ProgramsPlan,
-    RestorePlan, UnresolvedReason,
+    plan, ActionCount, BlockReason, Conflict, ConflictKind, ConflictStrategy, DamagedList,
+    EntryProblem, FailedEntry, FileAction, ManualProgram, PlanActionsSummary, PlanOptions,
+    PlanStatus, PlanTotals, PlanWarning, PlannedDrivers, PlannedFinding, PlannedProgram,
+    PlannedRegistry, PlannedWifi, ProgramsPlan, RestorePlan, UnresolvedReason, UnsavedExport,
+    UnsavedReason,
 };
+/// Packages of [`ProgramsPlan`].
+pub use sk_system::{PackageId, WingetSource};
 
 #[cfg(test)]
 mod tests;

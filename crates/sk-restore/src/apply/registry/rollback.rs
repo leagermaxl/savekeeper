@@ -24,7 +24,7 @@ use super::super::report::{RestoreErrorCode, RestoreIssue, RestoreReport};
 use super::super::retry::code_of;
 use super::super::rollback::marks::{open_file, Mark, Marks, OpenLines};
 use super::super::rollback::{read_report, RollbackStatus, RollbackSummary};
-use super::super::{write_report, RestoreContext, SyncFile};
+use super::super::{run::write_report, RestoreContext, SyncFile};
 use super::access::{import_code, is_set, RegAccess, RegExe};
 use super::files::{self, RegFiles};
 use super::Failure;

@@ -251,12 +251,13 @@ fn without_a_data_folder_nothing_is_changed() {
         sync: &|_| Ok(()),
         write: &|_, _| panic!("a content"),
         registry: &NoRegistry,
+        system: &NoSystem,
     };
     let steps = ApplySteps {
         files: true,
         ..Default::default()
     };
-    let result = apply_with(&backup, &plan, steps, &ctx, &tools);
+    let result = Run::start(&backup, &plan, steps, &ctx, &tools).map(|_| ());
     assert!(matches!(result, Err(RestoreError::Journal { .. })));
     assert!(!pc.at("a.txt").exists());
 }

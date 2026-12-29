@@ -71,15 +71,16 @@ fn utf8_output_drops_bom() {
 #[tokio::test]
 async fn read_limited_keeps_limit_and_flags_rest() -> std::io::Result<()> {
     let data = [b'x'; 100];
-    let (kept, truncated) = read_limited(Some(&data[..]), 30).await?;
+    let never = CancellationToken::new();
+    let (kept, truncated) = read_limited(Some(&data[..]), 30, &mut |_| {}, &never).await?;
     assert_eq!(kept.len(), 30);
     assert!(truncated);
 
-    let (kept, truncated) = read_limited(Some(&data[..]), 100).await?;
+    let (kept, truncated) = read_limited(Some(&data[..]), 100, &mut |_| {}, &never).await?;
     assert_eq!(kept.len(), 100);
     assert!(!truncated);
 
-    let (kept, truncated) = read_limited(None::<&[u8]>, 10).await?;
+    let (kept, truncated) = read_limited(None::<&[u8]>, 10, &mut |_| {}, &never).await?;
     assert!(kept.is_empty() && !truncated);
     Ok(())
 }
@@ -235,12 +236,26 @@ mod windows {
     #[tokio::test]
     async fn cancel_kills_process_tree() {
         let _serial = SERIAL.lock().await;
+        for keeps_descendants in [false, true] {
+            cancel_kills(keeps_descendants).await;
+        }
+    }
+
+    async fn cancel_kills(keeps_descendants: bool) {
         let before = ping_pids();
         let cancel = CancellationToken::new();
         let mut cmd_pid = None;
-        let cmd = Cmd::new(&system32_str("cmd.exe"))
-            .args(["/c", &system32_str("PING.EXE"), "-n", "30", "127.0.0.1"])
-            .run_observed(&cancel, |p| cmd_pid = Some(p));
+        let mut cmd = Cmd::new(&system32_str("cmd.exe")).args([
+            "/c",
+            &system32_str("PING.EXE"),
+            "-n",
+            "30",
+            "127.0.0.1",
+        ]);
+        if keeps_descendants {
+            cmd = cmd.keep_descendants();
+        }
+        let cmd = cmd.run_observed(&cancel, |p| cmd_pid = Some(p));
         let canceller = async {
             // Give cmd.exe time to start ping, remember the grandchild, then cancel.
             let mut grandchildren = Vec::new();
@@ -272,6 +287,44 @@ mod windows {
         for pid in grandchildren {
             assert!(!alive(pid), "ping {pid} survived the cancellation");
         }
+    }
+
+    /// An installer that goes on after the program that has started it. It has the pipes of
+    /// that program, as it inherits them.
+    #[tokio::test]
+    async fn an_installer_may_go_on_after_its_parent() -> Result<(), ExportError> {
+        let _serial = SERIAL.lock().await;
+        let dir = crate::exporters::test_util::temp_dir();
+        let ping = system32_str("PING.EXE");
+        let child = format!("@\"{ping}\" -n 5 127.0.0.1 >nul\r\n@echo done>\"%~1\"\r\n");
+        std::fs::write(dir.path().join("child.cmd"), child)?;
+        let parent =
+            "@echo started\r\n@start \"\" /b \"%ComSpec%\" /c .\\child.cmd %1\r\n@exit 7\r\n";
+        std::fs::write(dir.path().join("parent.cmd"), parent)?;
+        let cmd = |file: &str| {
+            Cmd::new(&system32_str("cmd.exe"))
+                .args(["/d", "/c", r".\parent.cmd", file])
+                .cwd(dir.path())
+        };
+        let cancel = CancellationToken::new();
+        let killed = dir.path().join("killed.txt");
+        let output = cmd("killed.txt").run(&cancel).await?;
+        assert_eq!(output.code, 7);
+
+        let done = dir.path().join("done.txt");
+        let output = cmd("done.txt").keep_descendants().run(&cancel).await?;
+        assert_eq!((output.code, output.stdout.trim_end()), (7, "started"));
+        assert!(!done.exists(), "the descendant was waited for");
+        for _ in 0..120 {
+            if done.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        assert!(done.exists(), "the descendant was killed");
+        // It was started earlier than the other one.
+        assert!(!killed.exists());
+        Ok(())
     }
 
     #[tokio::test]

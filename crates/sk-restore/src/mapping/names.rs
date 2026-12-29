@@ -5,11 +5,17 @@ use sk_backup::ManifestEntry;
 /// Names of the path of `entry` below `files/<finding_id>/`, as they were before the backup
 /// escaped them. Empty for the folder itself.
 pub(super) fn relative(entry: &ManifestEntry) -> Vec<&str> {
-    let path = entry.archive_path.splitn(3, '/').nth(2);
+    unescaped(&entry.archive_path, entry.original_name.as_deref())
+}
+
+/// Names of `archive_path` below its second folder, `files/<finding_id>/` or
+/// `system/<exporter_id>/`, as they were in `original`, the same path before it was escaped.
+pub(crate) fn unescaped<'a>(archive_path: &'a str, original: Option<&'a str>) -> Vec<&'a str> {
+    let path = archive_path.splitn(3, '/').nth(2);
     let escaped: Vec<&str> = path
         .map(|path| path.split('/').collect())
         .unwrap_or_default();
-    let Some(original) = &entry.original_name else {
+    let Some(original) = original else {
         return escaped;
     };
     let original: Vec<&str> = original.split('/').collect();

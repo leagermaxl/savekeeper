@@ -20,6 +20,9 @@ mod registry;
 mod report;
 mod retry;
 mod rollback;
+mod run;
+mod stop;
+mod system;
 mod temp;
 mod write;
 
@@ -28,22 +31,19 @@ use std::io::{self, Write};
 use std::path::Path;
 
 use sk_backup::RetryPolicy;
-use sk_core::env::{Environment, KnownFolder};
+use sk_core::env::Environment;
 use sk_core::events::EventSink;
 use sk_core::path::to_extended;
 use sk_core::win::elevation::ElevationBroker;
 use sk_core::CancellationToken;
-use time::OffsetDateTime;
-use uuid::Uuid;
 
 use crate::plan::folders::VolumeOf;
 use crate::{OpenedBackup, RestoreError, RestorePlan};
-use files::{FilePhase, Stop};
-use journal::{Journal, Lines, RESTORES};
-use old_files::{CreateDir, OldFiles};
+use journal::Lines;
+use old_files::CreateDir;
 use registry::access::{RegAccess, RegExe};
-use registry::files::RegFiles;
-use registry::RegistryPhase;
+use run::Run;
+use system::access::{SystemAccess, SystemTools};
 
 pub(crate) use old_files::is_in_old_files;
 
@@ -54,6 +54,7 @@ pub use report::{
     RestoreStatus, SkippedLink, StepResults, StepStatus,
 };
 pub use rollback::{rollback_files, RollbackReport, RollbackStatus, RollbackSummary};
+pub use system::results::{DriversResult, ProgramOutcome, ProgramResult, WifiOutcome, WifiResult};
 
 /// What to restore (FR-13-13).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -100,6 +101,8 @@ struct Tools<'a> {
     write: &'a dyn Fn(&mut File, &[u8]) -> io::Result<()>,
     sync: SyncFile<'a>,
     registry: &'a dyn RegAccess,
+    /// winget and `netsh`.
+    system: &'a dyn SystemAccess,
 }
 
 /// Waits until a file is on the disk.
@@ -113,17 +116,27 @@ type SyncFile<'a> = &'a dyn Fn(&File) -> io::Result<()>;
 /// the restore: they are in [`RestoreReport::status`], because the report is needed to undo
 /// what is done. An error means that nothing was changed.
 ///
-/// Files are restored first, then registry keys. After a stop the next step is not run. Other
-/// requested steps are not made yet: they are [`StepStatus::NotRun`].
+/// The steps go in this order: programs, files, registry keys, Wi-Fi networks, drivers
+/// (FR-13-13). After a stop the next steps are not run. A file has its place by the `plan`: to
+/// restore what had none because its program was missing, install the programs alone, then make
+/// a new plan (FR-13-18). Of programs and networks, the `selected` ones are restored.
 ///
-/// This blocks for long: call it on a thread for blocking work.
+/// This blocks for long: call it on a thread for blocking work. Only the drivers need a Tokio
+/// runtime, with I/O and time (SPEC-14 §4.5).
 pub async fn apply(
     backup: &OpenedBackup,
     plan: &RestorePlan,
     steps: ApplySteps,
     ctx: &RestoreContext<'_>,
 ) -> Result<RestoreReport, RestoreError> {
-    apply_with(backup, plan, steps, ctx, &TOOLS)
+    // The future can move between threads, so it must not hold the tools while it waits.
+    let mut run = Run::start(backup, plan, steps, ctx, &TOOLS)?;
+    if let Some(task) = run.before_elevation(&TOOLS) {
+        let (events, cancel) = (ctx.events.clone(), ctx.cancel.clone());
+        let result = ctx.elevation.run(task, events, cancel).await;
+        run.after_elevation(result, &TOOLS);
+    }
+    Ok(run.finish(&TOOLS))
 }
 
 const TOOLS: Tools<'static> = Tools {
@@ -134,141 +147,11 @@ const TOOLS: Tools<'static> = Tools {
     write: &|file, bytes| file.write_all(bytes),
     sync: &File::sync_all,
     registry: &RegExe,
+    system: &SystemTools,
 };
 
 fn create_dir(path: &Path) -> io::Result<()> {
     fs::create_dir(to_extended(path))
-}
-
-fn apply_with(
-    backup: &OpenedBackup,
-    plan: &RestorePlan,
-    steps: ApplySteps,
-    ctx: &RestoreContext<'_>,
-    tools: &Tools<'_>,
-) -> Result<RestoreReport, RestoreError> {
-    let id = Uuid::new_v4();
-    let requested = |step: bool| match step {
-        true => StepStatus::NotRun,
-        false => StepStatus::Skipped,
-    };
-    let started_at = OffsetDateTime::now_utc();
-    let mut report = RestoreReport {
-        restore_id: id,
-        backup_id: backup.manifest.backup_id,
-        owner: ctx.env.owner_tag(),
-        owner_names: report::names_tag(ctx.env),
-        status: RestoreStatus::Running,
-        started_at,
-        finished_at: None,
-        steps: StepResults {
-            programs: requested(steps.programs),
-            files: requested(steps.files),
-            registry: requested(steps.registry),
-            wifi: requested(steps.wifi),
-            drivers: requested(steps.drivers),
-        },
-        files: FileCounts::default(),
-        registry: RegistryCounts::default(),
-        journal_path: format!("{RESTORES}/{id}.jsonl"),
-        restore_backup_dirs: Vec::new(),
-        not_restored: Vec::new(),
-        errors: Vec::new(),
-        links: Vec::new(),
-        interrupted_by: None,
-        rollback: None,
-        registry_rollback: None,
-        registry_kept_changed: Vec::new(),
-    };
-
-    let dir = ctx.data_dir.join(RESTORES);
-    fs::create_dir_all(to_extended(&dir)).map_err(|e| journal_error(&dir, e))?;
-    let journal_path = dir.join(format!("{id}.jsonl"));
-    let mut journal = (tools.create_journal)(&journal_path)
-        .map(Journal::new)
-        .map_err(|e| journal_error(&journal_path, e))?;
-    let report_path = dir.join(format!("{id}.json"));
-    // Without an end: this is what a crash leaves.
-    write_report(&report_path, &report, tools.sync).map_err(|e| journal_error(&report_path, e))?;
-
-    let mut stop = None;
-    if steps.files {
-        let home = ctx.env.known_folder(KnownFolder::Home);
-        let old_files = OldFiles::new(tools.volume_of, tools.create_dir, home, stamp(started_at));
-        let mut phase = FilePhase::new(backup, plan, ctx, tools, journal, old_files, id);
-        let result = phase.run();
-        report.steps.files = step_status(&result);
-        journal = phase.finish(&mut report);
-        stop = result.err();
-    }
-    if steps.registry {
-        let mut phase = RegistryPhase {
-            backup,
-            ctx,
-            access: tools.registry,
-            sync: tools.sync,
-            files: RegFiles::new(ctx.data_dir, id),
-            journal,
-            counts: RegistryCounts::default(),
-            not_restored: Vec::new(),
-            errors: Vec::new(),
-        };
-        let result = phase.run(plan, stop.as_ref());
-        phase.finish(&mut report);
-        if stop.is_none() {
-            report.steps.registry = step_status(&result);
-            stop = result.err();
-        }
-    }
-    report.status = match stop {
-        None => RestoreStatus::Finished,
-        Some(Stop::Cancelled) => RestoreStatus::Cancelled,
-        Some(Stop::Backup(_) | Stop::Journal(_)) => RestoreStatus::Interrupted,
-    };
-    report.interrupted_by = stop.and_then(|stop| stop.issue(ctx.env));
-    report.finished_at = Some(OffsetDateTime::now_utc());
-    if let Err(e) = write_report(&report_path, &report, tools.sync) {
-        // The files are restored, and the journal has them.
-        report.status = RestoreStatus::Interrupted;
-        let issue = report.interrupted_by.take();
-        report.interrupted_by = issue.or_else(|| Stop::Journal(e).issue(ctx.env));
-    }
-    Ok(report)
-}
-
-fn step_status(result: &Result<(), Stop>) -> StepStatus {
-    match result {
-        Ok(()) => StepStatus::Done,
-        Err(Stop::Cancelled) => StepStatus::Cancelled,
-        Err(_) => StepStatus::Failed,
-    }
-}
-
-/// Replaces the report as a whole, so that a crash or a power loss leaves the old or the new
-/// one: the journal is of no use without it.
-fn write_report(path: &Path, report: &RestoreReport, sync: SyncFile<'_>) -> io::Result<()> {
-    let temp = path.with_extension("json.tmp");
-    let mut file = File::create(to_extended(&temp))?;
-    file.write_all(&serde_json::to_vec_pretty(report)?)?;
-    sync(&file)?;
-    drop(file);
-    fs::rename(to_extended(&temp), to_extended(path))
-}
-
-fn journal_error(path: &Path, source: io::Error) -> RestoreError {
-    RestoreError::Journal {
-        path: path.to_path_buf(),
-        source,
-    }
-}
-
-/// `20261015-101005`, local time.
-fn stamp(started_at: OffsetDateTime) -> String {
-    let offset = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
-    let (year, month, day) = started_at.to_offset(offset).to_calendar_date();
-    let (hour, minute, second) = started_at.to_offset(offset).to_hms();
-    let month = u8::from(month);
-    format!("{year:04}{month:02}{day:02}-{hour:02}{minute:02}{second:02}")
 }
 
 #[cfg(test)]

@@ -58,7 +58,9 @@ impl Progress {
                 self.bar.set_prefix(backup_phase_name(phase));
                 self.bar.set_message("");
             }
-            Event::PhaseFinished { .. } | Event::FindingsAdded { .. } => {}
+            Event::PhaseFinished { .. }
+            | Event::FindingsAdded { .. }
+            | Event::ProgramInstall { .. } => {}
         }
     }
 

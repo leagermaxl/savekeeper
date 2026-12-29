@@ -64,6 +64,13 @@ pub enum Event {
         /// The phase.
         phase: BackupPhase,
     },
+    /// A program of the backup got to another stage of its installation (SPEC-13 §4.5).
+    ProgramInstall {
+        /// `PackageIdentifier` of winget.
+        id: String,
+        /// The stage.
+        stage: InstallStage,
+    },
     /// A log line for the UI.
     Log {
         /// Severity.
@@ -114,6 +121,28 @@ pub enum BackupPhase {
     CheckEncrypted,
     /// The last steps up to the final name: the backup cannot be cancelled any more.
     Finish,
+}
+
+/// Stages of [`Event::ProgramInstall`]. Between the first and the last one they come from the
+/// text of winget, so any of them may be missing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallStage {
+    /// winget was started for the program.
+    Started,
+    /// winget has found it.
+    Found,
+    /// The installer is being downloaded.
+    Downloading,
+    /// The installer runs.
+    Installing,
+    /// Last: it is installed now.
+    Installed,
+    /// Last: it was there already.
+    AlreadyInstalled,
+    /// Last: it is not installed. After all programs `Installed` may still follow: winget is asked
+    /// again.
+    Failed,
 }
 
 /// Severity of an [`Event::Log`].

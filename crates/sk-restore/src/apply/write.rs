@@ -9,12 +9,13 @@ use sk_backup::{EntryKind, ManifestEntry};
 use sk_core::fs::{cloud_state, set_attributes, CloudState};
 use sk_core::path::to_extended;
 
-use super::files::{record, Draft, FilePhase, Stop, Written};
+use super::files::{record, Draft, FilePhase, Written};
 use super::journal::{JournalAction, JournalRecord, JournalStatus, RecordId};
 use super::moves::{FileLook, Mover};
 use super::old_files::plain;
 use super::report::RestoreErrorCode;
 use super::retry::{code_of, is_locked, retry};
+use super::stop::Stop;
 use super::temp::{
     attributes, copy, open_for_times, set_metadata, set_metadata_again, CopyError, TempFile,
 };

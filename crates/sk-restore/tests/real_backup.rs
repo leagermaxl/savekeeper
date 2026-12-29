@@ -29,6 +29,7 @@ use sk_core::CancellationToken;
 use sk_restore::{
     apply, open, plan, ApplySteps, BackupSource, ConflictStrategy, FileAction, JournalAction,
     PlanOptions, PlanStatus, PlanWarning, RestoreContext, RestoreError, RestoreLog, RestoreStatus,
+    UnsavedReason,
 };
 use sk_system::{ExportError, ExportResult, ExportedFile, RestoreHint};
 use tempfile::TempDir;
@@ -90,23 +91,31 @@ impl PathFilter for KeepAll {
     }
 }
 
-/// Writes one file; starts no process.
+/// `winget.json` without programs.
+const LIST: &str = r#"{"Sources":[]}"#;
+
+/// Writes the list of winget, others have nothing; starts no process.
 struct FakeExporter;
 
 #[async_trait]
 impl ExportRunner for FakeExporter {
     async fn run(
         &self,
-        _: &str,
+        exporter: &str,
         _: &serde_json::Value,
         out_dir: &Path,
         _: &CancellationToken,
     ) -> Result<ExportResult, ExportError> {
-        fs::write(out_dir.join("list.json"), "{}")?;
+        match exporter {
+            "winget" => {}
+            "wifi" => return Err(ExportError::Timeout),
+            _ => return Err(ExportError::NotAvailable),
+        }
+        fs::write(out_dir.join("winget.json"), LIST)?;
         Ok(ExportResult {
             files: vec![ExportedFile {
-                rel_path: "list.json".into(),
-                bytes: 2,
+                rel_path: "winget.json".into(),
+                bytes: LIST.len() as u64,
                 blake3: String::new(),
             }],
             warnings: vec![],
@@ -146,6 +155,13 @@ fn finding(target: Target) -> Finding {
     }
 }
 
+fn export(exporter: &str) -> Finding {
+    finding(Target::SystemExport {
+        exporter_id: exporter.to_owned(),
+        params: serde_json::json!({}),
+    })
+}
+
 /// A folder link that needs no administrator rights.
 #[cfg(windows)]
 fn link_folder(link: &Path, target: &Path) {
@@ -162,7 +178,7 @@ fn link_folder(link: &Path, target: &Path) {
     std::os::unix::fs::symlink(target, link).unwrap();
 }
 
-/// Saves `{HOME}\.gitconfig`, a folder that is a link, and one export.
+/// Saves `{HOME}\.gitconfig`, a folder that is a link, and one export; two others fail.
 async fn make_backup(dir: &Path, format: BackupFormat, passphrase: Option<&str>) -> PathBuf {
     let env = Environment::fake(&dir.join("pc"));
     let template = PathTemplate::parse(r"{HOME}\.gitconfig").unwrap();
@@ -184,10 +200,9 @@ async fn make_backup(dir: &Path, format: BackupFormat, passphrase: Option<&str>)
             path: template,
             resolved: source,
         }),
-        finding(Target::SystemExport {
-            exporter_id: "winget".to_owned(),
-            params: serde_json::json!({}),
-        }),
+        export("winget"),
+        export("wifi"),
+        export("drivers"),
     ];
     let report = ScanReport {
         schema_version: ScanReport::SCHEMA_VERSION,
@@ -283,7 +298,7 @@ async fn backups_of_every_kind_are_opened() {
         let file = of_kind(sk_backup::EntryKind::File).unwrap();
         let files = [
             (file.archive_path.as_str(), "[user]"),
-            (manifest.exports[0].files[0].archive_path.as_str(), "{}"),
+            (manifest.exports[0].files[0].archive_path.as_str(), LIST),
         ];
         for (archive_path, expected) in files {
             let mut content = String::new();
@@ -316,6 +331,13 @@ async fn a_real_backup_is_planned() {
         env.machine_name = pc.to_owned();
         let plan = plan(&backup, &env, &opts).unwrap();
         assert!(plan.findings.iter().all(|f| f.status == PlanStatus::Ready));
+        let unsaved = plan.unsaved.iter();
+        let unsaved: Vec<_> = unsaved.map(|e| (&*e.exporter_id, e.reason)).collect();
+        let expected = [
+            ("wifi", UnsavedReason::Failed),
+            ("drivers", UnsavedReason::Unavailable),
+        ];
+        assert_eq!(unsaved, expected);
         let warning = PlanWarning::DifferentMachine {
             name: "FAKE-PC".to_owned(),
         };

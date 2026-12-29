@@ -183,8 +183,10 @@ impl ScanProgress {
                 self.ai_skipped |= self.phase == Some(ScanPhase::Classify)
                     && AI_SKIPPED.contains(&issue.message_key.as_str());
             }
-            Event::BackupProgress { .. } | Event::BackupPhaseStarted { .. } | Event::Log { .. } => {
-            }
+            Event::BackupProgress { .. }
+            | Event::BackupPhaseStarted { .. }
+            | Event::ProgramInstall { .. }
+            | Event::Log { .. } => {}
         }
     }
 
