@@ -237,8 +237,11 @@ impl Drop for OnPanic<'_> {
     }
 }
 
-/// Prints what is left on the disk; returns the error itself.
+/// Prints what is not saved and what is left on the disk; returns the error itself.
 fn failed(error: &BackupError, report: &ScanReport, target: &BackupTarget) -> anyhow::Error {
+    for line in messages::not_saved_after(error) {
+        eprintln!("{line}");
+    }
     for line in messages::left_behind(error) {
         eprintln!("warning: {line}");
     }

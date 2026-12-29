@@ -5,8 +5,8 @@ use std::path::Path;
 
 use indicatif::HumanBytes;
 use sk_backup::{
-    BackupError, BackupEstimate, BackupResult, BackupTarget, EstimateBlocker, EstimateWarning,
-    FsLimitSubject, LockedEntry,
+    BackupError, BackupEstimate, BackupManifest, BackupResult, BackupTarget, EstimateBlocker,
+    EstimateWarning, FsLimitSubject, LockedEntry,
 };
 use sk_core::model::{FindingId, ScanReport};
 
@@ -233,14 +233,18 @@ pub(super) fn left_behind(error: &BackupError) -> Vec<String> {
         BackupError::EntryLog { partial } | BackupError::Unverified { partial, .. } => {
             vec![kept(partial)]
         }
-        BackupError::NotEncrypted { partial, .. } => vec![unencrypted_copy(partial)],
+        BackupError::NotEncrypted { partial, .. } => vec![format!(
+            "the only copy of the backup is NOT ENCRYPTED: {}; remove `.partial` from its name \
+             to use it",
+            partial.display()
+        )],
         BackupError::Rename {
             partial,
             unencrypted_copy: plain,
             ..
         } => {
             let mut lines = vec![format!(
-                "the backup is complete: remove `.partial` from the name of {}",
+                "the backup is written: remove `.partial` from the name of {} to finish it",
                 partial.display()
             )];
             lines.extend(plain.iter().map(|p| unencrypted_copy(p)));
@@ -289,6 +293,26 @@ pub(super) fn summary(result: &BackupResult) -> Vec<String> {
             ", not verified"
         }
     )];
+    lines.extend(not_saved(manifest));
+    lines
+}
+
+/// What is missing in a backup that is written, but has failed after that.
+pub(super) fn not_saved_after(error: &BackupError) -> Vec<String> {
+    match error {
+        BackupError::NotEncrypted { manifest, .. } | BackupError::Rename { manifest, .. } => {
+            not_saved(manifest)
+        }
+        BackupError::Cleanup {
+            cause: Some(cause), ..
+        } => not_saved_after(cause),
+        _ => Vec::new(),
+    }
+}
+
+/// The locked files and the errors of a backup.
+fn not_saved(manifest: &BackupManifest) -> Vec<String> {
+    let mut lines = Vec::new();
     if !manifest.locked.is_empty() {
         lines.push(
             "not saved, because other programs use these files (close them and back up again):"

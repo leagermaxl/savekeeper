@@ -199,6 +199,56 @@ fn blockers_are_explained() {
 }
 
 #[test]
+fn files_not_saved_are_named_after_a_failed_end() {
+    let missing = || {
+        let mut value = serde_json::to_value(manifest()).unwrap();
+        value["locked"] = serde_json::json!([
+            { "source": "{APPDATA}/open.db", "finding_id": report().findings[0].id, "processes": [] }
+        ]);
+        value["errors"] = serde_json::json!([
+            { "source": "{APPDATA}/bad.txt", "code": "io", "message": "boom" }
+        ]);
+        Box::new(serde_json::from_value(value).unwrap())
+    };
+    let source = || io::Error::other("boom");
+    let not_encrypted = || BackupError::NotEncrypted {
+        partial: PathBuf::from("p"),
+        manifest: missing(),
+        source: source(),
+    };
+    for error in [
+        not_encrypted(),
+        BackupError::Rename {
+            partial: PathBuf::from("p"),
+            unencrypted_copy: None,
+            manifest: missing(),
+            source: source(),
+        },
+        BackupError::Cleanup {
+            paths: vec![PathBuf::from("a")],
+            source: source(),
+            cause: Some(Box::new(not_encrypted())),
+        },
+    ] {
+        let text = messages::not_saved_after(&error).join("\n");
+        assert!(text.contains("open.db"), "{text}");
+        assert!(text.contains("bad.txt"), "{text}");
+    }
+
+    // Nothing is missing, or nothing is written: no lines.
+    for error in [
+        BackupError::NotEncrypted {
+            partial: PathBuf::from("p"),
+            manifest: Box::new(manifest()),
+            source: source(),
+        },
+        BackupError::Cancelled { partial: None },
+    ] {
+        assert!(messages::not_saved_after(&error).is_empty());
+    }
+}
+
+#[test]
 fn everything_left_on_the_disk_is_named() {
     let path = |name: &str| PathBuf::from(name);
     let source = || io::Error::other("boom");
@@ -223,7 +273,7 @@ fn everything_left_on_the_disk_is_named() {
                 manifest: Box::new(manifest()),
                 source: source(),
             },
-            &["UNENCRYPTED"],
+            &["the only copy of the backup is NOT ENCRYPTED: p;"],
         ),
         (
             BackupError::Rename {
@@ -232,7 +282,10 @@ fn everything_left_on_the_disk_is_named() {
                 manifest: Box::new(manifest()),
                 source: source(),
             },
-            &["p", "plain"],
+            &[
+                "the backup is written: remove `.partial` from the name of p ",
+                "plain",
+            ],
         ),
         (
             BackupError::Cleanup {
