@@ -80,7 +80,7 @@ async fn damaged_files_for_the_user_are_found() {
     pc.saved.export(TWO, "hosts", "complete", &files);
     fs::write(pc.saved.path.join("system/hosts/hosts"), "y").unwrap();
     pc.verify = true;
-    assert_eq!(pc.run(FILES, true).await.unwrap(), Status::Success);
+    assert_eq!(pc.run(FILES, true).await.unwrap(), Status::Warnings);
     let lines = pc.out.borrow();
     assert!(section(&lines, WHOLE).is_empty());
     let expected = ["hosts (system/hosts): files are damaged or missing"];

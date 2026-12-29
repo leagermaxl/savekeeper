@@ -226,8 +226,9 @@ impl Session<'_> {
             (self.out)(text);
         }
         (self.out)("This was a dry run: nothing is changed.");
-        let is_whole =
-            content::is_whole(&self.backup.manifest, self.steps) && plan_text::is_whole(&prepared);
+        let is_whole = damaged.is_empty()
+            && content::is_whole(&self.backup.manifest, self.steps)
+            && plan_text::is_whole(&prepared);
         Ok(if is_whole {
             Status::Success
         } else {
@@ -256,7 +257,11 @@ impl Session<'_> {
             false => vec![self.steps],
         };
         let mut state = "nothing was changed";
-        let mut status = Status::Success;
+        // The user asked for a check, and it has found damage.
+        let mut status = match damaged.is_empty() {
+            true => Status::Success,
+            false => Status::Warnings,
+        };
         for steps in passes {
             let Some(prepared) = self.plan(steps).await? else {
                 return Ok(cancelled(state));

@@ -280,6 +280,24 @@ fn a_damaged_file_is_a_warning() {
     assert!(cli.game().join("b.txt").is_file());
 }
 
+/// No step restores `hosts`, but the user asked for a check: the exit code says that it failed.
+#[test]
+fn verify_fails_for_a_damaged_file_for_the_user() {
+    let cli = Cli::new();
+    let backup = cli.game_backup();
+    let exports = backup.join("system").join("hosts");
+    let file = fs::read_dir(exports).unwrap().next().unwrap().unwrap();
+    fs::write(file.path(), "damaged").unwrap();
+    let message = "hosts (system/hosts): files are damaged or missing";
+    let assert = cli.restore(&backup, &["--dry-run", "--verify"]).assert();
+    assert.code(3).stdout(contains(message));
+    let assert = cli.restore(&backup, &["--verify"]).assert().code(3);
+    assert.stderr(contains(message));
+    assert_eq!(fs::read(cli.game().join("a.txt")).unwrap(), b"saved a");
+    // Without `--verify` nobody has looked.
+    cli.restore(&backup, &["--dry-run"]).assert().code(0);
+}
+
 /// FR-13-10: nobody can answer the question, so nothing at all is done.
 #[test]
 fn programs_need_a_console() {

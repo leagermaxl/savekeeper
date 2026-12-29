@@ -204,7 +204,8 @@ pub(crate) struct RestoreArgs {
     )]
     pub(crate) steps: Vec<StepArg>,
     /// First read the files of the backup that are restored, and those that no step restores, and
-    /// compare them with their hashes. Without it, a file is compared when it is written.
+    /// compare them with their hashes; damage gives the exit code 3. Without it, a file is
+    /// compared when it is written.
     #[arg(long)]
     pub(crate) verify: bool,
 }
