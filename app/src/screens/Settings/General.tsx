@@ -48,7 +48,7 @@ interface RadiosProps<T extends string> {
 }
 
 /** One of several values, saved when it is chosen. */
-function Radios<T extends string>(props: RadiosProps<T>) {
+export function Radios<T extends string>(props: RadiosProps<T>) {
   const { title, options, label, disabled } = props;
   const name = useId();
   const { value, choose, save } = useChoice(props.value, props.change);

@@ -25,7 +25,7 @@ export const section = (name: string) => screen.getByRole("region", { name });
 
 /** Changes the settings as Rust does, for the lists of the Search tab. */
 export function changed(old: SettingsDto, { field, value }: SettingChange): SettingsDto {
-  const { ui, scan, games } = old.config;
+  const { ui, scan, games, llm } = old.config;
   const line = typeof value === "string" ? value : "";
   const key = (path: string) => path.toLowerCase().replace(/\//g, "\\").replace(/\\$/, "");
   const same = (one: string, other: string) => key(one) === key(other);
@@ -62,6 +62,35 @@ export function changed(old: SettingsDto, { field, value }: SettingChange): Sett
       return patch({}, excluded(drop(globs)));
     case "manifest_auto_update":
       return patch({ games: { ...games, auto_update: value } });
+    case "llm_mode": {
+      // Another receiver of the data has no consent.
+      const external = value === "cloud" || (value === "local" && !old.local_endpoint.is_local);
+      const confirm_cloud_each_scan =
+        llm.confirm_cloud_each_scan || (value !== llm.mode && external);
+      return patch({ llm: { ...llm, mode: value, confirm_cloud_each_scan } });
+    }
+    case "local_server": {
+      const is_local = value.endpoint.includes("//127.0.0.1");
+      const encrypted = value.endpoint.startsWith("https:");
+      // Another receiver of the data has no consent.
+      const confirm_cloud_each_scan = llm.confirm_cloud_each_scan || !is_local;
+      return patch(
+        { llm: { ...llm, local: { ...llm.local, ...value }, confirm_cloud_each_scan } },
+        { local_endpoint: { is_local, encrypted } },
+      );
+    }
+    case "local_model":
+      return patch({ llm: { ...llm, local: { ...llm.local, model: value } } });
+    case "cloud_model":
+      return patch({ llm: { ...llm, cloud: { ...llm.cloud, model: value } } });
+    case "confirm_cloud":
+      return patch({ llm: { ...llm, confirm_cloud_each_scan: value } });
+    case "content_peek":
+      return patch({ llm: { ...llm, allow_content_peek: value } });
+    case "content_peek_cloud": {
+      const confirm_cloud_each_scan = llm.confirm_cloud_each_scan || value;
+      return patch({ llm: { ...llm, allow_content_peek_cloud: value, confirm_cloud_each_scan } });
+    }
     default:
       throw new Error(field);
   }

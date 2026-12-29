@@ -24,6 +24,8 @@ embedded-manifest = ["sk-engine/embedded-manifest"]
 custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]
+# `CloudConfirmation`.
+async-trait.workspace = true
 # `rc`: the open report goes to the page without a copy. Tauri uses the feature too.
 serde = { workspace = true, features = ["rc"] }
 # Which findings count and their sizes, the same as in the estimate (SPEC-10 §4.6).
@@ -39,6 +41,7 @@ sk-scan.workspace = true
 sk-score.workspace = true
 # The installed programs, for the rules that look at an added folder.
 sk-system.workspace = true
+serde_json.workspace = true
 specta.workspace = true
 tauri.workspace = true
 tauri-plugin-dialog.workspace = true
@@ -63,12 +66,9 @@ time.workspace = true
 OriginalFilename = "savekeeper.exe"
 
 [dev-dependencies]
-# Fake collectors.
-async-trait.workspace = true
 # Layers of `icon.ico`, the reader that Tauri uses itself.
 ico.workspace = true
 insta.workspace = true
-serde_json.workspace = true
 # The generator of `app/src/bindings.ts` is a test (`cargo xtask bindings`), so the program
 # itself has no TypeScript exporter.
 specta-serde.workspace = true
@@ -78,6 +78,10 @@ specta-util.workspace = true
 sk-testkit.workspace = true
 tauri-specta = { workspace = true, features = ["typescript"] }
 tempfile.workspace = true
+# `MockClassifier`.
+sk-llm = { workspace = true, features = ["mock"] }
+# Fake AI servers.
+wiremock.workspace = true
 # `start_paused`: time limits without waiting.
 tokio = { workspace = true, features = ["test-util"] }
 # `MockRuntime`: commands over IPC without a window.

@@ -5,7 +5,7 @@ use sk_engine::ScanOptions;
 use super::*;
 use crate::error::CmdError;
 use crate::jobs::test_page::Page;
-use crate::jobs::{self, Answer, JobError, JobId, JobKind, JobSpec};
+use crate::jobs::{self, Answer, CloudConfirmationDto, JobError, JobId, JobKind, JobSpec};
 use crate::progress::ScanProgress;
 use crate::test_state::state;
 
@@ -90,9 +90,20 @@ fn a_scan_is_busy_and_waits_for_the_answer_about_the_cloud() {
     let page = Page::new(state(dir.path()));
     let scan = job(&page, JobKind::Scan, vec![], None);
     wait_for(&page, Look::Busy);
-    page.state().jobs.cloud_question(scan, true);
+    let question = CloudConfirmationDto {
+        job: scan,
+        provider: "anthropic".to_owned(),
+        model: "m".to_owned(),
+        host: "h".to_owned(),
+        item_count: 1,
+        peek_count: 0,
+        total_bytes: 1,
+        est_cost_usd: None,
+        sample: vec![],
+    };
+    let _answer = page.state().jobs.ask_about_cloud(question);
     wait_for(&page, Look::Paused(100));
-    page.state().jobs.cloud_question(scan, false);
+    page.state().jobs.answer_about_cloud(scan, false).unwrap();
     wait_for(&page, Look::Busy);
     page.state().jobs.cancel(scan);
     wait_for(&page, Look::None);

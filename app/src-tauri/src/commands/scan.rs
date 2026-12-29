@@ -225,7 +225,7 @@ fn drive_letter(path: &Path) -> Option<char> {
 
 /// A saved report of this user. The file name comes from a [`Uuid`], so it cannot lead out of
 /// the folder.
-async fn read_scan(state: &AppState, id: Uuid) -> Result<ScanReport, CmdError> {
+pub(super) async fn read_scan(state: &AppState, id: Uuid) -> Result<ScanReport, CmdError> {
     let unknown = || CmdError::new("unknown_scan");
     let dir = state.data_dir.as_ref().map_err(|_| unknown())?.scans();
     let owner = state.owner().await.ok_or_else(unknown)?;

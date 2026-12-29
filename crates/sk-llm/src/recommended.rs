@@ -2,6 +2,7 @@
 //! list `data/recommended.yaml` and the `ollama pull` hint.
 
 use serde::{Deserialize, Serialize};
+use specta::Type;
 
 use crate::ollama::same_model;
 use crate::{ANTHROPIC_PROVIDER, OLLAMA_PROVIDER, OPENAI_COMPAT_PROVIDER};
@@ -13,7 +14,7 @@ pub const RECOMMENDED_YAML: &str = include_str!("../data/recommended.yaml");
 pub const RECOMMENDED_TEXT_PREFIX: &str = "llm.recommended.";
 
 /// Provider of a recommended model.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum RecommendedProvider {
     /// Ollama (`llm.local.kind = ollama`).
@@ -36,7 +37,7 @@ impl RecommendedProvider {
 }
 
 /// One entry of `recommended.yaml`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub struct RecommendedModel {
     /// Provider of the model.
@@ -55,7 +56,7 @@ pub struct RecommendedModel {
 }
 
 /// A recommended model together with what the UI shows next to it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub struct Recommendation {
     /// The entry of the list.

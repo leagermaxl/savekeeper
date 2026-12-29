@@ -13,6 +13,7 @@ use sk_llm::ApiKeyState;
 use sk_scan::{check_exclude_glob, folder_exclude_glob, folder_of_exclude_glob, ExcludeGlobError};
 use specta::Type;
 use tauri::async_runtime::spawn_blocking;
+use tauri::Url;
 
 use crate::error::CmdError;
 use crate::folders;
@@ -27,6 +28,8 @@ pub struct SettingsDto {
     pub excludes: Vec<ExcludeDto>,
     /// Where the key of the cloud AI is.
     pub api_key: ApiKeyState,
+    /// Where `llm.local.endpoint` leads.
+    pub local_endpoint: EndpointDto,
     /// Whether the config file may be changed.
     pub file: ConfigFileState,
     /// The config file.
@@ -37,6 +40,15 @@ pub struct SettingsDto {
     pub portable: bool,
     /// Why settings and reports will not stay next to the program.
     pub data_dir_warning: Option<DataDirWarning>,
+}
+
+/// Where the address of an AI server leads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+pub struct EndpointDto {
+    /// To this computer. A wrong address counts as another one, as in a scan.
+    pub is_local: bool,
+    /// Over HTTPS.
+    pub encrypted: bool,
 }
 
 /// One user exclusion.
@@ -160,6 +172,7 @@ pub async fn current(state: &AppState) -> Result<SettingsDto, CmdError> {
             tracing::error!(%error, "the search for the cloud key crashed");
             ApiKeyState::None
         }),
+        local_endpoint: EndpointDto::new(&config.llm.local.endpoint),
         file: state.config_file.clone(),
         config_path: data.config_path.display().to_string(),
         data_dir: data.root.display().to_string(),
@@ -167,6 +180,17 @@ pub async fn current(state: &AppState) -> Result<SettingsDto, CmdError> {
         data_dir_warning: state.data_dir_warning,
         config,
     })
+}
+
+impl EndpointDto {
+    /// Asks nobody.
+    pub fn new(endpoint: &str) -> Self {
+        let https = |url: Url| url.scheme() == "https";
+        Self {
+            is_local: sk_llm::endpoint_is_local(endpoint).unwrap_or(false),
+            encrypted: Url::parse(endpoint.trim()).is_ok_and(https),
+        }
+    }
 }
 
 impl ExcludeDto {
@@ -231,7 +255,11 @@ impl SettingChange {
             Self::RestoreIgnored(template) => {
                 scan.ignored_templates.retain(|line| *line != template);
             }
-            Self::LlmMode(mode) => llm.mode = mode,
+            Self::LlmMode(mode) => {
+                // The consent was given for another receiver.
+                llm.confirm_cloud_each_scan |= mode != llm.mode && is_external(llm, mode);
+                llm.mode = mode;
+            }
             Self::LocalServer { kind, endpoint } => set_server(llm, kind, &endpoint)?,
             Self::LocalModel(model) => llm.local.model = not_empty(&model)?,
             Self::CloudModel(model) => llm.cloud.model = not_empty(&model)?,
@@ -292,6 +320,15 @@ fn not_empty(value: &str) -> Result<String, CmdError> {
     match value.trim() {
         "" => Err(CmdError::new("empty_value")),
         value => Ok(value.to_owned()),
+    }
+}
+
+/// Whether the AI of this mode gets the data outside of this computer.
+fn is_external(llm: &LlmConfig, mode: LlmMode) -> bool {
+    match mode {
+        LlmMode::Off => false,
+        LlmMode::Local => !EndpointDto::new(&llm.local.endpoint).is_local,
+        LlmMode::Cloud => true,
     }
 }
 

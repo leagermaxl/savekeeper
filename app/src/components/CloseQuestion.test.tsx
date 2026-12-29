@@ -1,11 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { App } from "../App";
 import { applyLanguage } from "../i18n";
 import { useAppStore } from "../store/app";
 import {
   type Answers,
+  askCloud,
   backend,
   cmdError,
   end,
@@ -145,6 +146,24 @@ describe("the question about closing the window", () => {
     await pressCross("scan");
     await end("ok", null, { job: "2", kind: "manifest" });
     expect(dialog()).not.toBeNull();
+  });
+
+  test("over the question about the cloud: the safe answer leads back to it", async () => {
+    // jsdom has none.
+    vi.stubGlobal("matchMedia", () => Object.assign(new EventTarget(), { matches: false }));
+    const calls = await scan();
+    await askCloud();
+    await settled();
+    await pressCross("scan");
+    await settled();
+    expect(document.activeElement).toBe(button("Продолжить скан"));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await settled();
+    expect(dialog()).toBeNull();
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+    expect(document.activeElement).toBe(button("Не отправлять"));
+    expect(count(calls, "answer_cloud_confirmation")).toBe(0);
+    vi.unstubAllGlobals();
   });
 
   test("a backup has its own words", async () => {

@@ -168,7 +168,6 @@ fn a_new_receiver_needs_a_new_consent() {
         (peek(false), false),
         (json!({ "field": "local_model", "value": "phi" }), false),
         (json!({ "field": "cloud_model", "value": "x-1" }), false),
-        (json!({ "field": "llm_mode", "value": "cloud" }), false),
     ] {
         let mut config = Config::default();
         config.llm.confirm_cloud_each_scan = false;
@@ -180,6 +179,37 @@ fn a_new_receiver_needs_a_new_consent() {
     config.llm.allow_content_peek_cloud = true;
     apply(&mut config, peek(true)).unwrap();
     assert!(!config.llm.confirm_cloud_each_scan, "nothing new");
+}
+
+/// A consent for one receiver is none for another.
+#[test]
+fn another_mode_asks_again_if_the_data_leave_this_computer() {
+    const LOOPBACK: &str = "http://127.0.0.1:11434";
+    const FOREIGN: &str = "http://192.168.1.5:11434";
+    for (from, to, endpoint, asks_again) in [
+        (LlmMode::Off, "cloud", LOOPBACK, true),
+        (LlmMode::Local, "cloud", LOOPBACK, true),
+        (LlmMode::Local, "cloud", FOREIGN, true),
+        (LlmMode::Off, "local", FOREIGN, true),
+        (LlmMode::Cloud, "local", FOREIGN, true),
+        (LlmMode::Cloud, "local", LOOPBACK, false),
+        (LlmMode::Off, "local", LOOPBACK, false),
+        (LlmMode::Cloud, "off", FOREIGN, false),
+        (LlmMode::Local, "off", FOREIGN, false),
+        // The same mode again.
+        (LlmMode::Cloud, "cloud", LOOPBACK, false),
+        (LlmMode::Local, "local", FOREIGN, false),
+    ] {
+        let mut config = Config::default();
+        config.llm.mode = from;
+        config.llm.local.endpoint = endpoint.to_owned();
+        config.llm.confirm_cloud_each_scan = false;
+        apply(&mut config, json!({ "field": "llm_mode", "value": to })).unwrap();
+        assert_eq!(
+            config.llm.confirm_cloud_each_scan, asks_again,
+            "{from:?} -> {to}, {endpoint}"
+        );
+    }
 }
 
 #[test]

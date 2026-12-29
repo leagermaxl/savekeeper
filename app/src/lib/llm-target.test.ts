@@ -1,21 +1,20 @@
 import { expect, test } from "vitest";
 
-import { isThisComputer } from "./llm-target";
+import type { Config } from "../bindings";
+import { config, settings } from "../test-backend";
+import { llmTarget } from "./llm-target";
 
-test.each([
-  ["http://127.0.0.1:11434", true],
-  ["http://127.8.0.1/ollama", true],
-  ["  HTTP://LocalHost:1234 ", true],
-  ["https://[::1]:1234", true],
-  ["http://127.1", true],
-  ["http://192.168.0.5:11434", false],
-  ["http://127.0.0.1.example.com", false],
-  ["http://localhost.example.com", false],
-  ["http://127.0.0.1@example.com", false],
-  ["http://[::2]", false],
-  ["ftp://127.0.0.1", false],
-  ["127.0.0.1:11434", false],
-  ["", false],
-])("%s is this computer: %s", (endpoint, expected) => {
-  expect(isThisComputer(endpoint)).toBe(expected);
+test.each<[Config["llm"]["mode"], boolean, ReturnType<typeof llmTarget>]>([
+  ["off", true, undefined],
+  ["off", false, undefined],
+  ["local", true, "this_pc"],
+  ["local", false, "outside"],
+  ["cloud", true, "outside"],
+])("mode %s, the server is on this computer: %s", (mode, is_local, expected) => {
+  const all = config();
+  const of = settings({
+    config: { ...all, llm: { ...all.llm, mode } },
+    local_endpoint: { is_local, encrypted: false },
+  });
+  expect(llmTarget(of)).toBe(expected);
 });

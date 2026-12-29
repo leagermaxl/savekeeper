@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 
 import { settingsQuery } from "../../api/queries";
-import type { Config } from "../../bindings";
+import type { Config, SettingsDto } from "../../bindings";
 import { Button } from "../../components/Button";
 import { ErrorText } from "../../components/ErrorText";
 import { Warning } from "../../components/Warning";
@@ -23,7 +23,7 @@ export function Network() {
         {t("screen.about.data_heading")}
       </h2>
       <p className="mt-2">{t("screen.about.data_read")}</p>
-      {data && <Uses config={data.config} />}
+      {data && <Uses settings={data} />}
       {error && (
         <div className="mt-2">
           <ErrorText error={t("screen.about.settings_failed")} />
@@ -45,12 +45,13 @@ export function Network() {
   );
 }
 
-function Uses({ config }: { config: Config }) {
+function Uses({ settings }: { settings: SettingsDto }) {
   const { t } = useTranslation();
-  const peek = llmTarget(config) === "outside" && config.llm.allow_content_peek_cloud;
+  const { config } = settings;
+  const peek = llmTarget(settings) === "outside" && config.llm.allow_content_peek_cloud;
   const uses = [
     [t("screen.about.net.games"), gamesText(t, config)],
-    [t("screen.about.net.ai"), aiText(t, config)],
+    [t("screen.about.net.ai"), aiText(t, settings)],
   ];
   return (
     <>
@@ -90,13 +91,13 @@ function gamesText(t: TFunction, { games }: Config): string {
     : t("screen.about.net.hours_download", { count: hours });
 }
 
-function aiText(t: TFunction, config: Config): string {
-  switch (llmTarget(config)) {
+function aiText(t: TFunction, settings: SettingsDto): string {
+  switch (llmTarget(settings)) {
     case undefined:
       return t("screen.about.net.ai_off");
     case "this_pc":
       return t("screen.about.net.ai_local");
     case "outside":
-      return t(`screen.about.net.${config.llm.confirm_cloud_each_scan ? "ai_ask" : "ai_no_ask"}`);
+      return t(`screen.about.net.${settings.config.llm.confirm_cloud_each_scan ? "ai_ask" : "ai_no_ask"}`);
   }
 }

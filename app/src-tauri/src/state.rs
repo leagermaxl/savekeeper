@@ -12,11 +12,11 @@ use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use std::time::Instant;
 
 use serde::Serialize;
-use sk_core::config::{CloudLlmConfig, Config, ConfigWarning, DataDir, LoadedConfig};
+use sk_core::config::{CloudLlmConfig, Config, ConfigWarning, DataDir, LoadedConfig, LocalLlmKind};
 use sk_core::env::Environment;
-use sk_core::model::{FindingId, ScanReport};
+use sk_core::model::{FindingId, LlmMode, ScanReport};
 use sk_engine::BackupJob;
-use sk_llm::{ApiKeyState, FallbackStore, SecretStore};
+use sk_llm::{ApiKeyState, FallbackStore, SecretStore, LOCAL_CANDIDATES};
 use specta::Type;
 use tauri::async_runtime::spawn_blocking;
 use tokio::sync::{Mutex, OnceCell};
@@ -36,6 +36,9 @@ pub type Secrets = fn(&CloudLlmConfig) -> Box<dyn SecretStore>;
 /// Which key a scan with this config would use.
 pub type KeyState = fn(&CloudLlmConfig) -> ApiKeyState;
 
+/// Unknown folders of a report as an AI would get them, [`sk_engine::preview_items`].
+pub type PreviewItems = fn(&ScanReport, &Config, LlmMode) -> Vec<serde_json::Value>;
+
 /// State shared by all commands and jobs.
 pub struct AppState {
     /// Where the program writes; an error if there is no such folder.
@@ -54,6 +57,10 @@ pub struct AppState {
     pub secrets: Secrets,
     /// Where that key is kept; replaced together with `secrets`.
     pub key_state: KeyState,
+    /// Where an AI server on this computer is looked for; tests must not find a real one.
+    pub llm_candidates: Vec<(LocalLlmKind, String)>,
+    /// What the AI would see; tests replace it, it reads the profile of the user.
+    pub preview_items: PreviewItems,
     /// The programs running now; tests replace it.
     pub running_processes: fn() -> Vec<String>,
     /// The last word about every backup; tests replace the registry and the UAC prompt.
@@ -155,6 +162,10 @@ impl AppState {
             config_file,
             secrets: |cloud| Box::new(FallbackStore::for_cloud(cloud)),
             key_state: sk_llm::api_key_state,
+            llm_candidates: LOCAL_CANDIDATES
+                .map(|(kind, endpoint)| (kind, endpoint.to_owned()))
+                .into(),
+            preview_items: sk_engine::preview_items,
             running_processes: sk_core::env::running_processes,
             adjust_backup: |backup| backup,
             explorer: explorer::system(),

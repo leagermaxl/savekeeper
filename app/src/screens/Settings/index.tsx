@@ -9,6 +9,7 @@ import { ErrorText } from "../../components/ErrorText";
 import { ScreenLayout } from "../../components/ScreenLayout";
 import { Warning } from "../../components/Warning";
 import { useAppStore } from "../../store/app";
+import { Ai } from "./Ai";
 import { Data } from "./Data";
 import { Games } from "./Games";
 import { General } from "./General";
@@ -100,16 +101,5 @@ function FileState({ file }: { file: Exclude<ConfigFileState, { kind: "ok" }> })
         {t(`screen.settings.file.${file.kind}`, args)}
       </span>
     </Warning>
-  );
-}
-
-/** Everything else on this tab comes with T-11-09. */
-function Ai() {
-  const { t } = useTranslation();
-  return (
-    <>
-      <h2 className="text-panel font-semibold">{t("screen.settings.ai.title")}</h2>
-      <p className="mt-1 text-text-secondary">{t("screen.settings.ai.about")}</p>
-    </>
   );
 }

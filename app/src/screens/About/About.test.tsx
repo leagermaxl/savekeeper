@@ -43,7 +43,11 @@ function configOf(games: Partial<Config["games"]>, llm: Partial<Config["llm"]> =
 
 /** The rows of the table for these settings. */
 async function uses(of: Config) {
-  await open({ get_settings: settings({ config: of }) });
+  // Rust tells whether the address is on this computer.
+  const is_local = /127\.0\.0\.1|localhost/.test(of.llm.local.endpoint);
+  await open({
+    get_settings: settings({ config: of, local_endpoint: { is_local, encrypted: false } }),
+  });
   return within(data())
     .getAllByRole("definition")
     .map((it) => plain(it.textContent));

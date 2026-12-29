@@ -5,6 +5,7 @@ import { queryClient } from "./api/queries";
 import {
   events,
   type CloseKind,
+  type CloudConfirmationDto,
   type CmdError,
   type Config,
   type DriveInfo,
@@ -55,7 +56,14 @@ export function config(mode: Config["llm"]["mode"] = "off", allDrives = true): C
     backup: { format: "zip", compression_level: 6, encrypt: false, verify: true },
     scan: { extra_roots: [], exclude_globs: [], ignored_templates: [] as string[] },
     games: { auto_update: true, update_interval_hours: 168 },
-    llm: { mode },
+    llm: {
+      mode,
+      local: { kind: "ollama", endpoint: "http://127.0.0.1:11434", model: "qwen2.5:7b-instruct" },
+      cloud: { kind: "anthropic", model: "claude-haiku-4-5" },
+      allow_content_peek: false,
+      allow_content_peek_cloud: false,
+      confirm_cloud_each_scan: true,
+    },
     heuristics: { usr: { scan_all_fixed_drives: allDrives } },
   } as unknown as Config;
 }
@@ -66,6 +74,7 @@ export function settings(more: Partial<SettingsDto> = {}): SettingsDto {
     config: config(),
     excludes: [],
     api_key: { kind: "none" },
+    local_endpoint: { is_local: true, encrypted: false },
     file: { kind: "ok" },
     config_path: "E:\\Tools\\savekeeper.config.json",
     data_dir: "E:\\Tools\\savekeeper-data",
@@ -181,6 +190,7 @@ export function backend(answers: Answers = {}): [command: string, args: unknown]
       links: {},
     },
     get_scan_progress: null,
+    get_cloud_confirmation: null,
     get_journal: journal({ kind: "none" }),
     get_environment: { os: { product: "Windows 10 Pro", build: "19045.5011" } },
     get_report: report([]),
@@ -234,6 +244,27 @@ export function refuse(code: string) {
 /** Rust sends a snapshot. */
 export async function send(progress: ScanProgressDto): Promise<void> {
   await act(() => events.skScanProgress.emit(progress));
+}
+
+/** What a scan wants to send. */
+export function question(more: Partial<CloudConfirmationDto> = {}): CloudConfirmationDto {
+  return {
+    job: JOB,
+    provider: "anthropic",
+    model: "claude-haiku-4-5",
+    host: "api.anthropic.com",
+    item_count: 143,
+    peek_count: 0,
+    total_bytes: 212 * 1024,
+    est_cost_usd: 0.04,
+    sample: [{ id: "0123456789abcdef", summary: { path: "{LOCALAPPDATA}/Strange" } }],
+    ...more,
+  };
+}
+
+/** Rust asks about the cloud. */
+export async function askCloud(confirmation = question()): Promise<void> {
+  await act(() => events.skCloudConfirmation.emit({ confirmation }));
 }
 
 /** Rust tells about a change of the Journal. */
