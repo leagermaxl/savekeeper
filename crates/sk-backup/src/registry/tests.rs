@@ -233,6 +233,29 @@ async fn failed_reg_exe_does_not_stop_the_phase() {
 }
 
 #[tokio::test]
+async fn an_incomplete_branch_is_saved_with_an_error() {
+    let world = World::new();
+    let app = finding(KEY, true);
+    let mut branches = FakeBranches::writing(b"content");
+    branches.is_whole = false;
+    let out = world
+        .run(&registry(), &branches, std::slice::from_ref(&app))
+        .await;
+    out.result.unwrap();
+    assert_eq!(world.saved(&app), b"content");
+    assert_eq!(out.state.findings[&app.id].status(), FindingStatus::Partial);
+    let [error] = &out.state.errors[..] else {
+        panic!("{:?}", out.state.errors);
+    };
+    assert_eq!(error.finding_id.as_ref(), Some(&app.id));
+    assert_eq!(error.code, ErrorCode::Incomplete);
+    assert_eq!(
+        error.message,
+        super::incomplete(&display(RegHive::Hkcu, KEY))
+    );
+}
+
+#[tokio::test]
 async fn cancel_stops_the_phase_and_removes_the_temporary_file() {
     let world = World::new();
     let first = finding(KEY, true);

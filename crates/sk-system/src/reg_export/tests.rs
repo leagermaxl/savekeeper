@@ -1,6 +1,8 @@
 #[cfg(windows)]
 mod windows;
 
+mod complete;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -112,7 +114,7 @@ async fn exports_key_with_reg_exe_from_windows_folder() {
     let out_file = dir.path().join("backup").join("mouse.reg");
     let (export, runner) = reg_export(reg_runner(), registry_with(&[(RegHive::Hkcu, MOUSE)]));
 
-    let file = export
+    let ExportedBranch { file, is_whole } = export
         .export(
             Some(&windir),
             RegHive::Hkcu,
@@ -122,6 +124,7 @@ async fn exports_key_with_reg_exe_from_windows_folder() {
         )
         .await
         .unwrap();
+    assert!(is_whole);
 
     let content = reg_file_content(r"HKEY_CURRENT_USER\Control Panel\Mouse");
     assert_eq!(file.rel_path, PathBuf::from("mouse.reg"));
@@ -224,10 +227,11 @@ async fn reg_exe_that_fails_falls_back_to_own_serializer() {
     );
     let out_file = dir.path().join("mouse.reg");
     let cancel = CancellationToken::new();
-    let file = export
+    let ExportedBranch { file, is_whole } = export
         .export(Some(dir.path()), RegHive::Hkcu, MOUSE, &out_file, &cancel)
         .await
         .unwrap();
+    assert!(is_whole);
     assert_serialized_mouse(dir.path(), &out_file, &file);
     assert_eq!(runner.calls().len(), 1);
 }
@@ -307,7 +311,7 @@ async fn unknown_windows_folder_uses_own_serializer() {
     let dir = temp_dir();
     let out_file = dir.path().join("out").join("mouse.reg");
     let (export, runner) = reg_export(reg_runner(), Arc::new(mouse_registry()));
-    let file = export
+    let ExportedBranch { file, is_whole } = export
         .export(
             None,
             RegHive::Hkcu,
@@ -317,6 +321,7 @@ async fn unknown_windows_folder_uses_own_serializer() {
         )
         .await
         .unwrap();
+    assert!(is_whole);
     assert_serialized_mouse(dir.path(), &out_file, &file);
     assert!(runner.calls().is_empty());
 }
@@ -327,7 +332,7 @@ async fn reg_exe_that_cannot_start_falls_back_to_own_serializer() {
     let out_file = dir.path().join("mouse.reg");
     // No handler: the fake answers like a missing program (an i/o error at start).
     let (export, runner) = reg_export(FakeCmdRunner::new(), Arc::new(mouse_registry()));
-    let file = export
+    let ExportedBranch { file, is_whole } = export
         .export(
             Some(dir.path()),
             RegHive::Hkcu,
@@ -337,6 +342,7 @@ async fn reg_exe_that_cannot_start_falls_back_to_own_serializer() {
         )
         .await
         .unwrap();
+    assert!(is_whole);
     assert_serialized_mouse(dir.path(), &out_file, &file);
     assert_eq!(runner.calls().len(), 1);
 }
@@ -350,7 +356,7 @@ async fn registry_tools_policy_skips_reg_exe() {
         let mut registry = mouse_registry();
         registry.set_dword(hive, POLICY, "DisableRegistryTools", value);
         let (export, runner) = reg_export(reg_runner(), Arc::new(registry));
-        let file = export
+        let ExportedBranch { file, is_whole } = export
             .export(
                 Some(dir.path()),
                 RegHive::Hkcu,
@@ -360,14 +366,20 @@ async fn registry_tools_policy_skips_reg_exe() {
             )
             .await
             .unwrap();
+        assert!(is_whole);
         assert_serialized_mouse(dir.path(), &out_file, &file);
         assert!(runner.calls().is_empty(), "{hive:?}");
     }
 
     // The value 0 does not block reg.exe.
     let dir = temp_dir();
-    let mut registry = mouse_registry();
-    registry.set_dword(RegHive::Hkcu, POLICY, "DisableRegistryTools", 0);
+    let mut registry = MemRegistry::new();
+    registry.add_key(RegHive::Hkcu, MOUSE).set_dword(
+        RegHive::Hkcu,
+        POLICY,
+        "DisableRegistryTools",
+        0,
+    );
     let (export, runner) = reg_export(reg_runner(), Arc::new(registry));
     export
         .export(

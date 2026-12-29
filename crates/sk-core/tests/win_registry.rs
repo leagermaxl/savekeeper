@@ -233,3 +233,66 @@ fn exact_keys_have_no_other_spelling_and_lose_nothing() -> std::io::Result<()> {
     assert!(below(r"none\d")?.is_none());
     Ok(())
 }
+
+#[test]
+fn exact_keys_list_everything_as_it_is_stored() -> std::io::Result<()> {
+    let key = RegTestKey::new();
+    let units = |text: &str| -> Vec<u16> { text.encode_utf16().collect() };
+    let bytes =
+        |text: &str| -> Vec<u8> { text.encode_utf16().flat_map(u16::to_le_bytes).collect() };
+    let long = "n".repeat(300);
+    let large = vec![7; 100_001];
+    let mut expected = vec![
+        (String::new(), RegData::String("default".to_owned())),
+        ("a/b".to_owned(), RegData::Dword(1)),
+        ("large".to_owned(), RegData::Binary(large.clone())),
+        (long.clone(), RegData::ExpandString("%A%".to_owned())),
+    ];
+    key.set_raw_value("", 1, &bytes("default\0"));
+    key.set_raw_value("a/b", 4, &1u32.to_le_bytes());
+    key.set_raw_value("large", 3, &large);
+    key.set_raw_value(&long, 2, &bytes("%A%\0"));
+    // What the texts of `RegData` would lose stays in the bytes.
+    for (name, kind, data) in [
+        ("inner NUL", 1, bytes("a\0b\0")),
+        ("no NUL", 1, bytes("ab")),
+        ("odd", 1, vec![b'a', 0, 7]),
+        ("empty", 2, vec![]),
+        ("tail", 7, bytes("a\0\0\0")),
+    ] {
+        key.set_raw_value(name, kind, &data);
+        expected.push((name.to_owned(), RegData::Other { kind, bytes: data }));
+    }
+    let long_key = "k".repeat(255);
+    key.key().create_subkey("c/d")?.0.set_value("in", &1u32)?;
+    key.key().create_subkey(&long_key)?;
+
+    let open = |path: &str| ExactKey::open_to_list(RegHive::Hkcu, &units(path));
+    let root = open(key.subkey())?.expect("the key is there");
+    let mut values = root.values()?;
+    assert_eq!(
+        root.value_names()?,
+        values
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect::<Vec<_>>()
+    );
+    values.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut expected: Vec<_> = expected
+        .iter()
+        .map(|(n, d)| (units(n), d.clone()))
+        .collect();
+    expected.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(values, expected);
+    let mut subkeys = root.subkeys()?;
+    subkeys.sort();
+    assert_eq!(subkeys, [units("c/d"), units(&long_key)]);
+
+    let below = |name: &str| open(&format!(r"{}\{name}", key.subkey()));
+    let slash = below("c/d")?.expect("the key is there");
+    assert_eq!(slash.value_names()?, [units("in")]);
+    assert!(below(r"c\d")?.is_none());
+    // A NUL would end the path: another key.
+    assert!(below("c/d\0x").is_err());
+    Ok(())
+}

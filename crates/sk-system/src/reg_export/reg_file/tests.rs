@@ -5,7 +5,12 @@ use super::*;
 const KEY: &str = r"Software\Vendor\App";
 
 fn serialize(registry: &MemRegistry, key: &str) -> Result<String, ExportError> {
-    serialize_branch(registry, RegHive::Hkcu, key, &CancellationToken::new())
+    branch(registry, RegHive::Hkcu, key).map(|made| made.text)
+}
+
+fn branch(registry: &MemRegistry, hive: RegHive, key: &str) -> Result<Serialized, ExportError> {
+    let registry: &dyn RegistryReader = registry;
+    serialize_branch(&ReaderKeys(registry), hive, key, &CancellationToken::new())
 }
 
 /// `.reg` text from lines joined with CRLF.
@@ -72,13 +77,9 @@ fn keys_depth_first_with_values_in_reader_order() {
         .add_key(RegHive::Hklm, r"Software\Vendor\App\A")
         .set_string(RegHive::Hklm, r"Software\Vendor\App\c", "y", "2")
         .set_string(RegHive::Hklm, r"Software\Vendor\Other", "z", "3");
-    let text = serialize_branch(
-        &registry,
-        RegHive::Hklm,
-        r"/Software\\Vendor/App\",
-        &CancellationToken::new(),
-    )
-    .unwrap();
+    let text = branch(&registry, RegHive::Hklm, r"/Software\\Vendor/App\")
+        .unwrap()
+        .text;
     assert_eq!(
         text,
         lines(&[
@@ -219,7 +220,7 @@ fn unreadable_root_and_subkeys() {
     registry.add_denied_key(RegHive::Hkcu, KEY);
     assert!(matches!(
         serialize(&registry, KEY),
-        Err(ExportError::Io(err)) if err.kind() == io::ErrorKind::PermissionDenied
+        Err(ExportError::Io(err)) if err.kind() == std::io::ErrorKind::PermissionDenied
     ));
 
     // A denied subkey is left out with its subtree; its siblings are kept.
@@ -228,7 +229,8 @@ fn unreadable_root_and_subkeys() {
         .set_string(RegHive::Hkcu, KEY, "v", "1")
         .add_denied_key(RegHive::Hkcu, &format!(r"{KEY}\Locked"))
         .set_string(RegHive::Hkcu, &format!(r"{KEY}\Open"), "w", "2");
-    let text = serialize(&registry, KEY).unwrap();
+    let Serialized { text, left_out } = branch(&registry, RegHive::Hkcu, KEY).unwrap();
+    assert_eq!(left_out, 1);
     assert!(!text.contains("Locked"), "{text}");
     assert!(text.contains(&format!(r"[HKEY_CURRENT_USER\{KEY}\Open]{CRLF}")));
 }
@@ -240,7 +242,8 @@ fn names_with_line_breaks_are_left_out() {
         .set_string(RegHive::Hkcu, KEY, "bad\nname", "1")
         .set_string(RegHive::Hkcu, KEY, "good", "2")
         .set_string(RegHive::Hkcu, &format!("{KEY}\\sub\rkey"), "x", "3");
-    let text = serialize(&registry, KEY).unwrap();
+    let Serialized { text, left_out } = branch(&registry, RegHive::Hkcu, KEY).unwrap();
+    assert_eq!(left_out, 2);
     assert_eq!(
         text,
         lines(&[
@@ -267,8 +270,9 @@ fn hive_root_and_cancellation() {
 
     let cancel = CancellationToken::new();
     cancel.cancel();
+    let registry: &dyn RegistryReader = &registry;
     assert!(matches!(
-        serialize_branch(&registry, RegHive::Hkcu, "Top", &cancel),
+        serialize_branch(&ReaderKeys(registry), RegHive::Hkcu, "Top", &cancel),
         Err(ExportError::Cancelled)
     ));
 }

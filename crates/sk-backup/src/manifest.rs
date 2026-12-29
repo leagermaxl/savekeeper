@@ -436,6 +436,8 @@ pub enum ErrorCode {
     NameInvalid,
     /// A system export failed.
     ExportFailed,
+    /// A registry branch is saved without some of its values or subkeys.
+    Incomplete,
     /// The user declined the UAC prompt.
     ElevationDenied,
     /// The backup was cancelled.

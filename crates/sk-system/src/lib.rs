@@ -32,7 +32,9 @@ pub use exporter::{
     Availability, ExportContext, ExportResult, ExportedFile, RestoreHint, SystemExporter,
 };
 pub use installed::{enrich, enrich_with_registry};
-pub use reg_export::{export_registry, import_registry, reg_keys_file, reg_values_file};
+pub use reg_export::{
+    export_registry, import_registry, reg_keys_file, reg_values_file, ExportedBranch,
+};
 pub use registry::{exporter, registry};
 /// The `system` configuration section (SPEC-01 §4.8.2), defined in `sk-core`.
 pub use sk_core::config::SystemConfig;

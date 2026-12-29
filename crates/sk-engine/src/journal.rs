@@ -178,6 +178,7 @@ const KINDS: &[(&str, JournalKind)] = &[
     ("issue.system.wifi_export_exit_code", Kind::WifiPartial),
     ("issue.system.wifi_key_protected", Kind::WifiPartial),
     ("issue.system.registry_export_failed", Kind::WindowsPartial),
+    ("issue.system.registry_incomplete", Kind::WindowsPartial),
     ("issue.system.registry_read_failed", Kind::WindowsPartial),
     (
         "issue.system.drivers_export_exit_code",

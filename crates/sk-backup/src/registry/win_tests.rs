@@ -72,6 +72,32 @@ async fn values_match_reg_exe_byte_for_byte() {
     assert_eq!(saved[0], saved[1]);
 }
 
+/// `reg.exe` leaves out the long names; nobody can write the one with a line break (SPEC-06
+/// T-06-18).
+#[tokio::test]
+async fn long_names_are_saved_and_impossible_ones_are_reported() {
+    let key = RegTestKey::new();
+    let long = "v".repeat(300);
+    key.key().set_value(&long, &1u32).unwrap();
+    for (is_whole, status) in [
+        (true, FindingStatus::Complete),
+        (false, FindingStatus::Partial),
+    ] {
+        if !is_whole {
+            key.key().set_value("line\nbreak", &1u32).unwrap();
+        }
+        let world = World::new();
+        let app = finding(key.subkey(), true);
+        let out = world.run(&SystemRegistry, &RegExe, from_ref(&app)).await;
+        out.result.unwrap();
+        assert!(reg_text(&world.saved(&app)).contains(&long));
+        assert_eq!(out.state.findings[&app.id].status(), status);
+        let codes: Vec<_> = out.state.errors.iter().map(|e| e.code).collect();
+        let expected = [ErrorCode::Incomplete];
+        assert_eq!(codes, expected[usize::from(is_whole)..]);
+    }
+}
+
 #[tokio::test]
 async fn missing_test_key_is_skipped() {
     // Created and removed again: the random name is not in use.

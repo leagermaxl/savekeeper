@@ -112,7 +112,7 @@ impl SystemExporter for RegistryUserExporter {
                 .export(windir, RegHive::Hkcu, key, &out_file, ctx.cancel)
                 .await;
             match result {
-                Ok(file) => files.push(file),
+                Ok(branch) => files.push(failures.branch(RegHive::Hkcu, key, branch)),
                 Err(err) => failures.add(RegHive::Hkcu, key, ISSUE_EXPORT_FAILED, err)?,
             }
         }

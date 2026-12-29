@@ -32,14 +32,14 @@ use crate::{ErrorCode, ExportFile, ManifestError};
 /// Exports a key with all its subkeys to a `.reg` file; replaced in tests.
 #[async_trait]
 pub(crate) trait BranchExporter: Send + Sync {
-    /// Writes `hive\key` to `out_file`, replacing it.
+    /// Writes `hive\key` to `out_file`, replacing it. `false` if something is not in it.
     async fn export(
         &self,
         hive: RegHive,
         key: &str,
         out_file: &Path,
         cancel: &CancellationToken,
-    ) -> Result<(), ExportError>;
+    ) -> Result<bool, ExportError>;
 }
 
 /// `reg.exe export` (SPEC-06 §4.5).
@@ -54,8 +54,9 @@ impl BranchExporter for RegExe {
         key: &str,
         out_file: &Path,
         cancel: &CancellationToken,
-    ) -> Result<(), ExportError> {
-        export_registry(hive, key, out_file, cancel).await.map(drop)
+    ) -> Result<bool, ExportError> {
+        let branch = export_registry(hive, key, out_file, cancel).await?;
+        Ok(branch.is_whole)
     }
 }
 
@@ -143,21 +144,24 @@ impl RegistryPhase<'_> {
             .branches
             .export(hive, key, &temp.path, self.cancel)
             .await;
-        if let Err(e) = exported {
-            return self.export_error(id, hive, key, &e);
-        }
+        let is_whole = match exported {
+            Ok(is_whole) => is_whole,
+            Err(e) => return self.export_error(id, hive, key, &e),
+        };
         let opened = File::open(&temp.path).and_then(|file| {
             let size = file.metadata()?.len();
             Ok((file, size))
         });
         // `file` is dropped before `temp`, which can then be removed.
         match opened {
-            Ok((mut file, size)) => self.write(id, hive, key, &mut file, size),
-            Err(e) => {
-                self.error(id, ErrorCode::Io, e.to_string());
-                Ok(())
-            }
+            Ok((mut file, size)) => self.write(id, hive, key, &mut file, size)?,
+            Err(e) => self.error(id, ErrorCode::Io, e.to_string()),
         }
+        if !is_whole && self.state.registry.contains_key(id) {
+            let message = incomplete(&display(hive, key));
+            self.error(id, ErrorCode::Incomplete, message);
+        }
+        Ok(())
     }
 
     /// `recursive = false`: the values of the key alone, in the same format.
@@ -272,7 +276,12 @@ impl RegistryPhase<'_> {
     }
 }
 
-/// `HKCU\<key>`: the key in progress events.
+/// The message of [`ErrorCode::Incomplete`] about `key`, `HKCU\…`.
+pub(crate) fn incomplete(key: &str) -> String {
+    format!("{key} is saved incompletely: some of its values or subkeys are missing")
+}
+
+/// `HKCU\<key>`: the key in progress events and messages.
 fn display(hive: RegHive, key: &str) -> String {
     let hive = match hive {
         RegHive::Hkcu => "HKCU",

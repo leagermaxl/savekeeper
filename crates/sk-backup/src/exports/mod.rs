@@ -30,6 +30,7 @@ use crate::files::{
     by_importance, path_template, without_user_name, ExportWarning, FilesError, FilesState,
     Progress,
 };
+use crate::registry;
 use crate::sink::ArchiveSink;
 use crate::source::OpenError;
 use crate::{ErrorCode, ExportStatus, ManifestError, ManifestExport, RetryPolicy};
@@ -43,6 +44,9 @@ const CHECKLIST: &str = "checklist";
 
 /// Warning of an exporter: a file is only in the cloud and was not opened (FR-10-15).
 const ISSUE_CLOUD_ONLY: &str = "issue.system.cloud_only";
+
+/// Warning of an exporter about a registry key that is not saved completely (SPEC-06 §4.5).
+const ISSUE_REGISTRY_INCOMPLETE: &str = "issue.system.registry_incomplete";
 
 /// The export phase and what it works with.
 pub(crate) struct ExportPhase<'a> {
@@ -269,8 +273,9 @@ impl ExportPhase<'_> {
         Ok(result?)
     }
 
-    /// Sorts a warning of an exporter: a skipped cloud-only file is an error of the
-    /// manifest (FR-10-15), the rest is kept for the report and the log (§4.1).
+    /// Sorts a warning of an exporter: a skipped cloud-only file (FR-10-15) and an incomplete
+    /// registry key are errors of the manifest, the rest is kept for the report and the log
+    /// (§4.1).
     fn warning(&mut self, id: &FindingId, mut issue: ScanIssue) {
         if issue.message_key == ISSUE_CLOUD_ONLY {
             let path = issue.message_args.get("path").map(Path::new);
@@ -285,6 +290,11 @@ impl ExportPhase<'_> {
             let source = path.map(|p| path_template(p, self.env));
             let message = OpenError::CloudOnly.to_string();
             self.error(id, source, ErrorCode::CloudOnly, message);
+            return;
+        }
+        if issue.message_key == ISSUE_REGISTRY_INCOMPLETE {
+            let key = issue.message_args.get("key").map_or("", String::as_str);
+            self.error(id, None, ErrorCode::Incomplete, registry::incomplete(key));
             return;
         }
         for (name, value) in &mut issue.message_args {

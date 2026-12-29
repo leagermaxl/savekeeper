@@ -183,7 +183,14 @@ async fn run_copies_user_fonts_exports_registry_and_lists_nonstandard_fonts() {
         ],
     );
     let target = dir.path().join("backup").join("system").join(ID);
-    let (exporter, runner) = exporter(reg_runner(), registry(2));
+    // The fake `reg.exe` writes no values.
+    let mut empty = MemRegistry::new();
+    empty.add_key(RegHive::Hkcu, FONTS_KEY);
+    let (exporter, runner) = exporter(reg_runner(), empty);
+    let exporter = FontsExporter {
+        registry: Arc::new(registry(2)),
+        ..exporter
+    };
 
     let result = run_export(&exporter, &env, &target, &CancellationToken::new())
         .await

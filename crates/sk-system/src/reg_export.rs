@@ -3,10 +3,14 @@
 //! Used by the `registry-user` and `env-vars` exporters and, through [`export_registry`],
 //! by the backup for `Target::Registry` findings (SPEC-10). The registry is only read
 //! (principle P1): `reg export` reads the branch and writes the given file. When
-//! `reg.exe` cannot be used (blocked by policy, missing, not allowed to start), the own
-//! serializer of [`reg_file`] writes the same format (SPEC-06 §5, T-06-10).
+//! `reg.exe` cannot be used (blocked by policy, missing, not allowed to start) or leaves
+//! something out ([`complete`]), the own serializer of [`reg_file`] writes the same format
+//! (SPEC-06 §5, T-06-10, T-06-18).
 
+mod complete;
 mod import;
+mod keys;
+mod names;
 mod own_temp;
 mod reg_file;
 #[cfg(test)]
@@ -26,6 +30,7 @@ use crate::cmd::{Cmd, CmdRunner, SystemCmdRunner};
 use crate::error::ExportError;
 use crate::exporter::ExportedFile;
 use crate::exporters::{describe_file, failure_text, write_file};
+use keys::{KeyReader, SystemKeys};
 use own_temp::OwnTemp;
 
 pub use import::import_registry;
@@ -40,6 +45,16 @@ const POLICY_SYSTEM_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Poli
 /// value is not 0.
 const DISABLE_REGISTRY_TOOLS: &str = "DisableRegistryTools";
 
+/// A registry branch in a `.reg` file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportedBranch {
+    /// The file.
+    pub file: ExportedFile,
+    /// Everything is in it. If not, some values or subkeys could not be read or written: tell
+    /// the user that the branch is saved incompletely.
+    pub is_whole: bool,
+}
+
 /// Exports the registry branch `hive\key` (with its subkeys) to `out_file` with
 /// `{WINDIR}\System32\reg.exe export "<HIVE>\<key>" "<out_file>" /y` (SPEC-06 §4.5).
 ///
@@ -48,15 +63,23 @@ const DISABLE_REGISTRY_TOOLS: &str = "DisableRegistryTools";
 /// created if missing. `ExportedFile::rel_path` is the file name of `out_file`, i.e.
 /// relative to its folder.
 ///
-/// Fallback (SPEC-06 §5, T-06-10): when `reg.exe` cannot be used, the branch is read
-/// through the registry reader (`values`, `subkeys`, SPEC-02 §3.4) and written by an own
+/// Fallback (SPEC-06 §5, T-06-10): when `reg.exe` cannot be used, the branch is read by
+/// exact paths and without loss (`ExactKey`, SPEC-02 §3.4) and written by an own
 /// serializer in the same format (`Windows Registry Editor Version 5.00`, accepted by
 /// `reg import`). This happens when the policy "Prevent access to registry editing tools"
 /// (`DisableRegistryTools` ≠ 0 in `HKCU` or `HKLM`
 /// `Software\Microsoft\Windows\CurrentVersion\Policies\System`) is set, so `reg.exe` is
 /// not started; when the Windows folder is unknown; and when `reg.exe` cannot be started
 /// (missing, blocked by software restriction policies or AppLocker). Subkeys the serializer
-/// cannot read are left out (logged).
+/// cannot read are left out: [`ExportedBranch::is_whole`] is `false`.
+///
+/// `reg.exe` ends with code 0 although it leaves out long names and everything after them
+/// (T-06-18). So the names of all keys and values in its file are compared with the registry.
+/// If something is missing, also the end of the file, `reg.exe` runs once more: a value that
+/// was added or removed during the export is no loss. If the second file lacks something too,
+/// the own serializer writes the branch. If it cannot read the branch, or leaves out even
+/// more, the file of `reg.exe` stays. If it cannot write its file, no file is left and the
+/// error is returned.
 ///
 /// Each `reg.exe` gets a temporary folder of its own. In a shared `%TEMP%` two exports at
 /// the same time may take the same temporary file: then one fails, or ends with code 0 and
@@ -78,7 +101,7 @@ pub async fn export_registry(
     key: &str,
     out_file: &Path,
     cancel: &CancellationToken,
-) -> Result<ExportedFile, ExportError> {
+) -> Result<ExportedBranch, ExportError> {
     let windir = system_windir();
     RegExport::system()
         .export(windir.as_deref(), hive, key, out_file, cancel)
@@ -128,6 +151,40 @@ pub fn reg_values_file(
 pub(crate) struct RegExport {
     runner: Arc<dyn CmdRunner>,
     registry: Arc<dyn RegistryReader>,
+    /// The same registry, by exact paths.
+    keys: Arc<dyn KeyReader>,
+}
+
+/// How a run of `reg.exe export` ended.
+enum Run {
+    /// Code 0.
+    Done,
+    /// It could not be started.
+    NotStarted,
+    /// It failed.
+    Failed(ExportError),
+}
+
+/// Why the own serializer writes the branch, and what it may leave out.
+enum Reason {
+    /// There is no other way: what cannot be read.
+    NoRegExe,
+    /// `reg.exe` failed so: nothing.
+    Failed(ExportError),
+    /// `reg.exe` has left out so many names: no more than that.
+    Lost(usize),
+}
+
+/// What to export, and where to.
+#[derive(Clone, Copy)]
+struct Job<'a> {
+    hive: RegHive,
+    /// Normalized.
+    key: &'a str,
+    /// The file and its two parts.
+    out_file: &'a Path,
+    dir: &'a Path,
+    name: &'a OsStr,
 }
 
 impl RegExport {
@@ -136,18 +193,23 @@ impl RegExport {
         Self {
             runner: Arc::new(SystemCmdRunner),
             registry: Arc::new(SystemRegistry),
+            keys: Arc::new(SystemKeys),
         }
     }
 
     /// The given runner and registry (tests).
     #[cfg(test)]
     pub(crate) fn new(runner: Arc<dyn CmdRunner>, registry: Arc<dyn RegistryReader>) -> Self {
-        Self { runner, registry }
+        Self {
+            runner,
+            keys: Arc::new(keys::ReaderKeys(Arc::clone(&registry))),
+            registry,
+        }
     }
 
     /// Exports `hive\key` to `out_file` with `reg.exe` from `windir`, or with the own
-    /// serializer when `reg.exe` cannot be used; see [`export_registry`] for the
-    /// behaviour and errors.
+    /// serializer when `reg.exe` cannot be used or loses something; see
+    /// [`export_registry`] for the behaviour and errors.
     pub(crate) async fn export(
         &self,
         windir: Option<&Path>,
@@ -155,7 +217,7 @@ impl RegExport {
         key: &str,
         out_file: &Path,
         cancel: &CancellationToken,
-    ) -> Result<ExportedFile, ExportError> {
+    ) -> Result<ExportedBranch, ExportError> {
         if cancel.is_cancelled() {
             return Err(ExportError::Cancelled);
         }
@@ -170,54 +232,101 @@ impl RegExport {
             )));
         };
         std::fs::create_dir_all(dir)?;
+        let job = Job {
+            hive,
+            key: &key,
+            out_file,
+            dir,
+            name,
+        };
 
         let branch = full_key(hive, &key);
         if self.registry_tools_disabled() {
             tracing::warn!(key = %branch, "registry tools disabled by policy: own .reg serializer used");
-            return self.serialize(hive, &key, dir, name, None, cancel).await;
+            return self.serialize(job, Reason::NoRegExe, cancel).await;
         }
         let reg_exe = windir.map(reg_exe);
         let Some(program) = reg_exe.as_deref().and_then(Path::to_str) else {
             tracing::warn!(key = %branch, "Windows folder unknown, no reg.exe: own .reg serializer used");
-            return self.serialize(hive, &key, dir, name, None, cancel).await;
+            return self.serialize(job, Reason::NoRegExe, cancel).await;
         };
+        let mut is_second = false;
+        loop {
+            match self.run_reg_exe(program, &branch, out_file, cancel).await? {
+                Run::Done => {}
+                Run::NotStarted => {
+                    return self.serialize(job, Reason::NoRegExe, cancel).await;
+                }
+                // The key may have disappeared since the check above.
+                Run::Failed(_) if self.registry.key_state(hive, &key) == KeyState::Missing => {
+                    return Err(ExportError::NotAvailable);
+                }
+                Run::Failed(failure) => {
+                    tracing::warn!(key = %branch, "reg.exe failed: own .reg serializer used");
+                    return self.serialize(job, Reason::Failed(failure), cancel).await;
+                }
+            }
+            let lost = self.lost(job, cancel).await?;
+            if lost == 0 {
+                break;
+            }
+            if is_second {
+                tracing::warn!(key = %branch, lost, "reg.exe has left something out: own .reg serializer used");
+                return self.serialize(job, Reason::Lost(lost), cancel).await;
+            }
+            is_second = true;
+        }
+        Ok(ExportedBranch {
+            file: describe_file(dir, Path::new(name))?,
+            is_whole: true,
+        })
+    }
+
+    /// Runs `reg.exe export "<branch>" "<out_file>" /y` with a temporary folder of its own.
+    /// `Err` if the export must stop.
+    async fn run_reg_exe(
+        &self,
+        program: &str,
+        branch: &str,
+        out_file: &Path,
+        cancel: &CancellationToken,
+    ) -> Result<Run, ExportError> {
         let args: [&OsStr; 4] = [
             "export".as_ref(),
             branch.as_ref(),
             out_file.as_os_str(),
             "/y".as_ref(),
         ];
-        let failure = match OwnTemp::new() {
-            Err(err) => ExportError::Io(err),
-            Ok(temp) => {
-                let cmd = Cmd::new(program)
-                    .args(args)
-                    .env("TMP", temp.path())
-                    .env("TEMP", temp.path());
-                let output = match self.runner.run(cmd, cancel).await {
-                    Err(ExportError::Io(err)) => {
-                        // Missing, or not allowed to start (software restriction, AppLocker).
-                        tracing::warn!(key = %branch, error = %err, "reg.exe cannot be started: own .reg serializer used");
-                        return self.serialize(hive, &key, dir, name, None, cancel).await;
-                    }
-                    result => result?,
-                };
-                if output.code == 0 {
-                    return Ok(describe_file(dir, Path::new(name))?);
-                }
-                // The key may have disappeared since the check above.
-                if self.registry.key_state(hive, &key) == KeyState::Missing {
-                    return Err(ExportError::NotAvailable);
-                }
-                ExportError::ProcessFailed {
-                    code: output.code,
-                    stderr: failure_text(&output),
-                }
-            }
+        let temp = match OwnTemp::new() {
+            Ok(temp) => temp,
+            Err(err) => return Ok(Run::Failed(err.into())),
         };
-        tracing::warn!(key = %branch, "reg.exe failed: own .reg serializer used");
-        self.serialize(hive, &key, dir, name, Some(failure), cancel)
-            .await
+        let cmd = Cmd::new(program)
+            .args(args)
+            .env("TMP", temp.path())
+            .env("TEMP", temp.path());
+        match self.runner.run(cmd, cancel).await {
+            Err(ExportError::Io(err)) => {
+                // Missing, or not allowed to start (software restriction, AppLocker).
+                tracing::warn!(key = %branch, error = %err, "reg.exe cannot be started: own .reg serializer used");
+                Ok(Run::NotStarted)
+            }
+            Err(err) => Err(err),
+            Ok(output) if output.code == 0 => Ok(Run::Done),
+            Ok(output) => Ok(Run::Failed(ExportError::ProcessFailed {
+                code: output.code,
+                stderr: failure_text(&output),
+            })),
+        }
+    }
+
+    /// How much the file of `reg.exe` does not have ([`complete`]), in a blocking task.
+    async fn lost(&self, job: Job<'_>, cancel: &CancellationToken) -> Result<usize, ExportError> {
+        let keys = Arc::clone(&self.keys);
+        let (hive, key) = (job.hive, job.key.to_owned());
+        let file = job.out_file.to_path_buf();
+        let cancel = cancel.clone();
+        blocking(move || complete::lost(keys.as_ref(), hive, &key, &file, &cancel)).await
     }
 
     /// Whether the policy "Prevent access to registry editing tools" is set
@@ -230,36 +339,56 @@ impl RegExport {
         })
     }
 
-    /// Writes `hive\key` with the own serializer ([`reg_file`]) to `dir/name`, in a
-    /// blocking task. After a `failure` of `reg.exe` only a whole branch is written,
-    /// otherwise the failure is returned. Nothing is written when the branch cannot be read
-    /// or the export is cancelled; a file that fails while being written is removed again.
+    /// Writes the branch with the own serializer ([`reg_file`]), in a blocking task, if it
+    /// leaves out no more than `reason` allows. Otherwise a failure of `reg.exe` is returned,
+    /// and its file stays if there is one. Nothing is written when the export is cancelled. The
+    /// new file replaces the one of `reg.exe`; if it fails while being written it is removed
+    /// again, and the error is returned.
     async fn serialize(
         &self,
-        hive: RegHive,
-        key: &str,
-        dir: &Path,
-        name: &OsStr,
-        failure: Option<ExportError>,
+        job: Job<'_>,
+        reason: Reason,
         cancel: &CancellationToken,
-    ) -> Result<ExportedFile, ExportError> {
-        let registry = Arc::clone(&self.registry);
-        let key = key.to_owned();
-        let dir = dir.to_path_buf();
-        let name = PathBuf::from(name);
+    ) -> Result<ExportedBranch, ExportError> {
+        let keys = Arc::clone(&self.keys);
+        let (hive, key) = (job.hive, job.key.to_owned());
+        let dir = job.dir.to_path_buf();
+        let name = PathBuf::from(job.name);
         let cancel = cancel.clone();
-        tokio::task::spawn_blocking(move || {
-            let registry = registry.as_ref();
-            let text = match failure {
-                None => reg_file::serialize_branch(registry, hive, &key, &cancel)?,
-                Some(failure) => reg_file::serialize_whole_branch(registry, hive, &key, &cancel)?
-                    .ok_or(failure)?,
+        blocking(move || {
+            let made = reg_file::serialize_branch(keys.as_ref(), hive, &key, &cancel);
+            let made = match (made, reason) {
+                (Err(ExportError::Cancelled), _) => return Err(ExportError::Cancelled),
+                (Ok(made), Reason::Failed(failure)) if made.left_out > 0 => return Err(failure),
+                (Ok(made), Reason::Lost(lost)) if made.left_out > lost => None,
+                (Err(err), Reason::Lost(_)) => {
+                    tracing::warn!(error = %err, "own .reg serializer failed");
+                    None
+                }
+                (made, _) => Some(made?),
             };
-            Ok(write_file(&dir, &name, &reg_file::encode_reg_file(&text))?)
+            let Some(made) = made else {
+                return Ok(ExportedBranch {
+                    file: describe_file(&dir, &name)?,
+                    is_whole: false,
+                });
+            };
+            Ok(ExportedBranch {
+                file: write_file(&dir, &name, &reg_file::encode_reg_file(&made.text))?,
+                is_whole: made.left_out == 0,
+            })
         })
         .await
-        .map_err(|err| ExportError::Io(std::io::Error::other(err.to_string())))?
     }
+}
+
+/// Runs `work` in a blocking task.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, ExportError> + Send + 'static,
+) -> Result<T, ExportError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|err| ExportError::Io(std::io::Error::other(err.to_string())))?
 }
 
 /// `{WINDIR}\System32\reg.exe` (SPEC-06 §4.6 item 3: full path, no `PATH` lookup).

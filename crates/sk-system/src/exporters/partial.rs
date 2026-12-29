@@ -10,13 +10,17 @@ use sk_core::model::{RegHive, ScanIssue};
 use super::warning;
 use crate::error::ExportError;
 use crate::exporter::{ExportResult, ExportedFile, RestoreHint};
-use crate::reg_export::full_key;
+use crate::reg_export::{full_key, ExportedBranch};
 
 /// Warning: a registry key to export does not exist (SPEC-06 §4.5). Args: `key`.
 pub(crate) const ISSUE_KEY_MISSING: &str = "issue.system.registry_key_missing";
 
 /// Warning: `reg export` of a key failed. Args: `key`, `error`.
 pub(crate) const ISSUE_EXPORT_FAILED: &str = "issue.system.registry_export_failed";
+
+/// Warning: a registry key is saved, but some of its values or subkeys are not in the file
+/// (SPEC-06 §4.5, T-06-18). Args: `key`.
+pub(crate) const ISSUE_INCOMPLETE: &str = "issue.system.registry_incomplete";
 
 /// Warning: the values of a registry key cannot be read. Args: `key`, `error`.
 pub(crate) const ISSUE_READ_FAILED: &str = "issue.system.registry_read_failed";
@@ -95,6 +99,21 @@ impl Partial {
             ("error".to_owned(), err.to_string()),
         ]);
         self.add_issue(message_key, args, err)
+    }
+
+    /// Takes the file of the exported `hive\key`; the warning [`ISSUE_INCOMPLETE`] if something
+    /// is not in it.
+    pub(crate) fn branch(
+        &mut self,
+        hive: RegHive,
+        key: &str,
+        branch: ExportedBranch,
+    ) -> ExportedFile {
+        if !branch.is_whole {
+            let args = BTreeMap::from([("key".to_owned(), full_key(hive, key))]);
+            self.note(warning(ISSUE_INCOMPLETE, args));
+        }
+        branch.file
     }
 
     /// Records a non-fatal issue that is not a failed part (an `Info` note, a skipped

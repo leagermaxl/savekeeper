@@ -2,12 +2,18 @@
 
 use std::io::{self, Read};
 
-use super::partial::{Partial, ISSUE_FILE_COPY_FAILED};
+use sk_core::env::Environment;
+use sk_core::model::RegHive;
+use sk_core::registry::{MemRegistry, RegistryReader};
+use sk_core::CancellationToken;
+
+use super::partial::{Partial, ISSUE_FILE_COPY_FAILED, ISSUE_INCOMPLETE};
 use super::source::RealSourceFs;
-use super::test_util::{files_under, temp_dir};
+use super::test_util::{files_under, reg_runner, run_export, temp_dir};
 use super::*;
 use crate::error::ExportError;
 use crate::exporter::RestoreHint;
+use crate::reg_export::RegExport;
 
 /// A source that yields some bytes, then fails, like a cloud-only placeholder whose
 /// download stops or a disk read error.
@@ -108,4 +114,42 @@ fn unreadable_source_leaves_no_file_and_is_a_copy_warning() {
     assert_eq!(ok.warnings[0].message_key, ISSUE_FILE_COPY_FAILED);
     assert_eq!(ok.warnings[0].message_args["path"], src.to_string_lossy());
     assert_eq!(files_under(&target), [Path::new("ok.txt")]);
+}
+
+/// The file has the key, but nobody can read a subkey of it: every exporter says so (T-06-18).
+#[tokio::test]
+async fn an_incomplete_registry_branch_is_a_warning() {
+    let mut registry = MemRegistry::new();
+    let mut keys = registry_user::KEYS.to_vec();
+    keys.extend([env_vars::USER_KEY, fonts::FONTS_KEY]);
+    for key in &keys {
+        registry.add_denied_key(RegHive::Hkcu, &format!(r"{key}\Secret"));
+    }
+    let registry: Arc<dyn RegistryReader> = Arc::new(registry);
+    let reg = RegExport::new(Arc::new(reg_runner()), Arc::clone(&registry));
+    let user = RegistryUserExporter::with(reg.clone());
+    let env_vars = EnvVarsExporter::with(reg.clone(), Arc::clone(&registry));
+    let fonts = FontsExporter::with(reg, registry);
+
+    let exporters: [(&dyn SystemExporter, &[&str]); 3] = [
+        (&user, &registry_user::KEYS),
+        (&env_vars, &[env_vars::USER_KEY]),
+        (&fonts, &[fonts::FONTS_KEY]),
+    ];
+    let dir = temp_dir();
+    let env = Environment::fake(&dir.path().join("machine"));
+    for (exporter, keys) in exporters {
+        let target = dir.path().join(exporter.id());
+        let result = run_export(exporter, &env, &target, &CancellationToken::new())
+            .await
+            .unwrap();
+        let warned = result.warnings.iter();
+        let warned = warned.filter(|issue| issue.message_key == ISSUE_INCOMPLETE);
+        let warned: Vec<_> = warned.map(|issue| &issue.message_args["key"]).collect();
+        let expected: Vec<_> = keys.iter().map(|key| format!(r"HKCU\{key}")).collect();
+        assert_eq!(warned, expected.iter().collect::<Vec<_>>());
+        let files = result.files.iter();
+        let files = files.filter(|file| file.rel_path.extension() == Some("reg".as_ref()));
+        assert_eq!(files.count(), keys.len(), "{}", exporter.id());
+    }
 }

@@ -82,17 +82,7 @@ pub(crate) fn files_under(dir: &Path) -> Vec<PathBuf> {
 /// The `.reg` text `reg.exe export` writes for `branch` (`HKEY_CURRENT_USER\...`):
 /// UTF-16LE with BOM.
 pub(crate) fn reg_file_content(branch: &str) -> Vec<u8> {
-    let text = format!(
-        "Windows Registry Editor Version 5.00
-
-
-
-[{branch}]
-
-
-
-"
-    );
+    let text = format!("Windows Registry Editor Version 5.00\r\n\r\n[{branch}]\r\n\r\n");
     let mut bytes = vec![0xFF, 0xFE];
     bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
     bytes

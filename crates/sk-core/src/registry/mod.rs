@@ -5,8 +5,8 @@
 //! on any OS: [`SystemRegistry`] reads the registry of this machine (Windows
 //! only, through `sk-core::win::registry`), [`MemRegistry`] is an in-memory
 //! fake for tests. Keys are only opened for reading (`KEY_READ`, principle
-//! P1); there is no registry write in `sk-core`. [`ExactKey`] reads single
-//! values without any loss, for the restore.
+//! P1); there is no registry write in `sk-core`. [`ExactKey`] reads one
+//! key without any loss, for the restore and for exports.
 //!
 //! Keys are written with `\` or `/`; repeated, leading and trailing
 //! separators are ignored ([`normalize_key`]). The empty key is the root of

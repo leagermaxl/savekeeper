@@ -252,6 +252,32 @@ async fn cloud_only_warnings_are_errors_and_others_are_kept() {
     }
 }
 
+/// SPEC-06 T-06-18: in the manifest, and so in the report.
+#[tokio::test]
+async fn an_incomplete_registry_key_is_an_error() {
+    let world = World::new();
+    let runner = FakeExports::new(|_, _, out| {
+        let mut result = write(out, &[("fonts.reg", "x")]);
+        let args = [("key", r"HKCU\Fonts")];
+        result.warnings = vec![issue("issue.system.registry_incomplete", &args)];
+        Ok(result)
+    });
+    let app = export("fonts");
+    let out = world
+        .run(&runner, &*no_broker(), std::slice::from_ref(&app))
+        .await;
+    out.result.as_ref().unwrap();
+    assert_eq!(codes(&out), [ErrorCode::Incomplete]);
+    let message = &out.state.errors[0].message;
+    assert!(
+        message.starts_with(r"HKCU\Fonts is saved incompletely"),
+        "{message}"
+    );
+    assert!(out.state.export_warnings.is_empty());
+    assert_eq!(out.state.exports[0].status, ExportStatus::Complete);
+    assert_eq!(out.state.findings[&app.id].status(), FindingStatus::Partial);
+}
+
 /// The real `checklist` exporter gets the facts and sees the files of the others.
 #[tokio::test]
 async fn checklist_gets_params_and_reads_the_other_exports() {
