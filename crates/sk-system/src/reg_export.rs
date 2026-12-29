@@ -55,6 +55,15 @@ pub struct ExportedBranch {
     pub is_whole: bool,
 }
 
+/// The values of one key as a `.reg` file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExportedValues {
+    /// Bytes of the file.
+    pub content: Vec<u8>,
+    /// Everything is in it, see [`ExportedBranch::is_whole`].
+    pub is_whole: bool,
+}
+
 /// Exports the registry branch `hive\key` (with its subkeys) to `out_file` with
 /// `{WINDIR}\System32\reg.exe export "<HIVE>\<key>" "<out_file>" /y` (SPEC-06 §4.5).
 ///
@@ -93,8 +102,9 @@ pub struct ExportedBranch {
 /// backup, not an error); [`ExportError::ProcessFailed`] when `reg.exe` fails otherwise
 /// and the own serializer cannot read the whole branch;
 /// [`ExportError::Timeout`] / [`ExportError::Cancelled`] from the process or the
-/// serializer; [`ExportError::Io`] when the file cannot be written or read back, or the
-/// serializer cannot read the key itself (`PermissionDenied`). Outside Windows every key
+/// serializer; [`ExportError::Io`] when the file cannot be written or read back, the
+/// serializer cannot read the key itself (`PermissionDenied`), or `.reg` cannot hold the path
+/// `key` (`InvalidInput`: line break or NUL; nothing is written). Outside Windows every key
 /// is missing, so the result is `NotAvailable`.
 pub async fn export_registry(
     hive: RegHive,
@@ -130,20 +140,25 @@ pub fn reg_keys_file(hive: RegHive, keys: &[(String, Vec<RegValue>)]) -> Option<
 /// without its subkeys, which `reg.exe export` cannot do. Used by the backup for
 /// `Target::Registry` with `recursive = false` (SPEC-10 §4.3).
 ///
-/// The values are read through `registry` and written by the own serializer,
-/// so its limits apply: a value whose name contains a line break is left out (logged),
-/// strings end at the first NUL. A key without values gives its section
-/// alone.
+/// The values are read without loss ([`RegistryReader::exact_values`]) and written by the own
+/// serializer. A value whose name a `.reg` line cannot hold (line break, NUL, invalid UTF-16)
+/// is left out: [`ExportedValues::is_whole`] is `false`. So it is when the values cannot be
+/// listed completely; the file has those that could be read then. A key without values gives
+/// its section alone.
 ///
 /// Errors: [`ExportError::NotAvailable`] when the key does not exist;
-/// [`ExportError::Io`] (`PermissionDenied`) when it cannot be read.
+/// [`ExportError::Io`] when none of its values can be read (`PermissionDenied` without the
+/// right to read the key), or `.reg` cannot hold the path `key` (`InvalidInput`).
 pub fn reg_values_file(
     registry: &dyn RegistryReader,
     hive: RegHive,
     key: &str,
-) -> Result<Vec<u8>, ExportError> {
-    let text = reg_file::serialize_values(registry, hive, key)?;
-    Ok(reg_file::encode_reg_file(&text))
+) -> Result<ExportedValues, ExportError> {
+    let made = reg_file::serialize_values(registry, hive, key)?;
+    Ok(ExportedValues {
+        content: reg_file::encode_reg_file(&made.text),
+        is_whole: made.left_out == 0,
+    })
 }
 
 /// `reg export` with replaceable process runner and registry (tests).
@@ -225,6 +240,7 @@ impl RegExport {
         if self.registry.key_state(hive, &key) == KeyState::Missing {
             return Err(ExportError::NotAvailable);
         }
+        reg_file::check_root(&key)?;
         let (Some(dir), Some(name)) = (out_file.parent(), out_file.file_name()) else {
             return Err(ExportError::Io(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,

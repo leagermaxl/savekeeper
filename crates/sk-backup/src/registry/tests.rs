@@ -4,10 +4,11 @@
 #![allow(clippy::unwrap_used)]
 
 use std::fs;
+use std::slice::from_ref;
 
 use sk_core::events::{BackupPhase, Event};
 use sk_core::model::{Category, Score};
-use sk_core::registry::{MemRegistry, RegData};
+use sk_core::registry::{ExactValues, MemRegistry, RegData, RegValue};
 use tokio::sync::mpsc::unbounded_channel;
 
 use super::test_util::{finding, reg_text, FakeBranches, Outcome, World};
@@ -253,6 +254,57 @@ async fn an_incomplete_branch_is_saved_with_an_error() {
         error.message,
         super::incomplete(&display(RegHive::Hkcu, KEY))
     );
+}
+
+/// The list of values breaks off after those of `readable`.
+struct BrokenList {
+    readable: MemRegistry,
+}
+
+impl RegistryReader for BrokenList {
+    fn key_state(&self, hive: RegHive, key: &str) -> KeyState {
+        self.readable.key_state(hive, key)
+    }
+    fn string_value(&self, hive: RegHive, key: &str, name: &str) -> Option<String> {
+        self.readable.string_value(hive, key, name)
+    }
+    fn dword_value(&self, hive: RegHive, key: &str, name: &str) -> Option<u32> {
+        self.readable.dword_value(hive, key, name)
+    }
+    fn subkeys(&self, hive: RegHive, key: &str) -> Vec<String> {
+        self.readable.subkeys(hive, key)
+    }
+    fn values(&self, hive: RegHive, key: &str) -> Option<Vec<RegValue>> {
+        self.readable.values(hive, key)
+    }
+    fn exact_values(&self, _: RegHive, _: &str) -> std::io::Result<Option<ExactValues>> {
+        Err(std::io::Error::other("broken off"))
+    }
+}
+
+#[tokio::test]
+async fn a_broken_list_of_values_is_saved_with_an_error() {
+    let mut readable = registry();
+    readable.set_dword(RegHive::Hkcu, KEY, "first", 1);
+    let world = World::new();
+    let app = finding(KEY, false);
+    let out = world
+        .run(&BrokenList { readable }, &no_branches(), from_ref(&app))
+        .await;
+    out.result.unwrap();
+    assert!(reg_text(&world.saved(&app)).contains(r#""first"=dword:00000001"#));
+    assert_eq!(out.state.findings[&app.id].status(), FindingStatus::Partial);
+    let codes: Vec<_> = out.state.errors.iter().map(|e| e.code).collect();
+    assert_eq!(codes, [ErrorCode::Incomplete]);
+
+    // No value at all: the key is not saved.
+    let world = World::new();
+    let broken = BrokenList {
+        readable: registry(),
+    };
+    let out = world.run(&broken, &no_branches(), from_ref(&app)).await;
+    out.result.as_ref().unwrap();
+    assert_eq!(failure(&out, &app), (FindingStatus::Failed, ErrorCode::Io));
 }
 
 #[tokio::test]

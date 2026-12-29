@@ -167,6 +167,27 @@ async fn missing_key_is_not_available_without_running_reg() {
 }
 
 #[tokio::test]
+async fn a_key_that_cannot_be_named_is_an_error_without_running_reg() {
+    let key = "Software\\a\nb";
+    let mut registry = MemRegistry::new();
+    registry.add_key(RegHive::Hkcu, key);
+    let dir = temp_dir();
+    let (export, runner) = reg_export(reg_runner(), Arc::new(registry));
+    let (out, cancel) = (dir.path().join("out.reg"), CancellationToken::new());
+    for windir in [Some(dir.path()), None] {
+        let result = export
+            .export(windir, RegHive::Hkcu, key, &out, &cancel)
+            .await;
+        assert!(
+            matches!(&result, Err(ExportError::Io(err)) if err.kind() == std::io::ErrorKind::InvalidInput),
+            "{result:?}"
+        );
+    }
+    assert!(runner.calls().is_empty());
+    assert!(!out.exists());
+}
+
+#[tokio::test]
 async fn key_gone_during_export_is_not_available() {
     let dir = temp_dir();
     let (export, _) = reg_export(

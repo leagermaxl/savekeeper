@@ -36,6 +36,7 @@ pub use exporter::{
 pub use installed::{enrich, enrich_with_registry};
 pub use reg_export::{
     export_registry, import_registry, reg_keys_file, reg_values_file, ExportedBranch,
+    ExportedValues,
 };
 pub use registry::{exporter, registry};
 pub use restore::{

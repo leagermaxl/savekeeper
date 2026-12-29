@@ -1,10 +1,35 @@
 //! Reading without any loss, for the restore (SPEC-02 §3.4, SPEC-13 §4.4) and for exports
 //! (SPEC-06 §4.5).
 
+use std::collections::HashSet;
 use std::io;
 
-use super::RegData;
+use super::ExactValues;
 use crate::model::RegHive;
+
+/// How often the values are read when some of them are missing.
+const LIST_ATTEMPTS: usize = 4;
+
+/// The values that `read` gives, if they include all of `names`, which are listed afterwards.
+///
+/// Windows lists values by their position: when another program deletes one, the values after it
+/// move, and the next one is passed over without an error. So the values are read again if a name
+/// is missing; after [`LIST_ATTEMPTS`] this is an error. A value deleted meanwhile is no loss.
+// Outside Windows only tests use it: there is no registry to read.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn read_all(
+    mut read: impl FnMut() -> io::Result<ExactValues>,
+    mut names: impl FnMut() -> io::Result<Vec<Vec<u16>>>,
+) -> io::Result<ExactValues> {
+    for _ in 0..LIST_ATTEMPTS {
+        let values = read()?;
+        let known: HashSet<&[u16]> = values.iter().map(|(name, _)| name.as_slice()).collect();
+        if names()?.iter().all(|name| known.contains(name.as_slice())) {
+            return Ok(values);
+        }
+    }
+    Err(io::Error::other("the values of the key keep changing"))
+}
 
 /// A key of this computer, open for reading its values.
 ///
@@ -57,14 +82,18 @@ impl ExactKey {
         self.key.value_names()
     }
 
-    /// All values, in the order of the registry. A text that [`RegData`] would
+    /// All values, in the order of the registry. A text that [`RegData`](super::RegData) would
     /// change (a NUL inside, no NUL at the end, invalid UTF-16) is
-    /// [`RegData::Other`] with its bytes. An incomplete list is an error.
-    pub fn values(&self) -> io::Result<Vec<(Vec<u16>, RegData)>> {
-        let values = self.key.values()?.into_iter();
-        Ok(values
-            .map(|(name, kind, bytes)| (name, super::value::decode_exact(kind, bytes)))
-            .collect())
+    /// [`RegData::Other`](super::RegData::Other) with its bytes. An incomplete list is an error, also
+    /// when other programs change the values all the time.
+    pub fn values(&self) -> io::Result<ExactValues> {
+        let read = || -> io::Result<ExactValues> {
+            let values = self.key.values()?.into_iter();
+            Ok(values
+                .map(|(name, kind, bytes)| (name, super::value::decode_exact(kind, bytes)))
+                .collect())
+        };
+        read_all(read, || self.key.value_names())
     }
 }
 
@@ -98,7 +127,7 @@ impl ExactKey {
     }
 
     /// All values, in the order of the registry.
-    pub fn values(&self) -> io::Result<Vec<(Vec<u16>, RegData)>> {
+    pub fn values(&self) -> io::Result<ExactValues> {
         match self.none {}
     }
 }
