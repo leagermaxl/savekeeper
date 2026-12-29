@@ -77,6 +77,31 @@ pub(crate) fn decode(kind: u32, bytes: Vec<u8>) -> RegData {
     }
 }
 
+/// Like [`decode`], but a text that would lose something is
+/// [`RegData::Other`] with its bytes.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn decode_exact(kind: u32, bytes: Vec<u8>) -> RegData {
+    let stored = |items: &[String], end: &[u16]| -> bool {
+        let units = items.iter().flat_map(|s| s.encode_utf16().chain([0]));
+        let units = units.chain(end.iter().copied());
+        units.flat_map(u16::to_le_bytes).eq(bytes.iter().copied())
+    };
+    if !matches!(kind, REG_SZ | REG_EXPAND_SZ | REG_MULTI_SZ) {
+        return decode(kind, bytes);
+    }
+    let data = decode(kind, bytes.clone());
+    let is_exact = match &data {
+        RegData::String(s) | RegData::ExpandString(s) => stored(std::slice::from_ref(s), &[]),
+        RegData::MultiString(items) => stored(items, &[0]),
+        _ => false,
+    };
+    if is_exact {
+        data
+    } else {
+        RegData::Other { kind, bytes }
+    }
+}
+
 /// UTF-16LE code units of `bytes`; an odd trailing byte is ignored.
 fn utf16(bytes: &[u8]) -> Vec<u16> {
     let (pairs, _odd) = bytes.as_chunks::<2>();

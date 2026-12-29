@@ -1,9 +1,8 @@
 //! Own `.reg` serializer: the fallback of [`export_registry`] when `reg.exe` cannot be used
 //! (SPEC-06 §4.5, §5, T-06-10).
 //!
-//! The branch is read through [`RegistryReader`] (`values`, `subkeys`, `key_state`,
-//! SPEC-02 §3.4), so it is only read (principle P1) and testable on `MemRegistry`. The
-//! output is the format `reg export` and regedit write and `reg import` reads:
+//! The branch is read through [`KeyReader`] by exact paths, so it is only read (principle P1)
+//! and testable on `MemRegistry`. The output is the format `reg export` and regedit write and `reg import` reads:
 //! UTF-16LE with BOM, CRLF line ends, the header `Windows Registry Editor Version 5.00`,
 //! one `[HKEY_…\key]` section per key (depth first, the key before its subkeys, in the
 //! order of the reader), the values of the key below it and an empty line after each
@@ -18,12 +17,12 @@ mod tests;
 mod win_tests;
 
 use std::fmt::Write as _;
-use std::io;
 
 use sk_core::model::RegHive;
-use sk_core::registry::{normalize_key, KeyState, RegData, RegValue, RegistryReader};
+use sk_core::registry::{normalize_key, RegData, RegValue, RegistryReader};
 use sk_core::CancellationToken;
 
+use super::keys::{KeyReader, ReaderKeys};
 use crate::error::ExportError;
 
 /// First line of every `.reg` file of this format.
@@ -43,32 +42,29 @@ const REG_BINARY: u32 = 3;
 const REG_MULTI_SZ: u32 = 7;
 const REG_QWORD: u32 = 11;
 
-/// The `.reg` text of `hive\key` with all its values and subkeys.
-///
-/// The root key must be readable: `values` → `None` gives [`ExportError::NotAvailable`]
-/// when `key_state` is `Missing` and [`ExportError::Io`] (`PermissionDenied`) otherwise.
-/// A subkey that cannot be read (no access, removed meanwhile) is left out with its
-/// subtree, as is a key or value whose name contains a line break (a `.reg` line cannot
-/// hold it); both are logged. The token is checked before every key:
-/// [`ExportError::Cancelled`].
-pub(crate) fn serialize_branch(
-    registry: &dyn RegistryReader,
-    hive: RegHive,
-    key: &str,
-    cancel: &CancellationToken,
-) -> Result<String, ExportError> {
-    serialize(registry, hive, key, true, cancel).map(|(text, _)| text)
+/// What [`serialize_branch`] has made.
+#[derive(Debug)]
+pub(super) struct Serialized {
+    /// The `.reg` text.
+    pub text: String,
+    /// Values and subkeys that are not in it; a subkey counts once with everything below it.
+    pub left_out: usize,
 }
 
-/// The same as [`serialize_branch`], but `None` if anything had to be left out.
-pub(crate) fn serialize_whole_branch(
-    registry: &dyn RegistryReader,
+/// The `.reg` text of `hive\key` with all its values and subkeys.
+///
+/// The root key must be readable: a missing one gives [`ExportError::NotAvailable`], any
+/// other failure [`ExportError::Io`]. A subkey that cannot be read is left out with its
+/// subtree, as is a key or value whose name a `.reg` line cannot hold ([`is_writable`]);
+/// both are logged and counted. A subkey removed meanwhile is not. The token is checked
+/// before every key: [`ExportError::Cancelled`].
+pub(super) fn serialize_branch(
+    keys: &dyn KeyReader,
     hive: RegHive,
     key: &str,
     cancel: &CancellationToken,
-) -> Result<Option<String>, ExportError> {
-    let (text, is_whole) = serialize(registry, hive, key, true, cancel)?;
-    Ok(is_whole.then_some(text))
+) -> Result<Serialized, ExportError> {
+    serialize(keys, hive, key, true, cancel)
 }
 
 /// The `.reg` text of `hive\key` alone: its values, without subkeys. Otherwise the same
@@ -78,7 +74,8 @@ pub(crate) fn serialize_values(
     hive: RegHive,
     key: &str,
 ) -> Result<String, ExportError> {
-    serialize(registry, hive, key, false, &CancellationToken::new()).map(|(text, _)| text)
+    let cancel = CancellationToken::new();
+    serialize(&ReaderKeys(registry), hive, key, false, &cancel).map(|made| made.text)
 }
 
 /// The `.reg` text of `keys` with their values; `None` if a name has a line break.
@@ -98,67 +95,79 @@ pub(crate) fn serialize_keys(hive: RegHive, keys: &[(String, Vec<RegValue>)]) ->
     Some(out)
 }
 
-/// The text and whether everything is in it.
 fn serialize(
-    registry: &dyn RegistryReader,
+    keys: &dyn KeyReader,
     hive: RegHive,
     key: &str,
     recursive: bool,
     cancel: &CancellationToken,
-) -> Result<(String, bool), ExportError> {
-    let key = normalize_key(key);
-    let mut out = String::new();
-    out.push_str(REG_FILE_HEADER);
-    out.push_str(CRLF);
-
-    let mut stack = vec![key.clone()];
+) -> Result<Serialized, ExportError> {
+    let mut out = format!("{REG_FILE_HEADER}{CRLF}");
+    let mut stack = vec![normalize_key(key)];
     let mut is_root = true;
-    let mut is_whole = true;
+    let mut left_out = 0;
     while let Some(path) = stack.pop() {
         if cancel.is_cancelled() {
             return Err(ExportError::Cancelled);
         }
-        let Some(values) = registry.values(hive, &path) else {
-            if is_root {
-                return Err(root_unreadable(registry, hive, &path));
+        let units: Vec<u16> = path.encode_utf16().collect();
+        let content = match keys.content(hive, &units) {
+            Ok(Some(content)) => content,
+            Ok(None) if is_root => return Err(ExportError::NotAvailable),
+            Err(err) if is_root => return Err(err.into()),
+            // Removed meanwhile.
+            Ok(None) => continue,
+            Err(err) => {
+                tracing::warn!(key = %hive_path(hive, &path), error = %err, "registry key skipped: cannot be read");
+                left_out += 1;
+                continue;
             }
-            tracing::warn!(key = %hive_path(hive, &path), "registry key skipped: cannot be read");
-            is_whole = false;
-            continue;
         };
         is_root = false;
 
-        out.push_str(CRLF);
-        let _ = write!(out, "[{}]{CRLF}", hive_path(hive, &path));
-        for value in &values {
-            if has_line_break(&value.name) {
-                tracing::warn!(key = %hive_path(hive, &path), "registry value skipped: line break in its name");
-                is_whole = false;
+        let _ = write!(out, "{CRLF}[{}]{CRLF}", hive_path(hive, &path));
+        for (name, data) in content.values {
+            let Some(name) = writable(&name) else {
+                tracing::warn!(key = %hive_path(hive, &path), "registry value skipped: its name cannot be written");
+                left_out += 1;
                 continue;
-            }
-            write_value(&mut out, value);
+            };
+            write_value(&mut out, &RegValue { name, data });
             out.push_str(CRLF);
         }
 
         if !recursive {
             break;
         }
-        let subkeys = registry.subkeys(hive, &path);
-        for name in subkeys.iter().rev() {
-            if has_line_break(name) {
-                tracing::warn!(key = %hive_path(hive, &path), "registry subkey skipped: line break in its name");
-                is_whole = false;
+        for name in content.subkeys.iter().rev() {
+            let Some(name) = writable(name) else {
+                tracing::warn!(key = %hive_path(hive, &path), "registry subkey skipped: its name cannot be written");
+                left_out += 1;
                 continue;
-            }
+            };
             stack.push(if path.is_empty() {
-                name.clone()
+                name
             } else {
                 format!("{path}\\{name}")
             });
         }
     }
     out.push_str(CRLF);
-    Ok((out, is_whole))
+    Ok(Serialized {
+        text: out,
+        left_out,
+    })
+}
+
+/// Whether a line of a `.reg` file can hold the name of a key or value: it is valid UTF-16
+/// without line breaks and NUL characters.
+pub(super) fn is_writable(name: &[u16]) -> bool {
+    writable(name).is_some()
+}
+
+fn writable(name: &[u16]) -> Option<String> {
+    let name = String::from_utf16(name).ok()?;
+    (!has_line_break(&name) && !name.contains('\0')).then_some(name)
 }
 
 /// The bytes of a `.reg` file with `text`: UTF-16LE with BOM.
@@ -169,19 +178,8 @@ pub(crate) fn encode_reg_file(text: &str) -> Vec<u8> {
     bytes
 }
 
-/// Why the root key of the branch has no values.
-fn root_unreadable(registry: &dyn RegistryReader, hive: RegHive, key: &str) -> ExportError {
-    match registry.key_state(hive, key) {
-        KeyState::Missing => ExportError::NotAvailable,
-        KeyState::Present | KeyState::AccessDenied => ExportError::Io(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            format!("access denied: {}", hive_path(hive, key)),
-        )),
-    }
-}
-
 /// `HKEY_CURRENT_USER\<key>` / `HKEY_LOCAL_MACHINE\<key>`, the section name in `.reg`.
-fn hive_path(hive: RegHive, key: &str) -> String {
+pub(super) fn hive_path(hive: RegHive, key: &str) -> String {
     let root = match hive {
         RegHive::Hkcu => "HKEY_CURRENT_USER",
         RegHive::Hklm => "HKEY_LOCAL_MACHINE",

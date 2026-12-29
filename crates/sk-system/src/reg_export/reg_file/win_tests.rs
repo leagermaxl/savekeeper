@@ -10,6 +10,7 @@ use sk_testkit::RegTestKey;
 
 use super::*;
 use crate::exporters::test_util::temp_dir;
+use crate::reg_export::keys::SystemKeys;
 
 /// `REG_*` type numbers for `RegTestKey::set_raw_value`.
 const NONE: u32 = 0;
@@ -75,13 +76,10 @@ fn read_reg_text(path: &Path) -> String {
 }
 
 fn serialize_test_key(key: &RegTestKey) -> String {
-    serialize_branch(
-        &SystemRegistry,
-        RegHive::Hkcu,
-        key.subkey(),
-        &CancellationToken::new(),
-    )
-    .unwrap()
+    let cancel = CancellationToken::new();
+    let made = serialize_branch(&SystemKeys, RegHive::Hkcu, key.subkey(), &cancel).unwrap();
+    assert_eq!(made.left_out, 0);
+    made.text
 }
 
 #[test]

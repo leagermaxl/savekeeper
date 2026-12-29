@@ -128,6 +128,7 @@ pub const ROWS: [Row; 30] = [
         "windows_partial",
         &[
             "issue.system.registry_export_failed",
+            "issue.system.registry_incomplete",
             "issue.system.registry_read_failed",
             "issue.system.drivers_export_exit_code",
             "issue.system.task_export_failed",

@@ -163,7 +163,7 @@ impl SystemExporter for EnvVarsExporter {
             )
             .await;
         match result {
-            Ok(file) => files.push(file),
+            Ok(branch) => files.push(failures.branch(RegHive::Hkcu, USER_KEY, branch)),
             Err(err) => failures.add(RegHive::Hkcu, USER_KEY, ISSUE_EXPORT_FAILED, err)?,
         }
 

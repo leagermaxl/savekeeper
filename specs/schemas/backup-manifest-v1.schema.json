@@ -374,6 +374,11 @@
           "type": "string"
         },
         {
+          "const": "incomplete",
+          "description": "A registry branch is saved without some of its values or subkeys.",
+          "type": "string"
+        },
+        {
           "const": "elevation_denied",
           "description": "The user declined the UAC prompt.",
           "type": "string"

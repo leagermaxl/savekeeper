@@ -34,7 +34,9 @@ pub use exporter::{
     Availability, ExportContext, ExportResult, ExportedFile, RestoreHint, SystemExporter,
 };
 pub use installed::{enrich, enrich_with_registry};
-pub use reg_export::{export_registry, import_registry, reg_keys_file, reg_values_file};
+pub use reg_export::{
+    export_registry, import_registry, reg_keys_file, reg_values_file, ExportedBranch,
+};
 pub use registry::{exporter, registry};
 pub use restore::{
     add_wifi_profile, has_wifi_adapter, installed_packages, program_list, saved_wifi_networks,

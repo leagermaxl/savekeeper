@@ -866,6 +866,8 @@ export type ErrorCode =
 "name_invalid" | 
 /**  A system export failed. */
 "export_failed" | 
+/**  A registry branch is saved without some of its values or subkeys. */
+"incomplete" | 
 /**  The user declined the UAC prompt. */
 "elevation_denied" | 
 /**  The backup was cancelled. */

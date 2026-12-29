@@ -26,7 +26,7 @@ const LANGUAGES: [&str; 2] = ["ru", "en"];
 const PREFIXES: [&str; 3] = ["system.", "issue.system.", "evidence.system_export"];
 
 /// Arguments of every warning (SPEC-06 §4.3).
-const ISSUE_ARGS: [(&str, &[&str]); 20] = [
+const ISSUE_ARGS: [(&str, &[&str]); 21] = [
     ("issue.system.activation_query_failed", &["error"]),
     ("issue.system.bitlocker_needs_admin", &[]),
     ("issue.system.bitlocker_query_failed", &["error"]),
@@ -42,6 +42,7 @@ const ISSUE_ARGS: [(&str, &[&str]); 20] = [
         &["module", "edition", "bytes"],
     ),
     ("issue.system.registry_export_failed", &["key", "error"]),
+    ("issue.system.registry_incomplete", &["key"]),
     ("issue.system.registry_key_missing", &["key"]),
     ("issue.system.registry_read_failed", &["key", "error"]),
     ("issue.system.task_export_failed", &["task", "error"]),

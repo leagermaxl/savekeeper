@@ -219,7 +219,7 @@ impl SystemExporter for FontsExporter {
             )
             .await;
         match result {
-            Ok(file) => files.push(file),
+            Ok(branch) => files.push(failures.branch(RegHive::Hkcu, FONTS_KEY, branch)),
             // No registrations of user fonts: nothing to export.
             Err(ExportError::NotAvailable) => tracing::debug!("no HKCU font registrations"),
             Err(err) => failures.add(RegHive::Hkcu, FONTS_KEY, ISSUE_EXPORT_FAILED, err)?,

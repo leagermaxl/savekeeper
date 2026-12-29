@@ -1,23 +1,22 @@
 //! Read-only registry access (SPEC-02 §3.4). Keys are only opened with
 //! `KEY_READ`; nothing here writes to the registry (principle P1).
 
-use std::io;
+mod open_key;
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{
-    ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS,
-    ERROR_PATH_NOT_FOUND, ERROR_SUCCESS, WIN32_ERROR,
+    ERROR_ACCESS_DENIED, ERROR_MORE_DATA, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS,
 };
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegGetValueW, RegOpenKeyExW, RegQueryInfoKeyW,
-    RegQueryValueExW, HKEY, KEY_QUERY_VALUE, KEY_READ, REG_DWORD, REG_VALUE_TYPE, RRF_RT_REG_DWORD,
-    RRF_RT_REG_SZ,
+    RegCloseKey, RegEnumKeyExW, RegEnumValueW, RegGetValueW, RegOpenKeyExW, RegQueryInfoKeyW, HKEY,
+    KEY_READ, REG_DWORD, REG_VALUE_TYPE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
 };
 
 use super::{from_wide, wide};
 use crate::model::RegHive;
 use crate::registry::{KeyState, RegValue};
 
+pub(crate) use open_key::OpenKey;
 pub(crate) use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 
 /// Attempts to read a string whose expanded size grows between two calls.
@@ -275,78 +274,4 @@ fn buffer_sizes(handle: HKEY) -> (usize, usize) {
     }
     let name = (name_max as usize + 1).min(MAX_VALUE_NAME);
     (name, (data_max as usize).max(1))
-}
-
-/// An open key of a hive, closed on drop.
-#[derive(Debug)]
-pub(crate) struct OpenKey(HKEY);
-
-impl OpenKey {
-    /// Opens the key at exactly this path; `None` only if there is no such key.
-    pub fn open(root: HKEY, path: &str) -> io::Result<Option<Self>> {
-        let path = wide(path);
-        let mut handle = HKEY::default();
-        // SAFETY: `path` is NUL-terminated and outlives the call; `handle`
-        // receives the opened key.
-        let status = unsafe {
-            RegOpenKeyExW(
-                root,
-                PCWSTR(path.as_ptr()),
-                None,
-                KEY_QUERY_VALUE,
-                &mut handle,
-            )
-        };
-        match status {
-            ERROR_SUCCESS => Ok(Some(Self(handle))),
-            ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND => Ok(None),
-            error => Err(os_error(error)),
-        }
-    }
-
-    /// Type and data of the value `name` as they are stored; `None` only if
-    /// there is no such value.
-    pub fn value(&self, name: &str) -> io::Result<Option<(u32, Vec<u8>)>> {
-        let name = wide(name);
-        // Never larger than the value: into the rest of a buffer Windows writes the end of a
-        // text, and that changes the last byte of an odd number of bytes.
-        let mut data = Vec::new();
-        for _ in 0..VALUE_ATTEMPTS {
-            let mut kind = REG_VALUE_TYPE::default();
-            let mut size = u32::try_from(data.len()).unwrap_or(u32::MAX);
-            // SAFETY: the key is open, `name` is NUL-terminated and `data`
-            // holds at least `size` bytes, as passed.
-            let status = unsafe {
-                RegQueryValueExW(
-                    self.0,
-                    PCWSTR(name.as_ptr()),
-                    None,
-                    Some(&mut kind),
-                    Some(data.as_mut_ptr()),
-                    Some(&mut size),
-                )
-            };
-            match status {
-                ERROR_SUCCESS if size as usize == data.len() => {
-                    return Ok(Some((kind.0, data)));
-                }
-                ERROR_FILE_NOT_FOUND => return Ok(None),
-                // It may also have changed between two calls.
-                ERROR_SUCCESS | ERROR_MORE_DATA => data = vec![0u8; size as usize],
-                error => return Err(os_error(error)),
-            }
-        }
-        Err(os_error(ERROR_MORE_DATA))
-    }
-}
-
-impl Drop for OpenKey {
-    fn drop(&mut self) {
-        // SAFETY: the handle was opened by `open` and is not used afterwards.
-        let _ = unsafe { RegCloseKey(self.0) };
-    }
-}
-
-fn os_error(error: WIN32_ERROR) -> io::Error {
-    io::Error::from_raw_os_error(error.0 as i32)
 }

@@ -470,6 +470,7 @@
       "path_too_long": "the path is too long",
       "name_invalid": "invalid name",
       "export_failed": "the export failed",
+      "incomplete": "saved incompletely",
       "elevation_denied": "administrator rights were not granted",
       "cancelled": "cancelled",
       "cloud_only": "only in the cloud"

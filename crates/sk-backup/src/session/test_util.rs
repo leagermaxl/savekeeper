@@ -95,8 +95,9 @@ impl BranchExporter for FakeBranches {
         _: &str,
         out_file: &Path,
         _: &CancellationToken,
-    ) -> Result<(), ExportError> {
-        Ok(fs::write(out_file, "exported branch")?)
+    ) -> Result<bool, ExportError> {
+        fs::write(out_file, "exported branch")?;
+        Ok(true)
     }
 }
 

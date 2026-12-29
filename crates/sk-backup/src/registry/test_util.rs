@@ -18,6 +18,8 @@ type Behaviour = dyn Fn(&Path) -> Result<(), ExportError> + Send + Sync;
 /// Stands for `reg.exe`: runs `behaviour` with the output file.
 pub(super) struct FakeBranches {
     behaviour: Box<Behaviour>,
+    /// The files have everything.
+    pub is_whole: bool,
     pub calls: Mutex<Vec<String>>,
 }
 
@@ -27,6 +29,7 @@ impl FakeBranches {
     ) -> Self {
         Self {
             behaviour: Box::new(behaviour),
+            is_whole: true,
             calls: Mutex::default(),
         }
     }
@@ -44,9 +47,9 @@ impl BranchExporter for FakeBranches {
         key: &str,
         out_file: &Path,
         _: &CancellationToken,
-    ) -> Result<(), ExportError> {
+    ) -> Result<bool, ExportError> {
         self.calls.lock().unwrap().push(display(hive, key));
-        (self.behaviour)(out_file)
+        (self.behaviour)(out_file).map(|()| self.is_whole)
     }
 }
 
