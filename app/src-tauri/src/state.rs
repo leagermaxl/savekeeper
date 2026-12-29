@@ -27,6 +27,7 @@ use crate::explorer::{self, Explorer};
 use crate::jobs::Jobs;
 use crate::journal::{Journal, View};
 use crate::leftovers::Leftovers;
+use crate::restore::{tools::RestoreTools, Restore};
 use crate::selection::{SelectionFiles, SelectionTotals};
 use crate::taskbar::Taskbar;
 
@@ -67,6 +68,10 @@ pub struct AppState {
     pub adjust_backup: fn(BackupJob) -> BackupJob,
     /// Shows files of the program; tests replace it.
     pub explorer: Explorer,
+    /// What a restore needs of the computer; tests replace it.
+    pub restore_tools: RestoreTools,
+    /// The backup that is being restored.
+    pub restore: Restore,
     /// The environment for what is not a scan: every scan detects its own. See
     /// [`AppState::env`].
     pub env: OnceCell<Arc<Environment>>,
@@ -169,6 +174,8 @@ impl AppState {
             running_processes: sk_core::env::running_processes,
             adjust_backup: |backup| backup,
             explorer: explorer::system(),
+            restore_tools: RestoreTools::default(),
+            restore: Restore::default(),
             env: OnceCell::new(),
             current_report: RwLock::default(),
             selection: RwLock::default(),

@@ -203,6 +203,7 @@ impl<R: Runtime> Bridge<R> {
         }
         self.emit(&JobEvent {
             job: self.id,
+            kind: self.kind,
             event,
         });
     }

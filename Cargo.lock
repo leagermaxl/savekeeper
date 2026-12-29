@@ -5765,6 +5765,7 @@ name = "savekeeper-app"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "blake3",
  "ico",
  "insta",
  "serde",
@@ -5774,6 +5775,7 @@ dependencies = [
  "sk-engine",
  "sk-games",
  "sk-llm",
+ "sk-restore",
  "sk-scan",
  "sk-score",
  "sk-system",

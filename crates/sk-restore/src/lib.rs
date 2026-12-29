@@ -17,11 +17,11 @@ mod reg_file;
 mod zip_end;
 
 pub use apply::{
-    apply, rollback_files, rollback_registry, ApplySteps, DriversResult, FileCounts, JournalAction,
-    JournalRecord, JournalStatus, NotRestored, ProgramOutcome, ProgramResult, RegistryCounts,
-    RegistryRollbackReport, RestoreContext, RestoreErrorCode, RestoreIssue, RestoreLog,
-    RestoreReport, RestoreStatus, RollbackReport, RollbackStatus, RollbackSummary, SkippedLink,
-    StepResults, StepStatus, WifiOutcome, WifiResult,
+    apply, old_files_folder, rollback_files, rollback_registry, ApplySteps, DriversResult,
+    FileCounts, JournalAction, JournalRecord, JournalStatus, NotRestored, ProgramOutcome,
+    ProgramResult, RegistryCounts, RegistryRollbackReport, RestoreContext, RestoreErrorCode,
+    RestoreIssue, RestoreLog, RestoreReport, RestoreStatus, RollbackReport, RollbackStatus,
+    RollbackSummary, SkippedLink, StepResults, StepStatus, WifiOutcome, WifiResult,
 };
 pub use error::RestoreError;
 pub use find::{find_backups, FoundBackup};

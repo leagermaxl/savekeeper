@@ -52,6 +52,8 @@ impl Page {
             "sk://cloud-confirmation",
             "sk://backup-finished",
             "sk://user-finding",
+            "sk://restore-opened",
+            "sk://restore-programs-finished",
             "sk://close-requested",
             "sk://job-finished",
         ] {

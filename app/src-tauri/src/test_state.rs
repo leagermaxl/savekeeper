@@ -11,6 +11,7 @@ use sk_core::win::elevation::MockBroker;
 use sk_llm::{ApiKeyState, EnvStore};
 use tokio::sync::OnceCell;
 
+use crate::restore::tools::{RestoreTools, WingetState};
 use crate::state::AppState;
 
 /// The data in `dir`, the fake computer in `dir/pc`, no cloud key, no AI servers, no running programs, an empty
@@ -36,7 +37,24 @@ pub fn state(dir: &Path) -> AppState {
                 .with_elevation(Arc::new(MockBroker::new()))
         },
         explorer: Arc::new(|_, _| Err(io::Error::other("no Explorer"))),
+        restore_tools: restore_tools(dir),
         ..AppState::new(Ok(data), None)
+    }
+}
+
+/// No backups, no winget, no Wi-Fi, and nobody installs anything.
+pub fn restore_tools(dir: &Path) -> RestoreTools {
+    let env = Environment::fake(&dir.join("pc"));
+    RestoreTools {
+        find_backups: Arc::new(Vec::new),
+        detect: Arc::new(move || Ok(env.clone())),
+        winget: |_| WingetState::Missing,
+        wifi_adapter: || Some(false),
+        adjust: |job| {
+            job.with_registry(Arc::new(MemRegistry::new()))
+                .with_elevation(Arc::new(MockBroker::new()))
+        },
+        install: Arc::new(|_, _, _, _| Box::pin(async { panic!("a test must fake winget") })),
     }
 }
 

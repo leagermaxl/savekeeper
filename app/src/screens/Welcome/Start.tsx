@@ -6,10 +6,12 @@ import { chosenOptions, START_SCAN, startScan } from "../../api/mutations";
 import { configQuery, drivesQuery, startInfoQuery } from "../../api/queries";
 import { Button } from "../../components/Button";
 import { ErrorText } from "../../components/ErrorText";
+import { RESTORE_ENTRY } from "../../lib/restore/entry";
 import { useScanChoice } from "../../store/scan-choice";
 import { Options } from "./Options";
 import { driveOptions, llmMode, searchesAnything, type Chosen } from "./scan-options";
 import { Summary } from "./Summary";
+import { FoundBackup, RestoreButton } from "./ToRestore";
 
 /** Starts a scan of what is chosen now. */
 async function startChosen(): Promise<void> {
@@ -54,8 +56,10 @@ export function Start() {
         >
           {t("screen.welcome.start")}
         </Button>
+        {RESTORE_ENTRY && <RestoreButton />}
         {!ready && <p id={ids.nothing}>{t("screen.welcome.nothing")}</p>}
       </div>
+      {RESTORE_ENTRY && <FoundBackup />}
       {error && (
         <div className="mt-3">
           <ErrorText error={error} />

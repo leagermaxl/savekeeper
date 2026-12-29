@@ -7,8 +7,8 @@ import { Button } from "../../components/Button";
 import { DetailsPanel } from "../../components/DetailsPanel";
 import { ErrorText } from "../../components/ErrorText";
 import { FindingTree } from "../../components/FindingTree";
-import { opensSearch } from "../../components/FindingTree/keyboard";
 import { ScreenLayout } from "../../components/ScreenLayout";
+import { useSearchKey } from "../../components/SearchField";
 import { useAppStore } from "../../store/app";
 import { isFiltered, useResultsStore, type View } from "../../store/results";
 import { useToastStore } from "../../store/toast";
@@ -67,20 +67,7 @@ function Findings({ view }: { view: View }) {
   const details = useResultsStore((state) => state.details);
   const { totals, groups } = view.numbers;
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const typing = event.target instanceof HTMLInputElement && event.target.type !== "checkbox";
-      if (!event.defaultPrevented && opensSearch(event) && (event.ctrlKey || !typing)) {
-        event.preventDefault();
-        search.current?.focus();
-        search.current?.select();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, []);
+  useSearchKey(search);
 
   const onToggled = useCallback(
     (title: string, selected: boolean) => {

@@ -134,7 +134,11 @@ export const useBackupStore = create<BackupStore>()(
         choice: undefined,
         starting: false,
 
-        takeEvent: ({ job, event }) => {
+        takeEvent: ({ job, kind, event }) => {
+          // A restore that copies drivers sends the same progress.
+          if (kind !== "backup") {
+            return;
+          }
           if (event.type === "backup_phase_started") {
             const { phase } = event;
             adopt(job);

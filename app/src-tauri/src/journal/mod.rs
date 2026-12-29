@@ -34,7 +34,7 @@ const LIMIT: usize = 500;
 const INTERVAL: Duration = Duration::from_millis(500);
 
 /// Refusals that the page explains next to the button or the field (SPEC-11 §4.1, §4.17).
-const EXPECTED: [&str; 20] = [
+const EXPECTED: [&str; 32] = [
     "backup_blocked",
     "bad_endpoint",
     "bad_glob",
@@ -53,8 +53,20 @@ const EXPECTED: [&str; 20] = [
     "not_waiting",
     "nothing_to_scan",
     "passphrase_required",
+    "plan_outdated",
+    "restore_backup_gone",
+    "restore_backup_missing",
+    "restore_bad_passphrase",
+    "restore_damaged",
+    "restore_newer_backup",
+    "restore_not_a_backup",
+    "restore_not_open",
+    "restore_passphrase_required",
+    "restore_unsafe",
     "scan_unreadable",
     "unknown_partial",
+    "winget_missing",
+    "winget_outdated",
 ];
 
 /// Messages since the start of the program. Nothing is written to disk.
@@ -133,7 +145,7 @@ impl Journal {
         match kind {
             JobKind::Scan => self.lock().scan = Some((job, Vec::new())),
             JobKind::Backup => self.lock().last_backup = Some(job),
-            JobKind::AddFolder | JobKind::Manifest => return,
+            _ => return,
         }
         self.changed.notify_one();
     }
@@ -151,7 +163,7 @@ impl Journal {
                 self.add(Some(job), Content::Issue(issue.clone()));
             }
             // They are part of an action, which has one result.
-            JobKind::AddFolder | JobKind::Manifest => {}
+            _ => {}
         }
     }
 
@@ -164,7 +176,7 @@ impl Journal {
                 self.changed.notify_one();
                 error
             }
-            JobKind::AddFolder | JobKind::Manifest => error.map(|error| self.record(error)),
+            _ => error.map(|error| self.record(error)),
         }
     }
 

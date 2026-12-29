@@ -11,12 +11,17 @@ import { useCloudStore } from "./store/cloud";
 import { useJobStore } from "./store/job";
 import { useManifestStore } from "./store/manifest";
 import { useJournalStore } from "./store/journal";
+import { useRestoreStore } from "./store/restore";
+import { useRestoreView } from "./store/restore-view";
 import { useResultsStore } from "./store/results";
 import { useScanChoice } from "./store/scan-choice";
 import { useToastStore } from "./store/toast";
 
 beforeEach(() => {
   useAddFolderStore.setState(useAddFolderStore.getInitialState(), true);
+  // Before the screen: nothing is open that has to be closed.
+  useRestoreStore.setState(useRestoreStore.getInitialState(), true);
+  useRestoreView.setState(useRestoreView.getInitialState(), true);
   useAppStore.setState(useAppStore.getInitialState(), true);
   useBackupStore.setState(useBackupStore.getInitialState(), true);
   useCloseStore.setState(useCloseStore.getInitialState(), true);

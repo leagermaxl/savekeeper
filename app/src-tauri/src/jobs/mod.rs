@@ -8,8 +8,11 @@ mod bridge;
 mod cloud;
 mod feed;
 pub mod folder;
+mod kind;
 mod locked;
 pub mod manifest;
+pub mod restore_open;
+pub mod restore_programs;
 pub mod scan;
 #[cfg(test)]
 pub mod test_page;
@@ -19,10 +22,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use serde::Serialize;
 use sk_core::events::Event;
 use sk_core::CancellationToken;
-use specta::Type;
 use tokio::sync::{oneshot, Notify};
 use uuid::Uuid;
 
@@ -35,43 +36,12 @@ use crate::taskbar::{Look, Share};
 pub use bridge::{start, JobContext, JobError, JobSpec};
 pub use cloud::CloudConfirmationDto;
 use cloud::PendingConfirmation;
+pub use kind::JobKind;
 use locked::Waiting;
 pub use locked::{Answer, LockedAppDto, LockedRetryDto};
 
 /// Identifier of a job.
 pub type JobId = Uuid;
-
-/// What a job does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "snake_case")]
-pub enum JobKind {
-    /// Scan of the computer.
-    Scan,
-    /// Backup of the selection.
-    Backup,
-    /// Measuring a folder of the user.
-    AddFolder,
-    /// Download of the game database.
-    Manifest,
-}
-
-impl JobKind {
-    /// Whether `new` is refused while this job is running.
-    fn blocks(self, new: Self) -> bool {
-        match self {
-            Self::Scan => matches!(new, Self::Scan | Self::AddFolder | Self::Manifest),
-            Self::Backup => matches!(new, Self::Backup | Self::AddFolder),
-            Self::AddFolder => matches!(new, Self::Scan | Self::Backup | Self::AddFolder),
-            Self::Manifest => new == Self::Manifest,
-        }
-    }
-
-    /// Whether `new` stops this job and waits for its end. A scan reads and writes the same
-    /// file as an update of the game database (SPEC-11 §4.16).
-    fn yields_to(self, new: Self) -> bool {
-        self == Self::Manifest && new == Self::Scan
-    }
-}
 
 /// A job.
 struct JobHandle {
@@ -328,6 +298,25 @@ impl Jobs {
             return Err(CmdError::new("busy"));
         }
         Ok(self.scans.load(Ordering::Relaxed))
+    }
+
+    /// Answers `busy` while a job is running that `new` must not meet. Unlike [`start`] it
+    /// starts nothing.
+    pub fn refuse(&self, new: JobKind) -> Result<(), CmdError> {
+        let jobs = self.lock();
+        let mut running = jobs.values().filter(|job| !job.ended.is_cancelled());
+        match running.any(|job| job.kind.blocks(new)) {
+            true => Err(CmdError::new("busy")),
+            false => Ok(()),
+        }
+    }
+
+    /// The running job of this kind.
+    pub fn running(&self, kind: JobKind) -> Option<JobId> {
+        let jobs = self.lock();
+        let mut all = jobs.iter();
+        let (id, _) = all.find(|(_, job)| job.kind == kind && !job.ended.is_cancelled())?;
+        Some(*id)
     }
 
     /// Answers `busy` while a backup is running.

@@ -7,6 +7,13 @@ import { useJobStore } from "../store/job";
 import { useJournalStore } from "../store/journal";
 import { useManifestStore } from "../store/manifest";
 import { journalQuery, manifestInfoQuery, queryClient } from "./queries";
+import {
+  reopenRestore,
+  takeOpened,
+  takePrograms,
+  takeProgramStage,
+  takeRestoreEnd,
+} from "./restore";
 import { forgetResults, takeUserFinding } from "./results";
 
 let listening: Promise<unknown> = Promise.resolve();
@@ -18,7 +25,7 @@ export function whenListening(): Promise<unknown> {
 
 /**
  * Brings the events of jobs and of the Journal into the stores and, after a reload of the page,
- * the scan or the backup that is running (SPEC-11 §4.2). Returns how to stop.
+ * the scan, the backup or the restore that is open (SPEC-11 §4.2). Returns how to stop.
  */
 export function listenToJobs(): () => void {
   const { takeProgress, finish, restore } = useJobStore.getState();
@@ -27,6 +34,7 @@ export function listenToJobs(): () => void {
   const listeners = Promise.all([
     events.skEvent.listen(({ payload }) => {
       backup.takeEvent(payload);
+      takeProgramStage(payload);
     }),
     events.skBackupLocked.listen(({ payload }) => {
       backup.takeLocked(payload);
@@ -47,11 +55,18 @@ export function listenToJobs(): () => void {
         forgetResults();
       }
       finish(payload);
+      takeRestoreEnd(payload);
       backup.finish(payload);
       cloud.finish(payload);
       useManifestStore.getState().finish(payload);
       useAddFolderStore.getState().finish(payload);
       useCloseStore.getState().finish(payload);
+    }),
+    events.skRestoreOpened.listen(({ payload }) => {
+      takeOpened(payload);
+    }),
+    events.skRestoreProgramsFinished.listen(({ payload }) => {
+      takePrograms(payload);
     }),
     events.skUserFinding.listen(({ payload: { outcome } }) => {
       takeUserFinding(outcome);
@@ -79,12 +94,12 @@ export function listenToJobs(): () => void {
   });
   listeners
     .then(() => commands.getScanProgress())
-    .then((progress) => {
+    .then(async (progress) => {
       if (!stopped) {
         restore(progress);
-        return restoreBackup();
+        await restoreBackup();
+        await reopenRestore();
       }
-      return undefined;
     })
     .catch((error: unknown) => {
       // Whoever starts a job gets the same refusal from `whenListening`.

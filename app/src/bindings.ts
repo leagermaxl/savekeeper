@@ -184,6 +184,51 @@ export const commands = {
 	 *  environment variable.
 	 */
 	setLlmApiKey: (key: string) => __TAURI_INVOKE<null>("set_llm_api_key", { key }),
+	/**
+	 *  Backups in the roots of the drives and in the folders there, newest first. A drive that is
+	 *  slow to answer takes up to half a minute.
+	 */
+	findBackups: () => __TAURI_INVOKE<FoundBackupDto[]>("find_backups"),
+	/**  Where the restore is, for a page that was reloaded; `None` if no backup is open. */
+	getRestoreState: () => __TAURI_INVOKE<{
+	/**  A backup is being opened. */
+	opening: OpeningDto | null,
+	/**  The open backup. */
+	backup: OpenedBackupDto | null,
+	/**  The options of the last `restore_plan` of this backup. The page asks for the plan again. */
+	options: RestoreOptionsDto | null,
+	/**  Programs are being installed. */
+	installing: InstallingDto | null,
+	/**  How the last installation of this backup ended. */
+	installed: ProgramsInstalledDto | null,
+	/**  An installation has started: the computer may be changed, however it ended. */
+	install_started: boolean,
+} | null>("get_restore_state"),
+	/**
+	 *  Closes the backup and stops its opening and its plan. Without an open backup nothing
+	 *  happens. Answers `busy` while programs are being installed.
+	 */
+	restoreClose: () => __TAURI_INVOKE<null>("restore_close"),
+	/**
+	 *  Files of the finding `id` that have something in their place, by the last plan: different ones
+	 *  first, then identical ones. At most 500; fewer than `limit` or 500 mean the end.
+	 */
+	restoreConflicts: (id: FindingId, offset: number, limit: number) => __TAURI_INVOKE<ConflictDto[]>("restore_conflicts", { id, offset, limit }),
+	/**
+	 *  Installs programs of the last plan with winget. The user has agreed to it: winget accepts the
+	 *  licenses. `cancel_job` ends the running installer; what is installed stays.
+	 */
+	restoreInstallPrograms: (ids: string[]) => __TAURI_INVOKE<string>("restore_install_programs", { ids }),
+	/**
+	 *  Opens a backup; the one that is open is closed. The job ends with `sk://restore-opened`, or
+	 *  with an error in `sk://job-finished`.
+	 */
+	restoreOpen: (path: string, passphrase: string | null) => __TAURI_INVOKE<string>("restore_open", { path, passphrase }),
+	/**
+	 *  What a restore with `options` would do; nothing is changed. Answers `cancelled` if a newer
+	 *  call has come, an installation has begun or the backup was closed.
+	 */
+	restorePlan: (options: RestoreOptionsDto) => __TAURI_INVOKE<RestorePlanDto>("restore_plan", { options }),
 	/**  The open report, or a saved one of this user, which does not become the open one. */
 	getReport: (scanId: string | null) => __TAURI_INVOKE<ScanReport>("get_report", { scanId }),
 	/**  What the start screen needs to know. */
@@ -268,6 +313,8 @@ export const events = {
 	skJobFinished: makeEvent<JobFinished>("sk://job-finished"),
 	skJournalChanged: makeEvent<JournalChanged>("sk://journal-changed"),
 	skManifestUpdated: makeEvent<ManifestUpdated>("sk://manifest-updated"),
+	skRestoreOpened: makeEvent<RestoreOpened>("sk://restore-opened"),
+	skRestoreProgramsFinished: makeEvent<RestoreProgramsFinished>("sk://restore-programs-finished"),
 	skScanProgress: makeEvent<ScanProgressDto>("sk://scan-progress"),
 	skUserFinding: makeEvent<UserFinding>("sk://user-finding"),
 };
@@ -494,6 +541,17 @@ export type BackupResultDto = {
 	drivers_missing: boolean,
 };
 
+/**  Overall status of a backup. */
+export type BackupStatus = 
+/**  Everything selected is saved. */
+"complete" | 
+/**  Saved, but some files are locked, missing or failed. */
+"complete_with_issues" | 
+/**  Cancelled or interrupted; only a kept `.partial` has this status (FR-10-08). */
+"incomplete" | 
+/**  Verification found a mismatch (FR-10-09). */
+"verify_failed";
+
 /**  Where the backup is written. */
 export type BackupTargetDto = {
 	/**  An absolute path: the root of a drive or a folder the user has picked. */
@@ -716,12 +774,56 @@ backup: string | null } |
 /**  Why. */
 error: string };
 
+/**  What a restore does with a file that has something in its place. */
+export type ConflictActionDto = 
+/**  Replaces what is there and keeps it. */
+{ kind: "overwrite" } | 
+/**  Writes the file beside it. */
+{ kind: "rename"; 
+/**  The new path. */
+path: string } | 
+/**  Leaves what is there. */
+{ kind: "skip" };
+
+/**  A file that has something in its place. */
+export type ConflictDto = {
+	/**  Its path on this computer. */
+	target: string,
+	/**  What is there. */
+	kind: ConflictKindDto,
+	/**  What a restore does. */
+	action: ConflictActionDto,
+	/**  Time of the file in the backup. */
+	saved_at: string | null,
+	/**  Time of the file on this computer. */
+	existing_at: string | null,
+};
+
+/**  What is in the place of a file. */
+export type ConflictKindDto = 
+/**  The same content. */
+"identical" | 
+/**  A newer file, or it cannot be told which one is newer. */
+"target_newer" | 
+/**  An older file. */
+"target_older" | 
+/**  A folder or a link in the place of a file, or a file in the place of a folder. */
+"type_mismatch";
+
 /**  What is wrong with the folder of the program (SPEC-11 §4.15). */
 export type DataDirWarning = 
 /**  The program was started from inside a ZIP file. */
 "inside_zip" | 
 /**  The folder is read-only. */
 "not_writable";
+
+/**  A finding that goes to the desktop. */
+export type DesktopFindingDto = {
+	/**  The finding. */
+	id: FindingId,
+	/**  Its title as the user sees it. In the backup it may have keys of texts instead of words. */
+	name: string,
+};
 
 /**  How the disk of a drive is connected (`BusType` of `StorageDeviceProperty`). */
 export type DriveBus = 
@@ -1111,6 +1213,14 @@ export type Finding = {
 	notes_key: string | null,
 };
 
+/**  The folder of one finding. */
+export type FindingFolderDto = {
+	/**  The finding. */
+	id: FindingId,
+	/**  An absolute path. */
+	folder: string,
+};
+
 /**
  *  Stable finding identifier: the first 16 hex characters of a BLAKE3 hash
  *  of the canonical target key (SPEC-02 §2.7).
@@ -1119,6 +1229,25 @@ export type Finding = {
  *  machine and for every user. Serialized as a plain string.
  */
 export type FindingId = string;
+
+/**  Result for one finding. */
+export type FindingStatus = 
+/**  Everything is saved. */
+"complete" | 
+/**  Some files are locked, missing or failed. */
+"partial" | 
+/**  Nothing could be saved. */
+"failed" | 
+/**  Nothing to save: the finding has no files (§5). */
+"skipped";
+
+/**  The strategy of one finding. */
+export type FindingStrategyDto = {
+	/**  The finding. */
+	id: FindingId,
+	/**  Its strategy. */
+	strategy: RestoreStrategyDto,
+};
 
 /**  Summary of a folder. Never contains absolute paths or the user name (SPEC-02 §4.2). */
 export type FolderSummary = {
@@ -1149,6 +1278,22 @@ export type FolderSummary = {
 	markers: Marker[],
 	/**  The traversal hit a limit. */
 	truncated: boolean,
+};
+
+/**  A backup on a drive of this computer. Nothing of it is checked yet. */
+export type FoundBackupDto = {
+	/**  The archive or the folder; for `restore_open`. */
+	path: string,
+	/**  Bytes; `None` if it is not known. */
+	size: number | null,
+	/**  It needs a password. */
+	encrypted: boolean,
+	/**  When it was made; from the name of the file if the backup does not tell. */
+	finished_at: string | null,
+	/**  Name of the computer; `None` if the backup cannot be read without a password. */
+	machine: string | null,
+	/**  `None` like `machine`. */
+	status: BackupStatus | null,
 };
 
 /**  File system of the backup target (`GetVolumeInformationW`, SPEC-10 §4.6). */
@@ -1229,6 +1374,15 @@ export type HeuristicsConfig = {
 	thresholds: HeuristicThresholds,
 };
 
+/**  How an installation ended. */
+export type InstallOutcome = 
+/**  Every program was tried. */
+"finished" | 
+/**  The user stopped it. */
+"cancelled" | 
+/**  It could not go on, or could not even begin. */
+"failed";
+
 /**
  *  Stages of [`Event::ProgramInstall`]. Between the first and the last one they come from the
  *  text of winget, so any of them may be missing.
@@ -1286,6 +1440,26 @@ export type InstalledProgram = {
 	uninstall_key: string,
 };
 
+/**  What came of one program. */
+export type InstalledProgramDto = {
+	/**  `PackageIdentifier`. */
+	id: string,
+	/**  How it ended. */
+	result: ProgramResultDto,
+	/**  Exit code of winget if it failed: `0x8A150034`. */
+	code: string | null,
+	/**  The last words of winget if it failed, in the language of Windows. */
+	message: string | null,
+};
+
+/**  The running installation. */
+export type InstallingDto = {
+	/**  For `cancel_job`. */
+	job: string,
+	/**  The chosen programs in the order of their installation. */
+	programs: ProgramStageDto[],
+};
+
 /**  Severity of a [`ScanIssue`]. */
 export type IssueSeverity = 
 /**  For information. */
@@ -1299,6 +1473,8 @@ export type IssueSeverity =
 export type JobEvent = {
 	/**  The job. */
 	job: string,
+	/**  What it does: a restore sends `backup_progress` too. */
+	kind: JobKind,
 	/**  What happened. */
 	event: Event,
 };
@@ -1324,7 +1500,11 @@ export type JobKind =
 /**  Measuring a folder of the user. */
 "add_folder" | 
 /**  Download of the game database. */
-"manifest";
+"manifest" | 
+/**  Opening a backup to restore it. */
+"restore_open" | 
+/**  Installing the programs of the open backup. */
+"restore_programs";
 
 /**  How a job ended. */
 export type JobOutcome = 
@@ -1769,6 +1949,16 @@ export type ManifestUpdated = {
 	outcome: ManifestOutcome,
 };
 
+/**  A program that the user has to install. */
+export type ManualProgramDto = {
+	/**  Its name. */
+	name: string,
+	/**  Who made it. */
+	publisher: string | null,
+	/**  The version that was installed. */
+	version: string | null,
+};
+
 /**
  *  Quick signs of a folder. The rules are in SPEC-03; the list changes only
  *  together with SPEC-02 §4.1.
@@ -1871,6 +2061,28 @@ path: string } |
 /**  Its name: the addresses are known only here. */
 link: AppLink };
 
+/**  The open backup. */
+export type OpenedBackupDto = {
+	/**  The archive or the folder. */
+	path: string,
+	/**  Its identifier. */
+	backup_id: string,
+	/**  When it was made. */
+	finished_at: string,
+	/**  Name of the computer it is from. */
+	machine: string,
+	/**  Whether it is complete. */
+	status: BackupStatus,
+};
+
+/**  A backup that is being opened. */
+export type OpeningDto = {
+	/**  For `cancel_job`. */
+	job: string,
+	/**  The archive or the folder. */
+	path: string,
+};
+
 /**  Operating system version. */
 export type OsInfo = {
 	/**  "Windows 11 Pro" (the edition is part of the string). */
@@ -1893,6 +2105,19 @@ export type OsInfo = {
  */
 export type PathTemplate = string;
 
+/**  How the installation of one program ended. */
+export type ProgramResultDto = 
+/**  It is installed now. */
+"installed" | 
+/**  It was there before; nothing was done. */
+"already_installed" | 
+/**  It is not installed. */
+"failed" | 
+/**  The user stopped it in the middle: a part of it may be there. */
+"cancelled" | 
+/**  Its turn did not come. */
+"not_tried";
+
 /**  Where an installed program was found. */
 export type ProgramSource = 
 /**  `HKLM\...\Uninstall`. */
@@ -1903,6 +2128,29 @@ export type ProgramSource =
 "hkcu" | 
 /**  MSIX / Store package. */
 "msix";
+
+/**  A program of the running installation. */
+export type ProgramStageDto = {
+	/**  `PackageIdentifier`. */
+	id: string,
+	/**  Its last `program_install`; `None` if there was none. */
+	stage: InstallStage | null,
+};
+
+/**  What came of an installation. What is installed stays, whatever the outcome is. */
+export type ProgramsInstalledDto = {
+	/**  How it ended. */
+	outcome: InstallOutcome,
+	/**
+	 *  Why nothing could be installed, or why it could not go on; only with
+	 *  [`InstallOutcome::Failed`].
+	 */
+	error: CmdError | null,
+	/**  Programs that are there now, also those that were there before: «40 of 42». */
+	installed: number,
+	/**  The chosen programs, in the order of their installation. */
+	programs: InstalledProgramDto[],
+};
 
 /**  A recommended model together with what the UI shows next to it. */
 export type Recommendation = {
@@ -1945,6 +2193,141 @@ export type RegHive =
 /**  `HKEY_LOCAL_MACHINE`; read only, for reference (Uninstall keys etc.). */
 "hklm";
 
+/**  Numbers of files by what happens to them. */
+export type RestoreActionsDto = {
+	/**  Nothing is in their place. */
+	create: RestoreCountDto,
+	/**  They replace a file, which is kept. */
+	overwrite: RestoreCountDto,
+	/**  They get another name beside the file that is there. */
+	rename: RestoreCountDto,
+	/**  What is there stays. */
+	skip: RestoreCountDto,
+	/**  They are there already. */
+	identical: RestoreCountDto,
+	/**  They cannot be restored. */
+	failed: RestoreCountDto,
+	/**  Links: they are not restored. */
+	links: number,
+};
+
+/**  Why nothing may be written to a place. */
+export type RestoreBlockDto = 
+/**  A folder or a registry key of the system. */
+"protected_location" | 
+/**  A registry key of another user or of the computer. */
+"foreign_hive" | 
+/**  The path cannot be used. */
+"invalid_path";
+
+/**  Something the user has to restore: `hosts`, fonts, environment variables. */
+export type RestoreByHandDto = {
+	/**  Name to show, from the backup. */
+	title: string,
+	/**  `system/<exporter>` in the backup; `None` if nothing of it is there. */
+	folder: string | null,
+	/**  Why it is not there, or only a part of it; `None` if all of it is. */
+	problem: RestoreUnsavedReason | null,
+};
+
+/**  Files, with empty folders, and their size. */
+export type RestoreCountDto = {
+	/**  Number. */
+	files: number,
+	/**  Bytes. */
+	bytes: number,
+};
+
+/**  The drivers of the backup. */
+export type RestoreDriversDto = {
+	/**  Number of drivers. */
+	packages: number,
+	/**  Bytes. */
+	bytes: number,
+};
+
+/**  A finding with files, or a registry key. */
+export type RestoreFindingDto = {
+	/**  The finding. */
+	id: FindingId,
+	/**  Name to show, from the backup. */
+	title: string,
+	/**  Its place in the tree. */
+	category: Category,
+	/**  The game or program it belongs to. */
+	app: string | null,
+	/**  Bytes in the backup. */
+	size: number,
+	/**  How it was saved: with `partial` something is missing in the backup. */
+	saved: FindingStatus,
+	/**  Whether it can go back. */
+	status: RestoreStatusDto,
+	/**  It has something that can go back. Otherwise its checkbox is off. */
+	restorable: boolean,
+	/**  It is `restorable` and the user wants it. */
+	selected: boolean,
+	/**  The folder that gets the files. */
+	target: string | null,
+	/**  What to offer in the dialog instead of the former folder. */
+	suggested: string | null,
+	/**  It is a registry key: it has neither files nor a folder that could be another one. */
+	is_registry: boolean,
+	/**  The key, if it can go back. It has no files, so all `actions` are 0. */
+	registry: RestoreRegistryDto | null,
+	/**  The strategy in force for it. */
+	strategy: RestoreStrategyDto,
+	/**  Numbers of files. */
+	actions: RestoreActionsDto,
+	/**
+	 *  Files with a different one in their place; the whole list is `restore_conflicts`, where
+	 *  the identical ones follow them.
+	 */
+	conflicts: number,
+};
+
+/**  A Wi-Fi network. */
+export type RestoreNetworkDto = {
+	/**  Its name; of the file if the profile is damaged. */
+	name: string,
+	/**  It is known here and stays as it is. */
+	exists: boolean,
+	/**  The profile is damaged, the network cannot be added. */
+	damaged: boolean,
+};
+
+/**
+ *  `sk://restore-opened`: the backup is open and can be planned. It comes before
+ *  `sk://job-finished`; a job that was stopped or has failed sends only that one.
+ */
+export type RestoreOpened = {
+	/**  The job. */
+	job: string,
+	/**  The same as from `get_restore_state`. */
+	backup: OpenedBackupDto,
+};
+
+/**  Options of `restore_plan`. Findings that the backup does not have mean nothing. */
+export type RestoreOptionsDto = {
+	/**  Findings the user does not want. What gets a place later is wanted. */
+	excluded: FindingId[],
+	/**  What to do with files that exist and are different. */
+	strategy: RestoreStrategyDto,
+	/**  Another strategy for some findings. */
+	strategies: FindingStrategyDto[],
+	/**  Folders the user has picked instead of the former ones. */
+	folders: FindingFolderDto[],
+	/**  Findings that go to `SaveKeeper\<name>` on the desktop. A picked folder wins. */
+	to_desktop: DesktopFindingDto[],
+};
+
+/**  A program that winget can install. */
+export type RestorePackageDto = {
+	/**  `PackageIdentifier`, for `restore_install_programs`. There is no other name. */
+	id: string,
+	/**  It seems to be installed. */
+	installed: boolean,
+};
+
 /**  Steps of a restore, in their order (SPEC-13 FR-13-13). */
 export type RestorePhase = 
 /**  Programs. */
@@ -1957,6 +2340,209 @@ export type RestorePhase =
 "wifi" | 
 /**  Drivers. */
 "drivers";
+
+/**  What a restore would do. */
+export type RestorePlanDto = {
+	/**
+	 *  Files and registry keys, in the order of the backup; also the ones the user does not
+	 *  want.
+	 */
+	findings: RestoreFindingDto[],
+	/**  The programs, if the backup has a list of them. */
+	programs: RestoreProgramsDto | null,
+	/**  The Wi-Fi networks, if the backup has some. */
+	wifi: RestoreWifiDto | null,
+	/**  The drivers, if the backup has some. */
+	drivers: RestoreDriversDto | null,
+	/**  Programs, Wi-Fi networks and drivers that the backup was made without. */
+	unsaved: RestoreUnsavedDto[],
+	/**  What SaveKeeper does not restore: its files in the backup are for the user. */
+	by_hand: RestoreByHandDto[],
+	/**  Sums over the selected findings. */
+	totals: RestoreTotalsDto,
+	/**  What the user should know; of the findings only the selected ones count. */
+	warnings: RestoreWarningDto[],
+};
+
+/**  The programs of the backup. */
+export type RestoreProgramsDto = {
+	/**  What winget can install. */
+	packages: RestorePackageDto[],
+	/**  What the user has to install. */
+	manual: ManualProgramDto[],
+	/**  The list of packages in the backup is damaged: `packages` is empty. */
+	damaged: boolean,
+	/**  The other list is damaged: `manual` is not complete. */
+	manual_damaged: boolean,
+	/**  Whether this computer has winget; `None` if there is nothing to install. */
+	winget: WingetState | null,
+};
+
+/**
+ *  `sk://restore-programs-finished`: how the installation of programs ended, whatever came of
+ *  it. It comes before `sk://job-finished`; what a crash leaves is only that one.
+ */
+export type RestoreProgramsFinished = {
+	/**  The job. */
+	job: string,
+	/**  The same as from `get_restore_state`. */
+	result: ProgramsInstalledDto,
+};
+
+/**  A registry key. */
+export type RestoreRegistryDto = {
+	/**  `HKCU\Software\…`. */
+	key: string,
+	/**  It exists. Its values that the backup has too are replaced, and the old ones are kept. */
+	exists: boolean,
+};
+
+/**  Where the restore is, for a page that was reloaded. */
+export type RestoreStateDto = {
+	/**  A backup is being opened. */
+	opening: OpeningDto | null,
+	/**  The open backup. */
+	backup: OpenedBackupDto | null,
+	/**  The options of the last `restore_plan` of this backup. The page asks for the plan again. */
+	options: RestoreOptionsDto | null,
+	/**  Programs are being installed. */
+	installing: InstallingDto | null,
+	/**  How the last installation of this backup ended. */
+	installed: ProgramsInstalledDto | null,
+	/**  An installation has started: the computer may be changed, however it ended. */
+	install_started: boolean,
+};
+
+/**  Whether a finding can go back. */
+export type RestoreStatusDto = 
+/**  It has a place. */
+{ kind: "ready" } | 
+/**  It has none; the user may pick a folder. */
+{ kind: "unresolved"; 
+/**  What is missing. */
+reason: RestoreUnresolvedDto } | 
+/**  Damaged in the backup: `actions.failed` files, or the whole registry key. */
+{ kind: "corrupted" } | 
+/**  It must not go there. */
+{ kind: "blocked"; 
+/**  Why not. */
+reason: RestoreBlockDto };
+
+/**  «If the file already exists». */
+export type RestoreStrategyDto = 
+/**  Leave it. */
+"skip" | 
+/**  Replace it, keep the old one. */
+"overwrite" | 
+/**  The same if the backup has a newer one, else leave it. */
+"newer_wins" | 
+/**  Keep both. */
+"rename";
+
+/**  Sums over the selected findings. */
+export type RestoreTotalsDto = {
+	/**  Findings with something to write. */
+	findings: number,
+	/**  Files to write. */
+	files: number,
+	/**  Bytes to write. */
+	bytes: number,
+	/**  Files that get replaced: with more than 0 the user is asked. */
+	replaced: number,
+	/**  Where the replaced ones are kept, a folder on every drive that has some. */
+	old_files: string[],
+};
+
+/**  What a finding misses on this computer. */
+export type RestoreUnresolvedDto = 
+/**  The program or game. */
+{ kind: "program_missing"; 
+/**  Its name. */
+app: string } | 
+/**  The drive. */
+{ kind: "drive_missing"; 
+/**  Its letter. */
+letter: string } | 
+/**  OneDrive. */
+{ kind: "one_drive_missing" } | 
+/**  Something else. */
+{ kind: "unknown_place" };
+
+/**  Something the backup was made without. */
+export type RestoreUnsavedDto = {
+	/**  `winget`, `programs`, `wifi` or `drivers`. */
+	exporter_id: string,
+	/**  Why. */
+	reason: RestoreUnsavedReason,
+};
+
+/**  Why something is not in the backup. */
+export type RestoreUnsavedReason = 
+/**  It could not be saved. */
+"failed" | 
+/**  The administrator rights were refused then. */
+"elevation_denied" | 
+/**  The other computer had nothing to save. Not an error. */
+"unavailable" | 
+/**  Only a part is saved, or the backup was stopped before. */
+"incomplete";
+
+/**  What the user should know before the restore. */
+export type RestoreWarningDto = 
+/**  The backup is not complete. */
+{ kind: "incomplete_backup"; 
+/**  Its status. */
+status: BackupStatus } | 
+/**  It is from another computer. */
+{ kind: "different_machine"; 
+/**  The name of that one. */
+machine: string } | 
+/**  The folder of the profile had another name. */
+{ kind: "different_user"; 
+/**  The name then. */
+old: string; 
+/**  The name now. */
+new: string } | 
+/**  Folders were in OneDrive, which is not set up here. */
+{ kind: "one_drive_missing" } | 
+/**  Folders are in OneDrive now. */
+{ kind: "one_drive_new" } | 
+/**  Files go to another Steam account. */
+{ kind: "steam_account_changed"; 
+/**  The account in the backup. */
+from: string; 
+/**  The account here. */
+to: string } | 
+/**  A drive is missing or is another one. */
+{ kind: "different_drive_letter"; 
+/**  Its letter in the backup, without a colon. */
+drive: string; 
+/**  The letter of the same drive now, if it is connected. */
+now: string | null } | 
+/**  A program is running: «Close …». */
+{ kind: "running_app"; 
+/**  Its name. */
+app: string; 
+/**  Its findings. */
+findings: FindingId[] } | 
+/**  Settings that Windows may run as commands. */
+{ kind: "starts_programs"; 
+/**  The findings. */
+findings: FindingId[] } | 
+/**  The files do not fit: nothing may be restored until fewer are selected. */
+{ kind: "insufficient_space"; 
+/**  Its letter without a colon; a folder or a network share if it has none. */
+drive: string; 
+/**  Bytes that are missing. */
+missing: number };
+
+/**  The Wi-Fi networks of the backup. */
+export type RestoreWifiDto = {
+	/**  The networks. */
+	networks: RestoreNetworkDto[],
+	/**  Whether this computer has a Wi-Fi adapter; `None` if Windows does not tell. */
+	adapter: boolean | null,
+};
 
 /**  Whether a folder of `scan.extra_roots` is there now. */
 export type RootState = 
@@ -2519,6 +3105,15 @@ export type UsrHeuristicConfig = {
 	/**  Look on every fixed drive, not only the system one. */
 	scan_all_fixed_drives: boolean,
 };
+
+/**  Whether programs can be installed. */
+export type WingetState = 
+/**  winget works. */
+"ready" | 
+/**  It is not installed or does not start. */
+"missing" | 
+/**  It is too old: «App Installer» needs an update. */
+"outdated";
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

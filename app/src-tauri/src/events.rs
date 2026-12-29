@@ -11,6 +11,8 @@ use crate::backup_result::BackupResultDto;
 use crate::closing::CloseKind;
 use crate::error::CmdError;
 use crate::jobs::{CloudConfirmationDto, JobId, JobKind, LockedAppDto, LockedRetryDto};
+use crate::restore::dto::OpenedBackupDto;
+use crate::restore::programs::ProgramsInstalledDto;
 
 /// `sk://event`: an event of the engine with the job it belongs to.
 #[derive(Debug, Clone, PartialEq, Serialize, Type, Event)]
@@ -18,6 +20,8 @@ use crate::jobs::{CloudConfirmationDto, JobId, JobKind, LockedAppDto, LockedRetr
 pub struct JobEvent {
     /// The job.
     pub job: JobId,
+    /// What it does: a restore sends `backup_progress` too.
+    pub kind: JobKind,
     /// What happened.
     pub event: EngineEvent,
 }
@@ -65,6 +69,28 @@ pub struct BackupFinished {
     pub job: JobId,
     /// The same as from `get_backup_result`.
     pub result: BackupResultDto,
+}
+
+/// `sk://restore-opened`: the backup is open and can be planned. It comes before
+/// `sk://job-finished`; a job that was stopped or has failed sends only that one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type, Event)]
+#[tauri_specta(event_name = "sk://restore-opened")]
+pub struct RestoreOpened {
+    /// The job.
+    pub job: JobId,
+    /// The same as from `get_restore_state`.
+    pub backup: OpenedBackupDto,
+}
+
+/// `sk://restore-programs-finished`: how the installation of programs ended, whatever came of
+/// it. It comes before `sk://job-finished`; what a crash leaves is only that one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type, Event)]
+#[tauri_specta(event_name = "sk://restore-programs-finished")]
+pub struct RestoreProgramsFinished {
+    /// The job.
+    pub job: JobId,
+    /// The same as from `get_restore_state`.
+    pub result: ProgramsInstalledDto,
 }
 
 /// `sk://manifest-updated`: how an update of the game database ended. It comes before

@@ -20,10 +20,13 @@ mod leftovers;
 mod links;
 mod open_report;
 mod progress;
+mod restore;
 mod selection;
 mod settings;
 mod state;
 mod taskbar;
+#[cfg(test)]
+mod test_backup;
 #[cfg(test)]
 mod test_report;
 #[cfg(test)]

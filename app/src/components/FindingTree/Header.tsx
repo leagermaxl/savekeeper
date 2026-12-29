@@ -3,7 +3,8 @@ import { useTranslation } from "react-i18next";
 
 import type { Column } from "../../lib/results/rows";
 import { useResultsStore } from "../../store/results";
-import { GRID, HEADER_HEIGHT, WIDE_ONLY } from "./columns";
+import { HEADER_HEIGHT } from "../TreeGrid/sizes";
+import { GRID, WIDE_ONLY } from "./columns";
 
 /** The names of the columns; each one sorts by it. */
 export function Header() {

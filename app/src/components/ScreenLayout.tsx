@@ -13,6 +13,10 @@ interface Props {
   hero?: boolean;
   /** For screens with «Back»; Esc does the same. */
   onBack?: () => void;
+  /** Instead of «Back», where it takes away what the user has done: then Esc does nothing. */
+  backLabel?: string;
+  /** Why the user can not go back now. */
+  backOff?: string | undefined;
   /** Above the title; read out together with it, because the title has the focus. */
   banner?: ReactNode;
   /** Bar above the content. In the markup and for Tab it is last (SPEC-11 §4.15). */
@@ -35,6 +39,8 @@ export function ScreenLayout({
   subtitle,
   hero = false,
   onBack,
+  backLabel,
+  backOff,
   banner,
   topBar,
   footer,
@@ -54,7 +60,7 @@ export function ScreenLayout({
     (takeReturnFocus() ?? heading.current)?.focus();
   }, []);
 
-  useEscape(onBack, { screen: true });
+  useEscape(backLabel === undefined ? onBack : undefined, { screen: true });
 
   const size = hero ? "text-hero" : "text-title";
   const h1 = (
@@ -72,7 +78,17 @@ export function ScreenLayout({
       <main className="flex min-h-0 flex-1 flex-col">
         {onBack && (
           <div className="flex items-center gap-4 border-b border-border px-6 py-3">
-            <Button onClick={onBack}>{t("screen.common.back")}</Button>
+            <Button
+              aria-disabled={backOff !== undefined || undefined}
+              title={backOff}
+              onClick={() => {
+                if (backOff === undefined) {
+                  onBack();
+                }
+              }}
+            >
+              {backLabel ?? t("screen.common.back")}
+            </Button>
             <div>
               {h1}
               {/* `null` and `false` draw nothing either. */}

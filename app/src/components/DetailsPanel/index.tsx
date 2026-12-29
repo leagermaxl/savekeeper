@@ -1,8 +1,7 @@
-import { ChevronDown, ChevronRight, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useEscape } from "../../lib/escape";
 import { formatBytes } from "../../lib/format";
 import { textOf } from "../../lib/results/rows";
 import type { Group, Item, Node } from "../../lib/results/tree";
@@ -11,6 +10,7 @@ import { EvidenceList } from "../EvidenceList";
 import { ScoreBars } from "../ScoreBars";
 import { Warning } from "../Warning";
 import { Contents } from "./Contents";
+import { PanelFrame, Section } from "./Frame";
 import { Place } from "./Place";
 
 /** Tags with a text that is not in `scoring.tag`. */
@@ -20,14 +20,9 @@ const TAG_TEXTS: Partial<Record<string, string>> = {
   "cloud-synced": "screen.results.mark.synced",
 };
 
-/**
- * Everything about the row with the focus (SPEC-11 FR-11-05). In a narrow window it covers a
- * part of the list, but the list still works.
- */
+/** Everything about the row with the focus (SPEC-11 FR-11-05). */
 export function DetailsPanel({ view }: { view: View }) {
   const { t } = useTranslation();
-  const title = useId();
-  const scroller = useRef<HTMLElement>(null);
   const focused = useResultsStore((state) => state.focused);
   const { closeDetails } = useResultsStore.getState();
   // It stays open for the next findings too.
@@ -38,37 +33,13 @@ export function DetailsPanel({ view }: { view: View }) {
       ? undefined
       : (tree.byId.get(focused) ?? tree.groups.find(({ key }) => key === focused));
 
-  // Also from the list, and after a click on a text; a question inside closes first.
-  useEscape(closeDetails);
-
-  useEffect(() => {
-    if (scroller.current) {
-      scroller.current.scrollTop = 0;
-    }
-  }, [focused]);
-
   return (
-    <aside
-      ref={scroller}
-      aria-labelledby={title}
-      className="absolute inset-y-0 right-0 z-10 w-85 overflow-y-auto border-l border-border bg-surface transition-[translate,opacity] duration-150 min-[1200px]:static min-[1200px]:shrink-0 starting:translate-x-4 starting:opacity-0"
+    <PanelFrame
+      title={node ? textOf(node, texts) : t("screen.results.details.title")}
+      kind={node?.kind === "item" && <Kind item={node} />}
+      shown={focused}
+      onClose={closeDetails}
     >
-      <div className="sticky top-0 z-10 flex items-start gap-2 border-b border-border bg-surface py-2 pr-2 pl-4">
-        <div className="min-w-0 flex-1 py-0.5">
-          <h2 id={title} className="text-panel font-semibold wrap-anywhere select-text">
-            {node ? textOf(node, texts) : t("screen.results.details.title")}
-          </h2>
-          {node?.kind === "item" && <Kind item={node} />}
-        </div>
-        <button
-          type="button"
-          aria-label={t("screen.results.details.close")}
-          className="grid size-7 shrink-0 place-items-center rounded-control hover:bg-hover"
-          onClick={closeDetails}
-        >
-          <X aria-hidden className="size-4" />
-        </button>
-      </div>
       {node?.kind === "item" ? (
         <Finding
           key={node.key}
@@ -80,7 +51,7 @@ export function DetailsPanel({ view }: { view: View }) {
       ) : (
         <GroupText group={node} view={view} />
       )}
-    </aside>
+    </PanelFrame>
   );
 }
 
@@ -164,15 +135,6 @@ function Tags({ tags }: { tags: string[] }) {
         <li key={text}>{text}</li>
       ))}
     </ul>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col items-stretch gap-3 px-4 py-3">
-      <h3 className="font-semibold">{title}</h3>
-      {children}
-    </section>
   );
 }
 

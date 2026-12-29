@@ -215,6 +215,9 @@ export function backend(answers: Answers = {}): [command: string, args: unknown]
     close_request_shown: null,
     confirm_close: null,
     clear_taskbar_error: null,
+    find_backups: [],
+    get_restore_state: null,
+    restore_close: null,
     ...answers,
   };
   const calls: [string, unknown][] = [];

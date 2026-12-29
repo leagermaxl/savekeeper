@@ -12,6 +12,7 @@ pub mod games;
 pub mod jobs;
 pub mod journal;
 pub mod llm;
+pub mod restore;
 pub mod scan;
 pub mod selection;
 pub mod settings;

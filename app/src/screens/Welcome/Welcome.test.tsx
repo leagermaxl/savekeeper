@@ -170,6 +170,7 @@ describe("start", () => {
     const names = screen.getAllByRole("button").map((it) => it.textContent);
     expect(names).toEqual([
       "Начать сканирование",
+      "Восстановить из бэкапа",
       "Изменить",
       "Подробнее",
       "Открыть",
