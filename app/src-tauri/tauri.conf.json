@@ -20,8 +20,8 @@
         "title": "SaveKeeper",
         "width": 1200,
         "height": 780,
-        "minWidth": 960,
-        "minHeight": 600,
+        "minWidth": 940,
+        "minHeight": 450,
         "visible": false
       }
     ],

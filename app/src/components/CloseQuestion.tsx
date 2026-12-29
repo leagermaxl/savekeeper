@@ -42,7 +42,7 @@ function Question({ kind }: { kind: CloseKind }) {
       <AlertDialog.Portal>
         <AlertDialog.Overlay className="fixed inset-0 z-40 bg-text/40" />
         <AlertDialog.Content
-          className="fixed top-1/2 left-1/2 z-50 w-120 max-w-[calc(100vw-3rem)] -translate-1/2 rounded-panel border border-border bg-surface p-6 shadow-lg"
+          className="fixed top-1/2 left-1/2 z-50 w-120 max-h-[calc(100%-2rem)] max-w-[calc(100vw-3rem)] -translate-1/2 overflow-y-auto rounded-panel border border-border bg-surface p-6 shadow-lg"
           onOpenAutoFocus={() => {
             before.current = document.activeElement;
           }}

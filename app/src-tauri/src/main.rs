@@ -30,6 +30,7 @@ mod test_report;
 mod test_state;
 mod webview2;
 mod window;
+mod window_fit;
 
 use std::io::Write;
 use std::process::ExitCode;

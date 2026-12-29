@@ -384,6 +384,6 @@ fn window_and_version_follow_the_spec() {
     );
     assert_eq!(
         (window.min_width, window.min_height),
-        (Some(960.0), Some(600.0))
+        (Some(940.0), Some(450.0))
     );
 }

@@ -12,13 +12,14 @@ use tauri::plugin::TauriPlugin;
 use tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID;
 use tauri::window::Color;
 use tauri::{
-    App, AppHandle, Error, Manager, Runtime, Theme, UserAttentionType, WebviewWindow,
-    WebviewWindowBuilder, Window, WindowEvent,
+    App, AppHandle, Error, LogicalSize, Manager, PhysicalSize, Runtime, Theme, UserAttentionType,
+    WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
 };
 use tauri_plugin_window_state::StateFlags;
 
 use crate::closing;
 use crate::state::AppState;
+use crate::window_fit::{self, Place};
 
 /// Label of the only window in `tauri.conf.json`.
 pub const MAIN: &str = "main";
@@ -40,11 +41,15 @@ const KEPT: StateFlags = StateFlags::SIZE
 #[derive(Default)]
 struct Icons(Mutex<Option<WindowIcons>>);
 
-/// Creates the hidden window: with its icons, the theme of the settings and its background,
-/// and a time limit for staying hidden.
+/// Creates the hidden window: inside its screen, with its icons, the theme of the settings and
+/// its background, and a time limit for staying hidden.
 pub fn prepare<R: Runtime>(app: &App<R>) -> tauri::Result<()> {
     app.manage(Icons::default());
     let window = create(app)?;
+    // The size is set by now: the saved one, or the one of `tauri.conf.json`.
+    if let Err(error) = fit_to_screen(&window) {
+        tracing::warn!(%error, "the window may be bigger than its screen");
+    }
     set_icons(&window);
     // First the theme: it decides what `theme` answers and which one the page sees.
     window.set_theme(window_theme(app.state::<AppState>().config().ui.theme))?;
@@ -71,6 +76,55 @@ fn create<R: Runtime>(app: &App<R>) -> tauri::Result<WebviewWindow<R>> {
         builder = builder.data_directory(dir);
     }
     builder.build()
+}
+
+/// Brings the hidden window into the work area of its screen, smaller if it must be
+/// (SPEC-11 §4.9). A maximized one stays maximized: this is its size after that.
+fn fit_to_screen<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+    let maximized = window.is_maximized()?;
+    if !fit_once(window)? {
+        return Ok(());
+    }
+    // On the way the window may touch a screen with another scale: Windows changes its size then.
+    fit_once(window)?;
+    // A new place or size takes this away.
+    if maximized {
+        window.maximize()?;
+    }
+    Ok(())
+}
+
+/// `false` if the window was inside already.
+fn fit_once<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<bool> {
+    let Some(monitor) = window.current_monitor()? else {
+        return Ok(false);
+    };
+    let (inner, outer) = (window.inner_size()?, window.outer_size()?);
+    let frame = PhysicalSize::new(
+        outer.width.saturating_sub(inner.width),
+        outer.height.saturating_sub(inner.height),
+    );
+    let position = window.outer_position()?;
+    let place = Place { position, inner };
+    let new = window_fit::fit(place, frame, Some(monitor.work_area()));
+    if new == place {
+        return Ok(false);
+    }
+    if let Some(min) = min_size(window)
+        .and_then(|min| window_fit::lower_min(min, new.inner, monitor.scale_factor()))
+    {
+        window.set_min_size(Some(min))?;
+    }
+    window.set_position(new.position)?;
+    window.set_size(new.inner)?;
+    Ok(true)
+}
+
+/// The least size of `tauri.conf.json`.
+fn min_size<R: Runtime>(window: &WebviewWindow<R>) -> Option<LogicalSize<f64>> {
+    let windows = &window.config().app.windows;
+    let config = windows.iter().find(|config| config.label == MAIN)?;
+    Some(LogicalSize::new(config.min_width?, config.min_height?))
 }
 
 /// Where WebView2 keeps its data in portable mode. `None` if the folder cannot be created:

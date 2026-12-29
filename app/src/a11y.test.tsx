@@ -31,6 +31,10 @@ describe.each([
     await show();
     await settled();
     expect(document.body.textContent).toContain(text());
+    // In a low window a dialog scrolls: its last buttons can be reached (SPEC-11 NFR-11-04).
+    for (const dialog of document.querySelectorAll('[role="dialog"], [role="alertdialog"]')) {
+      expect(dialog.className).toMatch(/(^| )max-h-\S+ .*overflow-y-auto/);
+    }
     const { violations } = await axe.run(document.body, {
       rules: { "color-contrast": { enabled: false } },
     });
