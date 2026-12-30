@@ -11,9 +11,7 @@ use zip::{CompressionMethod, ZipWriter};
 
 use super::marker::{self, Sources};
 use super::{check_size, CLI_EXE, GUI_EXE};
-
-/// Generated into `dist/` before packing (SPEC-14 T-14-08).
-pub const LICENSES: &str = "THIRD_PARTY_LICENSES.html";
+use crate::licenses::{self, FILE as LICENSES};
 
 /// Where the program looks for a downloaded manifest (SPEC-05 §4.8).
 const MANIFEST: &str = "savekeeper-data/cache/ludusavi-manifest.yaml";
@@ -69,9 +67,10 @@ pub fn pack(root: &Path, options: &Options<'_>) -> anyhow::Result<Packed> {
         println!("dist: WARNING: a zip for tests, it must not be published");
     }
     let zip_name = format!("{}{suffix}.zip", options.name);
-    let licenses = entry(LICENSES, dist.join(LICENSES));
-    if !options.incomplete || has_content(&licenses.source) {
-        entries.push(licenses);
+    let page = entry(LICENSES, dist.join(LICENSES));
+    let html = page.source.clone();
+    if !options.incomplete || has_content(&html) {
+        entries.push(page);
     }
     if options.bundle_manifest {
         let folder = root.join("third_party/ludusavi");
@@ -94,6 +93,9 @@ pub fn pack(root: &Path, options: &Options<'_>) -> anyhow::Result<Packed> {
             "the zip would be incomplete, nothing is packed. Missing or empty: {}",
             missing.join(", ")
         );
+    }
+    if has_content(&html) {
+        licenses::check(root, &html)?;
     }
     // Again: signing adds to the size.
     check_size(fs::metadata(&entries[0].source)?.len())?;

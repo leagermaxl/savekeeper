@@ -1,11 +1,11 @@
 //! `cargo xtask dist`: the portable distribution (SPEC-14 §4.1, §4.7, §4.8).
 //!
-//! Two separate steps, because a release generates the licenses of the dependencies and signs
-//! the programs between them:
+//! Separate steps, because a release signs the programs before they are packed:
 //!
 //! 1. `cargo xtask dist` checks the features, builds, puts both programs into
 //!    `dist/SaveKeeper-<version>-windows-<arch>/` and checks the size;
-//! 2. `cargo xtask dist --pack` packs them with the other files into the `.zip` next to that
+//! 2. `cargo xtask licenses` lists the licenses;
+//! 3. `cargo xtask dist --pack` packs them with the other files into the `.zip` next to that
 //!    folder. A missing file, a too large program or programs that are not from a successful
 //!    build of the current commit ([`marker`]) are an error.
 //!
@@ -24,6 +24,7 @@ use anyhow::{bail, ensure, Context};
 use clap::{Args, ValueEnum};
 use serde::Deserialize;
 
+use crate::licenses;
 use marker::Sources;
 
 /// The window and the command-line version.
@@ -34,7 +35,7 @@ const CLI_EXE: &str = "savekeeper-cli.exe";
 const MAX_GUI_SIZE: u64 = 30 * 1024 * 1024;
 
 /// What a release consists of; the feature check and the build must agree on it.
-const SELECTION: [&str; 7] = [
+pub const SELECTION: [&str; 7] = [
     "-p",
     "savekeeper-app",
     "-p",
@@ -77,7 +78,7 @@ pub enum Target {
 }
 
 impl Target {
-    fn triple(self) -> &'static str {
+    pub fn triple(self) -> &'static str {
         match self {
             Target::X86_64 => "x86_64-pc-windows-msvc",
             Target::Aarch64 => "aarch64-pc-windows-msvc",
@@ -140,15 +141,17 @@ pub fn run(args: &DistArgs) -> anyhow::Result<()> {
     check_size(size)?;
     marker::finish(&dist, &name, &sources, &Sources::read(root))?;
     println!(
-        "dist: next `cargo xtask dist --target {triple} --pack`, it needs dist/{}",
-        pack::LICENSES
+        "dist: next `cargo xtask licenses`, which makes dist/{}, then \
+         `cargo xtask dist --target {triple} --pack`",
+        licenses::FILE
     );
     Ok(())
 }
 
 /// The subset of `cargo metadata --no-deps` that is used here.
 #[derive(Debug, Deserialize)]
-struct Workspace {
+pub struct Workspace {
+    pub workspace_root: PathBuf,
     target_directory: PathBuf,
     packages: Vec<Package>,
 }
@@ -160,7 +163,7 @@ struct Package {
 }
 
 impl Workspace {
-    fn read(root: &Path) -> anyhow::Result<Workspace> {
+    pub fn read(root: &Path) -> anyhow::Result<Workspace> {
         let args = ["metadata", "--no-deps", "--format-version", "1", "--locked"];
         let json = command_output(cargo(root).args(args))?;
         serde_json::from_str(&json).context("failed to parse `cargo metadata`")
@@ -218,7 +221,7 @@ fn check_size(size: u64) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn cargo(root: &Path) -> Command {
+pub fn cargo(root: &Path) -> Command {
     let mut cargo = Command::new(env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()));
     cargo.current_dir(root);
     cargo
@@ -235,7 +238,7 @@ fn run_command(command: &mut Command) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn command_output(command: &mut Command) -> anyhow::Result<String> {
+pub fn command_output(command: &mut Command) -> anyhow::Result<String> {
     let output = command
         .output()
         .with_context(|| format!("failed to run {command:?}"))?;

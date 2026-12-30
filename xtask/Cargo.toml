@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+# `licenses`: which files the page was made from.
+blake3.workspace = true
 clap.workspace = true
 semver.workspace = true
 serde.workspace = true

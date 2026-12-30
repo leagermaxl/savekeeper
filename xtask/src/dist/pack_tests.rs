@@ -39,7 +39,7 @@ fn repository() -> TempDir {
         ("xtask/templates/README.txt", "\u{feff}Привет\r\n"),
         ("third_party/ludusavi/manifest.yaml", "Some Game: {}\n"),
         ("third_party/ludusavi/manifest.date", "2026-10-03\n"),
-        ("dist/THIRD_PARTY_LICENSES.html", "<html>"),
+        ("dist/THIRD_PARTY_LICENSES.html", ""),
         (&format!("dist/{NAME}/savekeeper.exe"), "gui"),
         (&format!("dist/{NAME}/savekeeper-cli.exe"), "cli"),
     ] {
@@ -47,6 +47,8 @@ fn repository() -> TempDir {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
     }
+    let page = licenses::tests::sample_page(dir.path());
+    fs::write(dir.path().join("dist").join(LICENSES), page).unwrap();
     let sources = commit('a');
     marker::finish(&dir.path().join("dist"), NAME, &sources, &sources).unwrap();
     dir
@@ -144,6 +146,50 @@ fn an_empty_file_leaves_no_zip() {
         assert!(error.contains("Missing or empty"), "{error}");
         assert!(zips(dir.path()).is_empty());
     }
+}
+
+#[test]
+fn a_page_without_the_credit_of_the_game_data_is_not_packed() {
+    let dir = repository();
+    let path = dir.path().join("dist").join(LICENSES);
+    let html = fs::read_to_string(&path).unwrap();
+    for bad in [
+        html.replace("PCGamingWiki", ""),
+        html[..html.len() / 2].to_owned(),
+    ] {
+        fs::write(&path, bad).unwrap();
+        for incomplete in [false, true] {
+            let options = Options {
+                incomplete,
+                ..complete()
+            };
+            let error = pack(dir.path(), &options).unwrap_err().to_string();
+            assert!(error.contains("cargo xtask licenses"), "{error}");
+        }
+    }
+    assert!(zips(dir.path()).is_empty());
+}
+
+#[test]
+fn an_outdated_page_is_not_packed() {
+    let dir = repository();
+    fs::write(dir.path().join("Cargo.lock"), "new").unwrap();
+    for incomplete in [false, true] {
+        let options = Options {
+            incomplete,
+            ..complete()
+        };
+        let error = format!("{:#}", pack(dir.path(), &options).unwrap_err());
+        assert!(error.contains("the page is outdated"), "{error}");
+    }
+    assert!(zips(dir.path()).is_empty());
+    // Without a page there is nothing to compare.
+    fs::remove_file(dir.path().join("dist").join(LICENSES)).unwrap();
+    let options = Options {
+        incomplete: true,
+        ..complete()
+    };
+    pack(dir.path(), &options).unwrap();
 }
 
 #[test]

@@ -19,11 +19,12 @@ Game save data: Ludusavi Manifest (MIT, github.com/mtkennerly/ludusavi-manifest)
 | Data license | Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported (CC BY-NC-SA 3.0), <https://creativecommons.org/licenses/by-nc-sa/3.0/>, legal code: <https://creativecommons.org/licenses/by-nc-sa/3.0/legalcode> |
 | Snapshot in the repository | `third_party/ludusavi/manifest.yaml` (file `data/manifest.yaml` of the project), date in `third_party/ludusavi/manifest.date` |
 
-> **Before the first release:** re-check the current license statement in the
-> README and `LICENSE` of `mtkennerly/ludusavi-manifest` (and the license of the
-> PCGamingWiki data it names) and update this section if it changed
-> (SPEC-05 T-05-11). The text above follows SPEC-05 FR-05-10 and has not yet
-> been verified against the upstream README.
+Checked on 2026-12-30: `LICENSE` of `mtkennerly/ludusavi-manifest` is the MIT
+License (a copy is in `third_party/ludusavi/LICENSE`), and its README names
+PCGamingWiki as the source of the data, without a license for them.
+
+> **Before the first release:** check the license of the data on the site of
+> PCGamingWiki itself and update this section if it changed (SPEC-05 T-05-11).
 
 ### Changes to the embedded snapshot
 

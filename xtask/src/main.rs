@@ -7,6 +7,7 @@ mod deps_rules;
 mod dist;
 mod fixtures;
 mod i18n_check;
+mod licenses;
 
 use anyhow::bail;
 use clap::{Parser, Subcommand};
@@ -33,6 +34,8 @@ enum Command {
     LlmEval,
     /// Build the portable distribution, then pack it with `--pack` (SPEC-14 §4.7).
     Dist(dist::DistArgs),
+    /// Collect the licenses of the dependencies in dist/THIRD_PARTY_LICENSES.html (SPEC-14 §4.7).
+    Licenses,
     /// Set the project version in Cargo.toml, Cargo.lock and app/package.json (SPEC-14 §4.6).
     Bump(bump::BumpArgs),
 }
@@ -47,6 +50,7 @@ impl Command {
             Command::I18nCheck => "i18n-check",
             Command::LlmEval => "llm-eval",
             Command::Dist(_) => "dist",
+            Command::Licenses => "licenses",
             Command::Bump(_) => "bump",
         }
     }
@@ -60,6 +64,7 @@ impl Command {
             Command::I18nCheck => None,
             Command::LlmEval => Some("T-12-12"),
             Command::Dist(_) => None,
+            Command::Licenses => None,
             Command::Bump(_) => None,
         }
     }
@@ -71,6 +76,7 @@ fn run(command: &Command) -> anyhow::Result<()> {
         Command::CheckDeps => check_deps::run(),
         Command::Fixtures(args) => fixtures::run(args),
         Command::I18nCheck => i18n_check::run(),
+        Command::Licenses => licenses::run(),
         Command::Bump(args) => bump::run(args),
         Command::Dist(args) => dist::run(args),
         stub => bail!(
@@ -90,7 +96,7 @@ mod tests {
     use super::*;
     use clap::CommandFactory;
 
-    fn all() -> [Command; 7] {
+    fn all() -> [Command; 8] {
         [
             Command::Fixtures(fixtures::FixturesArgs::default()),
             Command::CheckDeps,
@@ -98,6 +104,7 @@ mod tests {
             Command::I18nCheck,
             Command::LlmEval,
             Command::Dist(dist::DistArgs::default()),
+            Command::Licenses,
             Command::Bump(bump::BumpArgs {
                 version: semver::Version::new(1, 2, 3),
             }),

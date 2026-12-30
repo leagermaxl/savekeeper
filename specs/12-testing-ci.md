@@ -246,7 +246,7 @@ jobs:
 Секреты в CI: **нет** (LLM eval не выполняется в CI).
 
 ### 4.9 `xtask`
-Крейт `xtask/` (бинарник, не публикуется): `fixtures`, `check-deps`, `bindings` (экспорт specta, SPEC-02 T-02-09: запускает генератор — тест `savekeeper-app` с `SK_UPDATE_BINDINGS=1`; `xtask` от `savekeeper-app` не зависит), `i18n-check`, `llm-eval`, `dist` (SPEC-14), `bump` (SPEC-14 §4.6). Алиас в `.cargo/config.toml`: `xtask = "run -p xtask --"`.
+Крейт `xtask/` (бинарник, не публикуется): `fixtures`, `check-deps`, `bindings` (экспорт specta, SPEC-02 T-02-09: запускает генератор — тест `savekeeper-app` с `SK_UPDATE_BINDINGS=1`; `xtask` от `savekeeper-app` не зависит), `i18n-check`, `llm-eval`, `dist` и `licenses` (SPEC-14 §4.7), `bump` (SPEC-14 §4.6). Алиас в `.cargo/config.toml`: `xtask = "run -p xtask --"`.
 
 ### 4.10 Ручной чек-лист приёмки на эталонной машине (P1 и далее)
 Эталонная машина — реальный Windows-ПК разработчика (+ по возможности чистая VM Windows 10 22H2 и Windows 11 с тестовыми данными).
