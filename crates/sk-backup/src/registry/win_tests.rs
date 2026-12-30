@@ -98,6 +98,65 @@ async fn long_names_are_saved_and_impossible_ones_are_reported() {
     }
 }
 
+/// The same for the values of one key; a text with a NUL inside keeps everything (SPEC-06
+/// T-06-19).
+#[tokio::test]
+async fn values_are_saved_without_loss_and_impossible_names_are_reported() {
+    let key = RegTestKey::new();
+    let data: Vec<u8> = "a\0b\0".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    key.set_raw_value("inner", 1, &data);
+    key.key().set_value("last", &1u32).unwrap();
+    for (is_whole, status) in [
+        (true, FindingStatus::Complete),
+        (false, FindingStatus::Partial),
+    ] {
+        if !is_whole {
+            key.key().set_value("line\nbreak", &1u32).unwrap();
+            key.key().set_value("after", &2u32).unwrap();
+        }
+        let world = World::new();
+        let app = finding(key.subkey(), false);
+        let out = world.run(&SystemRegistry, &RegExe, from_ref(&app)).await;
+        out.result.unwrap();
+        let text = reg_text(&world.saved(&app));
+        assert!(
+            text.contains(r#""inner"=hex(1):61,00,00,00,62,00,00,00"#),
+            "{text}"
+        );
+        assert!(text.contains(r#""last"=dword:00000001"#), "{text}");
+        assert_eq!(text.contains(r#""after"=dword:00000002"#), !is_whole);
+        assert!(!text.contains("break"), "{text}");
+        assert_eq!(out.state.findings[&app.id].status(), status);
+        let codes: Vec<_> = out.state.errors.iter().map(|e| e.code).collect();
+        let expected = [ErrorCode::Incomplete];
+        assert_eq!(codes, expected[usize::from(is_whole)..]);
+    }
+}
+
+/// `.reg` cannot name the key itself, and a NUL must not lead to the key before it.
+#[tokio::test]
+async fn a_key_that_cannot_be_named_is_failed() {
+    let key = RegTestKey::new();
+    key.key().set_value("v", &1u32).unwrap();
+    let (sub, _) = key.key().create_subkey("line\nbreak").unwrap();
+    sub.set_value("v", &1u32).unwrap();
+    for path in [
+        format!("{}\\line\nbreak", key.subkey()),
+        format!("{}\0rest", key.subkey()),
+    ] {
+        for recursive in [true, false] {
+            let world = World::new();
+            let app = finding(&path, recursive);
+            let out = world.run(&SystemRegistry, &RegExe, from_ref(&app)).await;
+            out.result.unwrap();
+            assert!(out.state.registry.is_empty(), "{path:?}");
+            assert_eq!(out.state.findings[&app.id].status(), FindingStatus::Failed);
+            assert_eq!(out.state.errors[0].code, ErrorCode::Io);
+            assert_eq!(world.temp_files(), 0);
+        }
+    }
+}
+
 #[tokio::test]
 async fn missing_test_key_is_skipped() {
     // Created and removed again: the random name is not in use.

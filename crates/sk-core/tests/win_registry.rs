@@ -260,7 +260,9 @@ fn exact_keys_list_everything_as_it_is_stored() -> std::io::Result<()> {
         ("empty", 2, vec![]),
         ("tail", 7, bytes("a\0\0\0")),
     ] {
-        key.set_raw_value(name, kind, &data);
+        // `RegSetValueExW` also stores a NUL that happens to be behind a text without one.
+        let guarded = [&data[..], &[7, 7]].concat();
+        key.set_raw_value(name, kind, &guarded[..data.len()]);
         expected.push((name.to_owned(), RegData::Other { kind, bytes: data }));
     }
     let long_key = "k".repeat(255);
@@ -284,6 +286,15 @@ fn exact_keys_list_everything_as_it_is_stored() -> std::io::Result<()> {
         .collect();
     expected.sort_by(|a, b| a.0.cmp(&b.0));
     assert_eq!(values, expected);
+    let mut listed = SystemRegistry
+        .exact_values(RegHive::Hkcu, &key.subkey().replace('\\', "/"))?
+        .expect("the key is there");
+    listed.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(listed, expected);
+    let missing = format!(r"{}\missing", key.subkey());
+    assert!(SystemRegistry
+        .exact_values(RegHive::Hkcu, &missing)?
+        .is_none());
     let mut subkeys = root.subkeys()?;
     subkeys.sort();
     assert_eq!(subkeys, [units("c/d"), units(&long_key)]);

@@ -20,7 +20,12 @@ pub use exact::ExactKey;
 pub use mem::MemRegistry;
 pub use value::{RegData, RegValue};
 
+use std::io;
+
 use crate::model::RegHive;
+
+/// Values as [`RegistryReader::exact_values`] gives them: names in UTF-16, and data.
+pub type ExactValues = Vec<(Vec<u16>, RegData)>;
 
 /// Whether a registry key can be seen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -62,6 +67,26 @@ pub trait RegistryReader: Send + Sync {
     /// read ([`key_state`](Self::key_state) tells which). A value that cannot
     /// be read is skipped. The order depends on the implementation.
     fn values(&self, hive: RegHive, key: &str) -> Option<Vec<RegValue>>;
+
+    /// All values of `key` without any loss, as [`ExactKey::values`] gives
+    /// them: an incomplete list is an error. `Ok(None)` only if there is no
+    /// such key.
+    ///
+    /// This default is for fakes: it takes the list of [`values`](Self::values)
+    /// for complete.
+    fn exact_values(&self, hive: RegHive, key: &str) -> io::Result<Option<ExactValues>> {
+        if let Some(values) = self.values(hive, key) {
+            let exact = |value: RegValue| (value.name.encode_utf16().collect(), value.data);
+            return Ok(Some(values.into_iter().map(exact).collect()));
+        }
+        match self.key_state(hive, key) {
+            KeyState::Missing => Ok(None),
+            KeyState::Present | KeyState::AccessDenied => Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "access denied",
+            )),
+        }
+    }
 }
 
 /// The registry of this machine, read through `sk-core::win::registry`.
@@ -104,6 +129,14 @@ impl RegistryReader for SystemRegistry {
 
     fn values(&self, hive: RegHive, key: &str) -> Option<Vec<RegValue>> {
         crate::win::registry::values(crate::win::registry::hive_root(hive), &normalize_key(key))
+    }
+
+    fn exact_values(&self, hive: RegHive, key: &str) -> io::Result<Option<ExactValues>> {
+        let path: Vec<u16> = normalize_key(key).encode_utf16().collect();
+        match ExactKey::open_to_list(hive, &path)? {
+            Some(key) => key.values().map(Some),
+            None => Ok(None),
+        }
     }
 }
 

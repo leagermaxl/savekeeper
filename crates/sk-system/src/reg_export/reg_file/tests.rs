@@ -1,4 +1,4 @@
-use sk_core::registry::MemRegistry;
+use sk_core::registry::{ExactValues, KeyState, MemRegistry};
 
 use super::*;
 
@@ -55,8 +55,10 @@ fn values_of_one_key_leave_out_subkeys() {
     registry
         .set_string(RegHive::Hkcu, KEY, "Name", "value")
         .set_string(RegHive::Hkcu, &format!(r"{KEY}\Sub"), "x", "1");
+    let Serialized { text, left_out } = serialize_values(&registry, RegHive::Hkcu, KEY).unwrap();
+    assert_eq!(left_out, 0);
     assert_eq!(
-        serialize_values(&registry, RegHive::Hkcu, KEY).unwrap(),
+        text,
         lines(&[
             REG_FILE_HEADER,
             "",
@@ -254,6 +256,77 @@ fn names_with_line_breaks_are_left_out() {
             "",
         ])
     );
+}
+
+/// The list of values breaks off after those of `readable`.
+struct BrokenList {
+    readable: MemRegistry,
+}
+
+impl RegistryReader for BrokenList {
+    fn key_state(&self, hive: RegHive, key: &str) -> KeyState {
+        self.readable.key_state(hive, key)
+    }
+    fn string_value(&self, hive: RegHive, key: &str, name: &str) -> Option<String> {
+        self.readable.string_value(hive, key, name)
+    }
+    fn dword_value(&self, hive: RegHive, key: &str, name: &str) -> Option<u32> {
+        self.readable.dword_value(hive, key, name)
+    }
+    fn subkeys(&self, hive: RegHive, key: &str) -> Vec<String> {
+        self.readable.subkeys(hive, key)
+    }
+    fn values(&self, hive: RegHive, key: &str) -> Option<Vec<RegValue>> {
+        self.readable.values(hive, key)
+    }
+    fn exact_values(&self, _: RegHive, _: &str) -> std::io::Result<Option<ExactValues>> {
+        Err(std::io::Error::other("broken off"))
+    }
+}
+
+#[test]
+fn a_broken_list_of_values_is_not_whole() {
+    let mut readable = MemRegistry::new();
+    readable.add_key(RegHive::Hkcu, KEY);
+    let mut registry = BrokenList { readable };
+    // Nothing to save.
+    assert!(matches!(
+        serialize_values(&registry, RegHive::Hkcu, KEY),
+        Err(ExportError::Io(err)) if err.to_string() == "broken off"
+    ));
+
+    registry
+        .readable
+        .set_string(RegHive::Hkcu, KEY, "good", "2")
+        .set_string(RegHive::Hkcu, KEY, "bad\nname", "1");
+    let Serialized { text, left_out } =
+        serialize_values(&registry, RegHive::Hkcu, "Software/Vendor/App").unwrap();
+    assert_eq!(left_out, 2);
+    assert_eq!(
+        text,
+        lines(&[
+            REG_FILE_HEADER,
+            "",
+            r"[HKEY_CURRENT_USER\Software\Vendor\App]",
+            r#""good"="2""#,
+            "",
+        ])
+    );
+}
+
+#[test]
+fn a_root_that_cannot_be_named_is_an_error() {
+    let is_invalid = |result: Result<Serialized, ExportError>| matches!(result, Err(ExportError::Io(err)) if err.kind() == std::io::ErrorKind::InvalidInput);
+    for key in ["Vendor\\a\nb", "Vendor\\a\rb\\c", "Vendor\\a\0b"] {
+        let mut readable = MemRegistry::new();
+        readable.set_string(RegHive::Hkcu, key, "v", "1");
+        assert!(is_invalid(branch(&readable, RegHive::Hkcu, key)), "{key:?}");
+        let made = serialize_values(&readable, RegHive::Hkcu, key);
+        assert!(is_invalid(made), "{key:?}");
+        // Nor are the values read in the other way.
+        let made = serialize_values(&BrokenList { readable }, RegHive::Hkcu, key);
+        assert!(is_invalid(made), "{key:?}");
+    }
 }
 
 #[test]

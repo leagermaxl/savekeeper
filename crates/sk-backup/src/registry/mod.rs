@@ -157,11 +157,16 @@ impl RegistryPhase<'_> {
             Ok((mut file, size)) => self.write(id, hive, key, &mut file, size)?,
             Err(e) => self.error(id, ErrorCode::Io, e.to_string()),
         }
+        self.check_whole(id, hive, key, is_whole);
+        Ok(())
+    }
+
+    /// Records that the saved file of the key does not have everything.
+    fn check_whole(&mut self, id: &FindingId, hive: RegHive, key: &str, is_whole: bool) {
         if !is_whole && self.state.registry.contains_key(id) {
             let message = incomplete(&display(hive, key));
             self.error(id, ErrorCode::Incomplete, message);
         }
-        Ok(())
     }
 
     /// `recursive = false`: the values of the key alone, in the same format.
@@ -172,9 +177,11 @@ impl RegistryPhase<'_> {
         key: &str,
     ) -> Result<(), FilesError> {
         match reg_values_file(self.registry, hive, key) {
-            Ok(content) => {
-                let size = content.len() as u64;
-                self.write(id, hive, key, &mut content.as_slice(), size)
+            Ok(values) => {
+                let size = values.content.len() as u64;
+                self.write(id, hive, key, &mut values.content.as_slice(), size)?;
+                self.check_whole(id, hive, key, values.is_whole);
+                Ok(())
             }
             Err(e) => self.export_error(id, hive, key, &e),
         }

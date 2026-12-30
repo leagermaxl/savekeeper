@@ -5,7 +5,7 @@ use std::io;
 use std::ops::Deref;
 
 use sk_core::model::RegHive;
-use sk_core::registry::{ExactKey, KeyState, RegData, RegistryReader};
+use sk_core::registry::{ExactKey, RegData, RegistryReader};
 
 /// `ERROR_KEY_DELETED`: the key was deleted while it was open.
 const KEY_DELETED: i32 = 1018;
@@ -46,10 +46,15 @@ impl SystemKeys {
             let subkeys = key.subkeys()?;
             Ok(Listed { values, subkeys })
         });
-        match listed {
-            Err(err) if err.raw_os_error() == Some(KEY_DELETED) => Ok(None),
-            listed => listed.map(Some),
-        }
+        none_if_deleted(listed.map(Some))
+    }
+}
+
+/// A key deleted while it was read is a missing one.
+fn none_if_deleted<T>(read: io::Result<Option<T>>) -> io::Result<Option<T>> {
+    match read {
+        Err(err) if err.raw_os_error() == Some(KEY_DELETED) => Ok(None),
+        read => read,
     }
 }
 
@@ -81,19 +86,12 @@ where
 
     fn content(&self, hive: RegHive, path: &[u16]) -> ReadContent {
         let path = String::from_utf16_lossy(path);
-        let Some(values) = self.0.values(hive, &path) else {
-            return match self.0.key_state(hive, &path) {
-                KeyState::Missing => Ok(None),
-                KeyState::Present | KeyState::AccessDenied => Err(io::Error::new(
-                    io::ErrorKind::PermissionDenied,
-                    "access denied",
-                )),
-            };
+        let Some(values) = none_if_deleted(self.0.exact_values(hive, &path))? else {
+            return Ok(None);
         };
         let units = |name: String| name.encode_utf16().collect();
-        let values = values.into_iter().map(|v| (units(v.name), v.data));
         Ok(Some(Listed {
-            values: values.collect(),
+            values,
             subkeys: self.0.subkeys(hive, &path).into_iter().map(units).collect(),
         }))
     }

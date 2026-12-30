@@ -54,7 +54,8 @@ pub(super) struct Serialized {
 /// The `.reg` text of `hive\key` with all its values and subkeys.
 ///
 /// The root key must be readable: a missing one gives [`ExportError::NotAvailable`], any
-/// other failure [`ExportError::Io`]. A subkey that cannot be read is left out with its
+/// other failure [`ExportError::Io`], as does a path that a `.reg` line cannot hold
+/// ([`check_root`]). A subkey that cannot be read is left out with its
 /// subtree, as is a key or value whose name a `.reg` line cannot hold ([`is_writable`]);
 /// both are logged and counted. A subkey removed meanwhile is not. The token is checked
 /// before every key: [`ExportError::Cancelled`].
@@ -69,13 +70,35 @@ pub(super) fn serialize_branch(
 
 /// The `.reg` text of `hive\key` alone: its values, without subkeys. Otherwise the same
 /// as [`serialize_branch`].
+///
+/// When the values cannot be listed completely, those that [`RegistryReader::values`] still
+/// gives are written, and the unknown rest counts as one left out. Without any the error is
+/// returned.
 pub(crate) fn serialize_values(
     registry: &dyn RegistryReader,
     hive: RegHive,
     key: &str,
-) -> Result<String, ExportError> {
+) -> Result<Serialized, ExportError> {
     let cancel = CancellationToken::new();
-    serialize(&ReaderKeys(registry), hive, key, false, &cancel).map(|made| made.text)
+    let err = match serialize(&ReaderKeys(registry), hive, key, false, &cancel) {
+        Err(ExportError::Io(err)) => err,
+        made => return made,
+    };
+    let path = normalize_key(key);
+    // `values` would take a path with a NUL for a shorter one: another key.
+    check_root(&path)?;
+    let values = registry.values(hive, &path).unwrap_or_default();
+    if values.is_empty() {
+        return Err(err.into());
+    }
+    tracing::warn!(key = %hive_path(hive, &path), error = %err, "registry values cannot be listed completely");
+    let mut text = format!("{REG_FILE_HEADER}{CRLF}");
+    let values = values
+        .into_iter()
+        .map(|value| (value.name.encode_utf16().collect(), value.data));
+    let left_out = 1 + write_key(&mut text, hive, &path, values);
+    text.push_str(CRLF);
+    Ok(Serialized { text, left_out })
 }
 
 /// The `.reg` text of `keys` with their values; `None` if a name has a line break.
@@ -123,18 +146,12 @@ fn serialize(
                 continue;
             }
         };
+        if is_root {
+            check_root(&path)?;
+        }
         is_root = false;
 
-        let _ = write!(out, "{CRLF}[{}]{CRLF}", hive_path(hive, &path));
-        for (name, data) in content.values {
-            let Some(name) = writable(&name) else {
-                tracing::warn!(key = %hive_path(hive, &path), "registry value skipped: its name cannot be written");
-                left_out += 1;
-                continue;
-            };
-            write_value(&mut out, &RegValue { name, data });
-            out.push_str(CRLF);
-        }
+        left_out += write_key(&mut out, hive, &path, content.values);
 
         if !recursive {
             break;
@@ -157,6 +174,40 @@ fn serialize(
         text: out,
         left_out,
     })
+}
+
+/// An error if a `.reg` file cannot name the exported key `path` ([`is_writable`]): there is
+/// nothing that could be saved of it.
+pub(super) fn check_root(path: &str) -> Result<(), ExportError> {
+    let units: Vec<u16> = path.encode_utf16().collect();
+    if is_writable(&units) {
+        return Ok(());
+    }
+    Err(ExportError::Io(std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        "the name of the registry key cannot be written to a .reg file",
+    )))
+}
+
+/// The section of the key `path` with `values`; returns how many of them are left out.
+fn write_key(
+    out: &mut String,
+    hive: RegHive,
+    path: &str,
+    values: impl IntoIterator<Item = (Vec<u16>, RegData)>,
+) -> usize {
+    let mut left_out = 0;
+    let _ = write!(out, "{CRLF}[{}]{CRLF}", hive_path(hive, path));
+    for (name, data) in values {
+        let Some(name) = writable(&name) else {
+            tracing::warn!(key = %hive_path(hive, path), "registry value skipped: its name cannot be written");
+            left_out += 1;
+            continue;
+        };
+        write_value(out, &RegValue { name, data });
+        out.push_str(CRLF);
+    }
+    left_out
 }
 
 /// Whether a line of a `.reg` file can hold the name of a key or value: it is valid UTF-16

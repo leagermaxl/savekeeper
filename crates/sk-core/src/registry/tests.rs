@@ -229,6 +229,61 @@ fn mem_values_of_missing_or_denied_key_are_none() {
     assert_eq!(reg.values(RegHive::Hklm, "Software"), Some(Vec::new()));
 }
 
+/// Reads that give `lists` one after another while the key has `present`: the result and the
+/// number of reads.
+fn read_lists(lists: &[&[&str]], present: &[&str]) -> (io::Result<Vec<String>>, usize) {
+    let units = |name: &&str| -> Vec<u16> { name.encode_utf16().collect() };
+    let mut reads = 0;
+    let result = exact::read_all(
+        || {
+            let list = lists[reads.min(lists.len() - 1)];
+            reads += 1;
+            Ok(list.iter().map(|n| (units(n), RegData::Dword(1))).collect())
+        },
+        || Ok(present.iter().map(units).collect()),
+    );
+    let names = |values: ExactValues| {
+        let names = values
+            .iter()
+            .map(|(name, _)| String::from_utf16_lossy(name));
+        names.collect()
+    };
+    (result.map(names), reads)
+}
+
+#[test]
+fn values_passed_over_are_read_again() {
+    let (result, reads) = read_lists(&[&["a", "b"]], &["a", "b"]);
+    assert_eq!((result.unwrap(), reads), (vec!["a".into(), "b".into()], 1));
+    // Deleted meanwhile: no loss.
+    let (result, reads) = read_lists(&[&["a", "b"]], &["b"]);
+    assert_eq!((result.unwrap().len(), reads), (2, 1));
+    // "b" was passed over when "a" was deleted.
+    let (result, reads) = read_lists(&[&["a", "c"], &["b", "c"]], &["b", "c"]);
+    assert_eq!((result.unwrap(), reads), (vec!["b".into(), "c".into()], 2));
+    // Always missing: an error after a few times.
+    let (result, reads) = read_lists(&[&["a"]], &["a", "b"]);
+    assert!(result.is_err());
+    assert_eq!(reads, 4);
+}
+
+#[test]
+fn mem_exact_values_tell_a_missing_key_from_a_denied_one() {
+    let mut reg = MemRegistry::new();
+    reg.set_dword(RegHive::Hkcu, PUTTY, "a", 1)
+        .add_denied_key(RegHive::Hkcu, "Denied");
+    let read = |key: &str| reg.exact_values(RegHive::Hkcu, key);
+    assert!(matches!(
+        read(PUTTY),
+        Ok(Some(values)) if values == [(vec![u16::from(b'a')], RegData::Dword(1))]
+    ));
+    assert!(matches!(read("Missing"), Ok(None)));
+    assert!(matches!(
+        read("Denied"),
+        Err(err) if err.kind() == io::ErrorKind::PermissionDenied
+    ));
+}
+
 #[test]
 fn mem_values_and_typed_getters_see_each_other() {
     let key = r"Software\App";
