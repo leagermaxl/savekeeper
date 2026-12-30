@@ -48,6 +48,7 @@ use system::access::{SystemAccess, SystemTools};
 pub(crate) use old_files::is_in_old_files;
 
 pub use journal::{JournalAction, JournalRecord, JournalStatus, RestoreLog};
+pub use old_files::old_files_folder;
 pub use registry::rollback::{rollback_registry, RegistryRollbackReport};
 pub use report::{
     FileCounts, NotRestored, RegistryCounts, RestoreErrorCode, RestoreIssue, RestoreReport,

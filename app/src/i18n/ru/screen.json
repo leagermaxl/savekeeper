@@ -73,7 +73,9 @@
       "findings_many": "{{count, number}} находок",
       "findings_other": "{{count, number}} находки",
       "open": "Открыть"
-    }
+    },
+    "restore": "Восстановить из бэкапа",
+    "found_backup": "Найден бэкап от {{date}}. Восстановить?"
   },
   "scan": {
     "title": "Идёт скан",
@@ -868,6 +870,227 @@
     "bug": "Нашли ошибку? Откройте Журнал"
   },
   "restore": {
-    "title": "Восстановление"
+    "choose": {
+      "title": "Из какого бэкапа восстановить?",
+      "list": "Бэкапы",
+      "searching": "Ищем бэкапы…",
+      "none": "Бэкапов не видно. Подключите диск с бэкапом или укажите файл",
+      "unknown_date": "дата неизвестна",
+      "encrypted": "зашифрован",
+      "status": {
+        "incomplete": "не завершён",
+        "verify_failed": "не прошёл проверку",
+        "complete_with_issues": "сохранено не всё"
+      },
+      "other_file": "Другой файл…",
+      "other_folder": "Другая папка…",
+      "files": "Бэкапы SaveKeeper",
+      "refresh": "Обновить",
+      "password": "Пароль бэкапа",
+      "show": "Показать",
+      "open": "Открыть",
+      "drive_gone": "Диск {{drive}} отключён",
+      "gone": "Бэкапа больше нет: {{path}}",
+      "decrypting": "Расшифровываем…",
+      "opening": "Читаем бэкап…"
+    },
+    "running": {
+      "title": "Восстанавливаем"
+    },
+    "what": {
+      "title": "Что вернуть",
+      "other_backup": "Другой бэкап",
+      "from": "Бэкап от {{date}}, компьютер {{machine}}.",
+      "unchanged": "Пока ничего не изменено.",
+      "planning": "Проверяем, что куда вернётся…",
+      "retry": "Повторить"
+    },
+    "names_more_one": "{{list}} и ещё {{count, number}}",
+    "names_more_few": "{{list}} и ещё {{count, number}}",
+    "names_more_many": "{{list}} и ещё {{count, number}}",
+    "names_more_other": "{{list}} и ещё {{count, number}}",
+    "fact": {
+      "incomplete_backup": "Бэкап не прошёл проверку. Часть файлов может не восстановиться.",
+      "with_issues": "При бэкапе сохранилось не всё. Чего не хватает, сказано в отчёте бэкапа.",
+      "different_machine": "Бэкап с другого компьютера: {{machine}}.",
+      "different_user": "Профиль назывался {{old}}, теперь {{new}}. Пути исправлены.",
+      "one_drive_missing": "Раньше папки были в OneDrive, здесь он не настроен. Файлы вернутся в обычные папки.",
+      "one_drive_new": "Здесь папки в OneDrive. Файлы вернутся туда.",
+      "different_drive_letter": "Диск {{drive}}: сейчас другой. Проверьте, куда вернутся его файлы.",
+      "steam_account_changed": "Аккаунт Steam другой: файлы вернутся в {{to}}.",
+      "starts_programs": "Среди настроек есть команды, которые Windows может запускать: {{titles}}. Восстанавливайте их, только если это ваш бэкап.",
+      "insufficient_space": "На диске {{drive}}: не хватает {{size}}.",
+      "insufficient_space_path": "Не хватает {{size}}: {{drive}}."
+    },
+    "programs": {
+      "title": "Сначала программы",
+      "needed": "Без них некуда вернуть настройки: {{names}}.",
+      "optional": "Можно пропустить.",
+      "in_winget_one": "{{count, number}} из {{total, number}} есть в winget",
+      "in_winget_few": "{{count, number}} из {{total, number}} есть в winget",
+      "in_winget_many": "{{count, number}} из {{total, number}} есть в winget",
+      "in_winget_other": "{{count, number}} из {{total, number}} есть в winget",
+      "chosen": "отмечено: {{count, number}}",
+      "choose": "Выбрать…",
+      "collapse": "Свернуть",
+      "install": "Установить программы",
+      "none_chosen": "Отметьте программы в списке",
+      "question": "Установить программы: {{count, number}}? winget скачает их из интернета и примет лицензионные соглашения за вас",
+      "confirm": "Установить",
+      "all_there": "Все программы из бэкапа, которые есть в winget, уже установлены.",
+      "there": "уже установлена",
+      "no_winget": "Программы придётся установить вручную: на компьютере нет winget",
+      "list": "Список программ: {{count, number}}",
+      "manual": "Установить вручную: {{count, number}}",
+      "manual_damaged": "Список программ, которых нет в winget, повреждён: в нём может быть не всё.",
+      "search": "Поиск программы",
+      "mark_all": "Отметить все",
+      "unmark_all": "Снять все",
+      "search_more": "И ещё {{count, number}}. Уточните поиск",
+      "running": "Устанавливаем программы",
+      "progress": "{{done, number}} из {{total, number}}",
+      "stage": {
+        "waiting": "ждёт",
+        "started": "ищем",
+        "found": "найдена",
+        "downloading": "скачивается",
+        "installing": "устанавливается",
+        "installed": "установлена",
+        "already_installed": "уже была установлена",
+        "failed": "не установилась"
+      },
+      "result": {
+        "failed": "не установилась",
+        "cancelled": "установка прервана, часть файлов могла остаться",
+        "not_tried": "до неё не дошла очередь"
+      },
+      "stop": "Остановить",
+      "stop_question": "Остановить установку? Уже установленные программы останутся",
+      "keep_going": "Продолжить установку",
+      "stopping": "Останавливаем…",
+      "wait": "Сначала дождитесь конца установки программ или остановите её",
+      "outcome": {
+        "finished": "Программы установлены: {{installed, number}} из {{total, number}}.",
+        "cancelled": "Установка остановлена. Установлено: {{installed, number}} из {{total, number}}.",
+        "failed": "Установка не завершена. Установлено: {{installed, number}} из {{total, number}}."
+      },
+      "gained_one": "Теперь есть куда вернуть ещё {{count, number}} находку",
+      "gained_few": "Теперь есть куда вернуть ещё {{count, number}} находки",
+      "gained_many": "Теперь есть куда вернуть ещё {{count, number}} находок",
+      "gained_other": "Теперь есть куда вернуть ещё {{count, number}} находки",
+      "not_installed": "Не установлено: {{count, number}}"
+    },
+    "files": {
+      "title": "Файлы и настройки",
+      "column": "Что произойдёт",
+      "nothing_in_group": "вернуть нельзя"
+    },
+    "strategy": {
+      "label": "Если файл уже есть",
+      "skip": "Оставить как есть",
+      "overwrite": "Заменить, старый сохранить",
+      "newer_wins": "Заменить, если в бэкапе новее",
+      "rename": "Сохранить оба",
+      "as_all": "Как для всех: {{strategy}}"
+    },
+    "filter": {
+      "title": "Что требует внимания",
+      "nowhere": "Некуда вернуть: {{number}}",
+      "conflicts": "Уже есть другие файлы: {{number}}",
+      "running": "Закройте: {{apps}}",
+      "to_desktop": "Сложить на рабочий стол"
+    },
+    "row": {
+      "blocked": {
+        "protected_location": "Сюда восстанавливать нельзя",
+        "foreign_hive": "Настройки другого пользователя, пропускаются",
+        "invalid_path": "Сюда не получится восстановить: путь слишком длинный или папку нельзя проверить"
+      },
+      "program_missing": "{{app}} — не установлена",
+      "place_missing": "Прежней папки нет",
+      "damaged_partly": "Повреждено в бэкапе: {{count, number}}, остальное вернётся",
+      "damaged": "Повреждено в бэкапе",
+      "registry_replace": "Прежние значения заменятся, старые сохранятся",
+      "registry_add": "Добавятся в реестр",
+      "empty": "В бэкапе нет файлов",
+      "registry_not_saved": "Не сохранено в бэкапе",
+      "in_place": "Уже на месте",
+      "replace": "Заменить: {{count, number}}",
+      "beside": "Сохранить рядом: {{count, number}}",
+      "keep": "Уже есть: {{count, number}}, останутся",
+      "create": "Создать: {{count, number}}",
+      "saved_partly": "Сохранено не всё"
+    },
+    "place": {
+      "choose": "Выбрать папку…",
+      "other": "Другая папка…",
+      "former": "Вернуть прежнюю папку",
+      "pick": "Куда вернуть: {{title}}",
+      "failed": "Не удалось выбрать папку"
+    },
+    "details": {
+      "choose": "Выберите находку, чтобы увидеть, куда она вернётся.",
+      "where": "Куда вернётся",
+      "links": "Ссылки на другие папки и файлы не восстанавливаются: {{count, number}}",
+      "existing": "Уже существующие файлы",
+      "no_existing": "Таких файлов нет",
+      "more": "Показать ещё",
+      "unknown_date": "неизвестно",
+      "saved_at": "В бэкапе: {{date}}",
+      "existing_at": "Здесь: {{date}}",
+      "identical": "Такой же, уже на месте",
+      "type_mismatch": "На его месте папка или ссылка, она останется",
+      "action": {
+        "overwrite": "Заменится, старый сохранится",
+        "skip": "Останется как есть",
+        "rename": "Из бэкапа вернётся как {{name}}"
+      }
+    },
+    "wifi": {
+      "title_one": "Wi-Fi: {{count, number}} сеть",
+      "title_few": "Wi-Fi: {{count, number}} сети",
+      "title_many": "Wi-Fi: {{count, number}} сетей",
+      "title_other": "Wi-Fi: {{count, number}} сети",
+      "no_adapter": "На этом компьютере нет Wi-Fi",
+      "known": "уже есть здесь: {{count, number}}",
+      "damaged": "повреждено: {{count, number}}"
+    },
+    "drivers": {
+      "title": "Драйверы: {{count, number}}",
+      "hint": "Нужны, только если что-то не работает: звук, сеть, видео. Windows спросит разрешение",
+      "short": "драйверы"
+    },
+    "unsaved": {
+      "what": {
+        "winget": "Список программ для winget",
+        "programs": "Список установленных программ",
+        "wifi": "Сети Wi-Fi",
+        "drivers": "Драйверы"
+      },
+      "reason": {
+        "failed": "сохранить не удалось",
+        "elevation_denied": "не сохранено: не было прав администратора",
+        "unavailable": "сохранять было нечего",
+        "incomplete": "сохранено не всё"
+      }
+    },
+    "by_hand": {
+      "title": "Вернуть вручную: {{count, number}}",
+      "hint": "SaveKeeper это не возвращает. Файлы лежат в бэкапе в этих папках:"
+    },
+    "start": {
+      "total": "Вернётся: {{list}}",
+      "button": "Восстановить",
+      "question": "Заменить файлов: {{count, number}}? Старые сохранятся в {{path}}",
+      "confirm": "Заменить и восстановить",
+      "why_not": {
+        "installing": "Дождитесь конца установки программ",
+        "nothing": "Выберите, что вернуть",
+        "no_plan": "План не построен",
+        "planning": "Проверяем, что куда вернётся…",
+        "no_space": "Не хватает места: снимите часть находок",
+        "in_place": "Возвращать нечего: выбранное уже есть на компьютере"
+      }
+    }
   }
 }

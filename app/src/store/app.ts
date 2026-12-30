@@ -86,9 +86,14 @@ function openJournal(state: AppStore, journalRecord: string | undefined): Partia
   return { ...openOver(state, "journal"), journalRecord };
 }
 
-/** Settings and About cannot be opened during a scan or a backup (SPEC-11 §4.16, §4.19). */
+const BUSY: JobKind[] = ["scan", "backup", "restore_open", "restore_programs"];
+
+/**
+ * Settings and About cannot be opened during a scan or a backup (SPEC-11 §4.16, §4.19), and not
+ * during the jobs of a restore either (SPEC-13 §4.7).
+ */
 export function isBusy({ activeJob }: Pick<AppStore, "activeJob">): boolean {
-  return activeJob?.kind === "scan" || activeJob?.kind === "backup";
+  return activeJob !== undefined && BUSY.includes(activeJob.kind);
 }
 
 /** Opens `screen` so that «Back» returns here; a screen is never on the path twice. */

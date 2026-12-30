@@ -39,7 +39,7 @@ test("every screen takes the focus to its title", () => {
     expect(heading().tabIndex).toBe(-1);
     expect(heading().textContent).not.toMatch(/^$|^screen\./);
     expect(screen.queryByRole("button", { name: "Back" }) !== null, name).toBe(
-      ["backup-setup", "settings", "journal", "about"].includes(name),
+      ["backup-setup", "settings", "journal", "about", "restore"].includes(name),
     );
   }
 });

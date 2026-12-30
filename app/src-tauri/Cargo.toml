@@ -36,10 +36,12 @@ sk-engine.workspace = true
 sk-llm.workspace = true
 # The game database and exclusions on the settings screen.
 sk-games.workspace = true
+# Backups to restore: the plan and its types.
+sk-restore.workspace = true
 sk-scan.workspace = true
 # Totals of a report after «Ignore».
 sk-score.workspace = true
-# The installed programs, for the rules that look at an added folder.
+# The installed programs, for the rules that look at an added folder; winget and Wi-Fi.
 sk-system.workspace = true
 serde_json.workspace = true
 specta.workspace = true
@@ -66,6 +68,8 @@ time.workspace = true
 OriginalFilename = "savekeeper.exe"
 
 [dev-dependencies]
+# Hashes in a backup made by hand.
+blake3.workspace = true
 # Layers of `icon.ico`, the reader that Tauri uses itself.
 ico.workspace = true
 insta.workspace = true

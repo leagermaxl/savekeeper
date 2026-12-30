@@ -44,7 +44,7 @@ fn a_recorded_error_leads_to_its_record() {
     assert_eq!(records(&journal)[0].count, 1);
 }
 
-/// The list of SPEC-11 §4.17, written out: a code that is lost from `EXPECTED` or added to
+/// The lists of SPEC-11 §4.17 and SPEC-13 §4.7, written out: a code that is lost from `EXPECTED` or added to
 /// it by mistake fails here.
 #[test]
 fn expected_refusals_are_not_recorded() {
@@ -69,6 +69,18 @@ fn expected_refusals_are_not_recorded() {
         "no_report",
         "scan_unreadable",
         "file_missing",
+        "plan_outdated",
+        "restore_backup_gone",
+        "restore_backup_missing",
+        "restore_bad_passphrase",
+        "restore_damaged",
+        "restore_newer_backup",
+        "restore_not_a_backup",
+        "restore_not_open",
+        "restore_passphrase_required",
+        "restore_unsafe",
+        "winget_missing",
+        "winget_outdated",
     ];
     let journal = Journal::default();
     for code in codes {

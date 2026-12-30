@@ -71,7 +71,9 @@
       "findings_one": "{{count, number}} finding",
       "findings_other": "{{count, number}} findings",
       "open": "Open"
-    }
+    },
+    "restore": "Restore from a backup",
+    "found_backup": "Found a backup from {{date}}. Restore it?"
   },
   "scan": {
     "title": "Scanning",
@@ -842,6 +844,219 @@
     "bug": "Found a bug? Open the journal"
   },
   "restore": {
-    "title": "Restore"
+    "choose": {
+      "title": "Which backup do you want to restore?",
+      "list": "Backups",
+      "searching": "Looking for backups…",
+      "none": "No backups in sight. Connect the drive with the backup or choose the file",
+      "unknown_date": "date unknown",
+      "encrypted": "encrypted",
+      "status": {
+        "incomplete": "not finished",
+        "verify_failed": "failed the check",
+        "complete_with_issues": "not everything was saved"
+      },
+      "other_file": "Another file…",
+      "other_folder": "Another folder…",
+      "files": "SaveKeeper backups",
+      "refresh": "Refresh",
+      "password": "Backup password",
+      "show": "Show",
+      "open": "Open",
+      "drive_gone": "Drive {{drive}} was disconnected",
+      "gone": "The backup is no longer there: {{path}}",
+      "decrypting": "Decrypting…",
+      "opening": "Reading the backup…"
+    },
+    "running": {
+      "title": "Restoring"
+    },
+    "what": {
+      "title": "What to restore",
+      "other_backup": "Another backup",
+      "from": "Backup from {{date}}, computer {{machine}}.",
+      "unchanged": "Nothing has been changed yet.",
+      "planning": "Checking where everything goes…",
+      "retry": "Try again"
+    },
+    "names_more_one": "{{list}} and {{count, number}} more",
+    "names_more_other": "{{list}} and {{count, number}} more",
+    "fact": {
+      "incomplete_backup": "The backup failed its check. Some files may not be restored.",
+      "with_issues": "Not everything was saved in this backup. Its report says what is missing.",
+      "different_machine": "The backup is from another computer: {{machine}}.",
+      "different_user": "The user folder was called {{old}}, now it is {{new}}. The paths have been corrected.",
+      "one_drive_missing": "Your folders used to be in OneDrive, which is not set up here. The files will go to the regular folders.",
+      "one_drive_new": "Your folders are in OneDrive here. The files will go there.",
+      "different_drive_letter": "Drive {{drive}}: is a different one now. Check where its files will go.",
+      "steam_account_changed": "The Steam account is different: the files will go to {{to}}.",
+      "starts_programs": "Some settings contain commands that Windows may run: {{titles}}. Restore them only if this is your own backup.",
+      "insufficient_space": "Drive {{drive}}: needs {{size}} more space.",
+      "insufficient_space_path": "{{size}} more space is needed: {{drive}}."
+    },
+    "programs": {
+      "title": "Programs first",
+      "needed": "Without them these settings have nowhere to go: {{names}}.",
+      "optional": "You can skip this.",
+      "in_winget_one": "{{count, number}} of {{total, number}} is in winget",
+      "in_winget_other": "{{count, number}} of {{total, number}} are in winget",
+      "chosen": "selected: {{count, number}}",
+      "choose": "Choose…",
+      "collapse": "Collapse",
+      "install": "Install programs",
+      "none_chosen": "Select programs in the list",
+      "question": "Install programs: {{count, number}}? winget will download them from the internet and accept the license agreements for you",
+      "confirm": "Install",
+      "all_there": "All programs of the backup that winget has are already installed.",
+      "there": "already installed",
+      "no_winget": "You will have to install the programs yourself: this computer has no winget",
+      "list": "List of programs: {{count, number}}",
+      "manual": "Install yourself: {{count, number}}",
+      "manual_damaged": "The list of programs that winget does not have is damaged: some may be missing.",
+      "search": "Search for a program",
+      "mark_all": "Select all",
+      "unmark_all": "Clear all",
+      "search_more": "And {{count, number}} more. Narrow the search",
+      "running": "Installing programs",
+      "progress": "{{done, number}} of {{total, number}}",
+      "stage": {
+        "waiting": "waiting",
+        "started": "searching",
+        "found": "found",
+        "downloading": "downloading",
+        "installing": "installing",
+        "installed": "installed",
+        "already_installed": "was already installed",
+        "failed": "not installed"
+      },
+      "result": {
+        "failed": "not installed",
+        "cancelled": "stopped halfway, some files may be left",
+        "not_tried": "its turn did not come"
+      },
+      "stop": "Stop",
+      "stop_question": "Stop installing? Programs that are already installed will stay",
+      "keep_going": "Keep installing",
+      "stopping": "Stopping…",
+      "wait": "Wait for the installation of programs to end, or stop it",
+      "outcome": {
+        "finished": "Programs installed: {{installed, number}} of {{total, number}}.",
+        "cancelled": "The installation was stopped. Installed: {{installed, number}} of {{total, number}}.",
+        "failed": "The installation was not completed. Installed: {{installed, number}} of {{total, number}}."
+      },
+      "gained_one": "Now {{count, number}} more finding has a place to go",
+      "gained_other": "Now {{count, number}} more findings have a place to go",
+      "not_installed": "Not installed: {{count, number}}"
+    },
+    "files": {
+      "title": "Files and settings",
+      "column": "What happens",
+      "nothing_in_group": "cannot be restored"
+    },
+    "strategy": {
+      "label": "If the file already exists",
+      "skip": "Leave it",
+      "overwrite": "Replace it, keep the old one",
+      "newer_wins": "Replace it if the backup is newer",
+      "rename": "Keep both",
+      "as_all": "Same as for all: {{strategy}}"
+    },
+    "filter": {
+      "title": "What needs attention",
+      "nowhere": "Nowhere to go: {{number}}",
+      "conflicts": "Other files are there: {{number}}",
+      "running": "Close: {{apps}}",
+      "to_desktop": "Put on the desktop"
+    },
+    "row": {
+      "blocked": {
+        "protected_location": "Nothing can be restored here",
+        "foreign_hive": "Settings of another user, skipped",
+        "invalid_path": "Cannot be restored here: the path is too long or the folder cannot be checked"
+      },
+      "program_missing": "{{app}} is not installed",
+      "place_missing": "The former folder is not there",
+      "damaged_partly": "Damaged in the backup: {{count, number}}, the rest will be restored",
+      "damaged": "Damaged in the backup",
+      "registry_replace": "The values will be replaced, the old ones are kept",
+      "registry_add": "Will be added to the registry",
+      "empty": "No files in the backup",
+      "registry_not_saved": "Not saved in the backup",
+      "in_place": "Already in place",
+      "replace": "Replace: {{count, number}}",
+      "beside": "Save beside: {{count, number}}",
+      "keep": "Already there: {{count, number}}, will stay",
+      "create": "Create: {{count, number}}",
+      "saved_partly": "Not everything was saved"
+    },
+    "place": {
+      "choose": "Choose folder…",
+      "other": "Another folder…",
+      "former": "Back to the former folder",
+      "pick": "Where to put: {{title}}",
+      "failed": "Could not choose a folder"
+    },
+    "details": {
+      "choose": "Choose a finding to see where it will go.",
+      "where": "Where it goes",
+      "links": "Links to other folders and files are not restored: {{count, number}}",
+      "existing": "Files that already exist",
+      "no_existing": "There are none",
+      "more": "Show more",
+      "unknown_date": "unknown",
+      "saved_at": "In the backup: {{date}}",
+      "existing_at": "Here: {{date}}",
+      "identical": "The same, already in place",
+      "type_mismatch": "A folder or a link is in its place and will stay",
+      "action": {
+        "overwrite": "Will be replaced, the old one is kept",
+        "skip": "Will stay as it is",
+        "rename": "The one from the backup will be named {{name}}"
+      }
+    },
+    "wifi": {
+      "title_one": "Wi-Fi: {{count, number}} network",
+      "title_other": "Wi-Fi: {{count, number}} networks",
+      "no_adapter": "This computer has no Wi-Fi",
+      "known": "already here: {{count, number}}",
+      "damaged": "damaged: {{count, number}}"
+    },
+    "drivers": {
+      "title": "Drivers: {{count, number}}",
+      "hint": "Needed only if something does not work: sound, network, video. Windows will ask for permission",
+      "short": "drivers"
+    },
+    "unsaved": {
+      "what": {
+        "winget": "List of programs for winget",
+        "programs": "List of installed programs",
+        "wifi": "Wi-Fi networks",
+        "drivers": "Drivers"
+      },
+      "reason": {
+        "failed": "could not be saved",
+        "elevation_denied": "not saved: there were no administrator rights",
+        "unavailable": "there was nothing to save",
+        "incomplete": "not everything was saved"
+      }
+    },
+    "by_hand": {
+      "title": "Restore yourself: {{count, number}}",
+      "hint": "SaveKeeper does not restore these. The files are in these folders of the backup:"
+    },
+    "start": {
+      "total": "To restore: {{list}}",
+      "button": "Restore",
+      "question": "Replace files: {{count, number}}? The old ones will be kept in {{path}}",
+      "confirm": "Replace and restore",
+      "why_not": {
+        "installing": "Wait for the programs to be installed",
+        "nothing": "Choose what to restore",
+        "no_plan": "There is no plan",
+        "planning": "Checking where everything goes…",
+        "no_space": "Not enough space: clear some findings",
+        "in_place": "Nothing to restore: what you selected is already on this computer"
+      }
+    }
   }
 }

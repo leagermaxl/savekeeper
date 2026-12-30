@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { App } from "../../App";
+import { events, type Event } from "../../bindings";
 import { applyLanguage } from "../../i18n";
 import { useAppStore } from "../../store/app";
 import { useBackupStore } from "../../store/backup";
@@ -240,6 +241,26 @@ describe("events and the page", () => {
     expect(place()).toBe("summary");
     await press("К результатам");
     expect(place()).toBe("results");
+  });
+
+  /** Copying drivers out of the backup sends the same events (SPEC-13 §4.7). */
+  test("the progress of a restore does not open the screen of a backup", async () => {
+    backend();
+    render(<App />);
+    await settled();
+    const progress: Event = {
+      type: "backup_progress",
+      bytes_done: 1,
+      bytes_total: 2,
+      files_done: 0,
+      files_total: 1,
+      current: null,
+    };
+    for (const event of [{ type: "backup_phase_started", phase: "files" } as const, progress]) {
+      await act(() => events.skEvent.emit({ job: BACKUP, kind: "restore_programs", event }));
+    }
+    expect(place()).toBe("welcome");
+    expect(useBackupStore.getState().backup).toBeUndefined();
   });
 
   test("the numbers go on in the middle of a stage", async () => {

@@ -222,10 +222,12 @@ fn an_installer_that_goes_on_is_not_waited_for() {
     let dir = temp_dir();
     let system32 = PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
     let waitfor = system32.join("waitfor.exe");
-    // It waits for a signal that nobody sends.
+    // It waits for a signal that nobody sends. Only one program on the computer can wait for a
+    // name: a second one ends at once, so each run of the tests has its own.
     let installer = format!(
-        "@\"{}\" /t 20 SaveKeeperTestNever >nul 2>&1\r\n@echo done>\"%~dp0done.txt\"\r\n",
-        waitfor.display()
+        "@\"{}\" /t 20 SaveKeeperTestNever{} >nul 2>&1\r\n@echo done>\"%~dp0done.txt\"\r\n",
+        waitfor.display(),
+        std::process::id()
     );
     std::fs::write(dir.path().join("installer.cmd"), installer).unwrap();
     let winget = "@echo Found Git [Git.Git]\r\n\

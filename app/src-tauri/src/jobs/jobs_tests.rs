@@ -12,17 +12,11 @@ use tauri::AppHandle;
 use tokio::sync::Semaphore;
 
 use super::cloud::tests::question;
+use super::kind::tests::KINDS;
 use super::test_page::{Page, Received};
 use super::*;
 use crate::progress::ScanRunState;
 use crate::state::AppState;
-
-const KINDS: [JobKind; 4] = [
-    JobKind::Scan,
-    JobKind::Backup,
-    JobKind::AddFolder,
-    JobKind::Manifest,
-];
 
 fn page() -> Page {
     Page::new(AppState::new(Err(CmdError::new("no_data_dir")), None))
@@ -58,30 +52,6 @@ fn measured(done: u64) -> Event {
         done,
         total: Some(1000),
         current: Some(format!(r"{{HOME}}\{done}")),
-    }
-}
-
-/// SPEC-11 §4.1: which job is refused while another one is running.
-#[test]
-fn busy() {
-    use JobKind::{AddFolder, Backup, Manifest, Scan};
-    for (running, refused) in [
-        (Scan, vec![Scan, AddFolder, Manifest]),
-        (Backup, vec![Backup, AddFolder]),
-        (AddFolder, vec![Scan, Backup, AddFolder]),
-        (Manifest, vec![Manifest]),
-    ] {
-        for new in KINDS {
-            let jobs = Jobs::default();
-            jobs.begin(running, None).unwrap();
-            let answer = jobs.begin(new, None).map(|_| ());
-            let expected = if refused.contains(&new) {
-                Err(CmdError::new("busy"))
-            } else {
-                Ok(())
-            };
-            assert_eq!(answer, expected, "{new:?} during {running:?}");
-        }
     }
 }
 
@@ -163,7 +133,10 @@ fn events_come_before_the_end_and_never_after() {
     let expected: Vec<_> = (0..200)
         .map(|count| {
             let event = json!({ "type": "findings_added", "count": count });
-            ("sk://event", json!({ "job": job, "event": event }))
+            (
+                "sk://event",
+                json!({ "job": job, "kind": "backup", "event": event }),
+            )
         })
         .collect();
     assert_eq!(events, expected);
@@ -483,11 +456,12 @@ fn issues_reach_the_page() {
         Ok(())
     })
     .unwrap();
+    let event = json!({ "type": "issue", "issue": issue });
     assert_eq!(
         page.next(),
         (
             "sk://event",
-            json!({ "job": job, "event": { "type": "issue", "issue": issue } })
+            json!({ "job": job, "kind": "backup", "event": event })
         )
     );
     page.until_end(job);

@@ -17,9 +17,9 @@ export function startsDescending(column: Column): boolean {
   return column === "size" || column === "date" || column === "score";
 }
 
-/** A row of the list on the screen. */
-export interface Row {
-  node: Node;
+/** A row of the list on the screen; `N` is another kind of a tree. */
+export interface Row<N = Node> {
+  node: N;
   /** From 1, like `aria-level`. */
   level: number;
   /** Among the `siblings` rows of the same parent, from 1. */
@@ -198,10 +198,10 @@ export function buildRows(
 }
 
 /** The row that `index` is under; -1 on the top level. */
-export function parentRow(rows: Row[], index: number): number {
+export function parentRow(rows: Pick<Row, "level">[], index: number): number {
   const level = rows[index]?.level ?? 0;
   for (let at = index - 1; at >= 0; at -= 1) {
-    if ((rows[at] as Row).level < level) {
+    if ((rows[at]?.level ?? 0) < level) {
       return at;
     }
   }

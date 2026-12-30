@@ -107,6 +107,13 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             commands::llm::llm_preview,
             commands::llm::probe_llm_server,
             commands::llm::set_llm_api_key,
+            commands::restore::find_backups,
+            commands::restore::get_restore_state,
+            commands::restore::restore_close,
+            commands::restore::restore_conflicts,
+            commands::restore::restore_install_programs::<tauri::Wry>,
+            commands::restore::restore_open::<tauri::Wry>,
+            commands::restore::restore_plan,
             commands::scan::get_report,
             commands::scan::get_start_info,
             commands::scan::list_recent_scans,
@@ -137,6 +144,8 @@ pub fn api<R: Runtime>() -> tauri_specta::Builder<R> {
             events::JobEvent,
             events::JournalChanged,
             events::ManifestUpdated,
+            events::RestoreOpened,
+            events::RestoreProgramsFinished,
             events::UserFinding,
         ])
 }

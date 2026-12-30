@@ -5,6 +5,7 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf, Prefix};
 
+use sk_core::env::{Environment, KnownFolder};
 use sk_core::path::{eq_ci, to_extended};
 
 use crate::plan::folders::VolumeOf;
@@ -82,12 +83,7 @@ impl<'a> OldFiles<'a> {
 
     /// Creates a new folder for the volume; the result has no links.
     fn create(&self, volume: &Path) -> io::Result<PathBuf> {
-        let home = self.home.as_deref().and_then(|home| {
-            let home = to_extended(home).canonicalize().ok()?;
-            let is_same = eq_ci(&(self.volume_of)(&home).ok()?.root, volume);
-            is_same.then_some(home)
-        });
-        let base = home.unwrap_or_else(|| volume.to_path_buf()).join(OLD_FILES);
+        let base = base(self.volume_of, self.home.as_deref(), volume);
         self.create_missing(&base)?;
         // A link would lead the old files to another place.
         if !fs::symlink_metadata(to_extended(&base))?.is_dir() {
@@ -106,6 +102,26 @@ impl<'a> OldFiles<'a> {
         }
         Err(ErrorKind::AlreadyExists.into())
     }
+}
+
+/// The folder of the program for the old files of `volume`: in the profile if that is there.
+fn base(volume_of: VolumeOf<'_>, home: Option<&Path>, volume: &Path) -> PathBuf {
+    let home = home.and_then(|home| {
+        let home = to_extended(home).canonicalize().ok()?;
+        let is_same = eq_ci(&volume_of(&home).ok()?.root, volume);
+        is_same.then_some(home)
+    });
+    home.unwrap_or_else(|| volume.to_path_buf()).join(OLD_FILES)
+}
+
+/// Where a restore would move the files it replaces in the existing folder `target`: a restore
+/// makes a folder with its time there (SPEC-13 §4.3). Only looks, nothing is created.
+pub fn old_files_folder(target: &Path, env: &Environment) -> io::Result<PathBuf> {
+    let volume_of = sk_core::fs::volume_info;
+    let real = to_extended(target).canonicalize()?;
+    let volume = volume_of(&real)?.root;
+    let home = env.known_folder(KnownFolder::Home);
+    Ok(plain(&base(&volume_of, home, &volume)))
 }
 
 /// Whether `copy` is a path that [`OldFiles::place`] gives to a file in `folder`: a rollback
@@ -207,6 +223,22 @@ mod tests {
         ] {
             assert_eq!(is_copy_of(Path::new(copy), folder), expected, "{copy}");
         }
+    }
+
+    #[test]
+    fn old_files_of_the_profile_stay_in_it() {
+        let dir = crate::tests::temp();
+        let env = Environment::fake(&dir.path().join("pc"));
+        let home = env.known_folder(KnownFolder::Home).unwrap();
+        let game = home.join("Game");
+        assert!(old_files_folder(&game, &env).is_err(), "it does not exist");
+        fs::create_dir_all(&game).unwrap();
+        let folder = old_files_folder(&game, &env).unwrap();
+        assert!(folder.ends_with(OLD_FILES), "{}", folder.display());
+        let parent = folder.parent().unwrap();
+        let real = |path: &Path| path.canonicalize().unwrap();
+        assert_eq!(real(parent), real(home));
+        assert!(!folder.exists(), "nothing is created");
     }
 
     #[test]

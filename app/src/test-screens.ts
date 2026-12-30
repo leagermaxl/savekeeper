@@ -43,6 +43,7 @@ import {
   SETUP,
   llm,
 } from "./test-screens-data";
+import { RESTORE_SHOTS } from "./test-screens-restore";
 
 export interface Shot {
   name: string;
@@ -491,4 +492,5 @@ export const SHOTS: Shot[] = [
       await settled();
     },
   },
+  ...RESTORE_SHOTS,
 ];

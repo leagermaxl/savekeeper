@@ -31,7 +31,11 @@ export const complete: BackupResultDto = {
 
 export async function phase(name: BackupPhase): Promise<void> {
   await act(() =>
-    events.skEvent.emit({ job: BACKUP, event: { type: "backup_phase_started", phase: name } }),
+    events.skEvent.emit({
+      job: BACKUP,
+      kind: "backup",
+      event: { type: "backup_phase_started", phase: name },
+    }),
   );
 }
 
@@ -39,6 +43,7 @@ export async function written(done: number, total: number, current: string | nul
   await act(() =>
     events.skEvent.emit({
       job: BACKUP,
+      kind: "backup",
       event: {
         type: "backup_progress",
         bytes_done: done,

@@ -1,13 +1,11 @@
 import {
-  ChevronDown,
-  ChevronRight,
   CloudCheck,
   LayoutGrid,
   LockKeyhole,
   ShieldAlert,
   type LucideIcon,
 } from "lucide-react";
-import { createElement, memo, type MouseEvent } from "react";
+import { memo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { CATEGORY_ICONS, isRestorable } from "../../lib/category";
@@ -17,17 +15,12 @@ import type { CheckState, GroupNumbers } from "../../lib/results/numbers";
 import type { Row } from "../../lib/results/rows";
 import type { Group, Item, Node } from "../../lib/results/tree";
 import { ScoreDots } from "../ScoreDots";
-import { TriCheckbox } from "../TriCheckbox";
-import { GRID, GROUP_HEIGHT, ITEM_HEIGHT, WIDE_ONLY } from "./columns";
+import type { Place } from "../TreeGrid";
+import { RowFrame, type RowActions } from "../TreeGrid/RowFrame";
+import { GRID, WIDE_ONLY } from "./columns";
 
-interface Props extends CheckState {
+interface Props extends Place, CheckState, RowActions<Node> {
   row: Row;
-  /** From 1; the header is the first one. */
-  rowIndex: number;
-  /** Distance from the top of the list. */
-  top: number;
-  /** The only row Tab leads to. */
-  tabStop: boolean;
   /** Its details are open. */
   inDetails: boolean;
   title: string;
@@ -37,116 +30,45 @@ interface Props extends CheckState {
   partOf: string | undefined;
   /** Of a group. */
   numbers: GroupNumbers | undefined;
-  onFocus: (node: Node) => void;
-  onToggle: (node: Node) => void;
-  onOpen: (node: Node, open: boolean) => void;
-  onDetails: (node: Node) => void;
 }
 
-/** One row of the tree. It has the focus itself, its cells never do (SPEC-11 §4.10). */
+/** One row of the tree. */
 export const TreeRow = memo(function TreeRow(props: Props) {
-  const { row, rowIndex, top, tabStop, title, checked, disabled, onFocus, onToggle, onOpen } = props;
+  const { reason, partOf, numbers, ...frame } = props;
   const { t } = useTranslation();
-  const { node, level, position, siblings, open } = row;
-  const { numbers, partOf, reason, inDetails, onDetails } = props;
+  const { node } = frame.row;
   const group = node.kind === "group";
   const category = group ? node.category : node.finding.category;
-  const muted = category !== undefined && isRestorable(category);
-  const id = `results-${group ? "group" : "item"}-${String(node.index)}`;
-  const part = (name: string) => `${id}-${name}`;
-  const Chevron = open ? ChevronDown : ChevronRight;
+  const id = (part: string) => `results-${group ? "group" : "item"}-${String(node.index)}-${part}`;
   const hidden = numbers ? numbers.all - numbers.visible : 0;
-  const stop = (event: MouseEvent) => {
-    event.stopPropagation();
-  };
   return (
-    <div
-      role="row"
-      aria-rowindex={rowIndex}
-      aria-level={level}
-      aria-setsize={siblings}
-      aria-posinset={position}
-      aria-expanded={open}
-      aria-labelledby={`${part("title")} ${part("state")} ${part("size")}`}
-      aria-describedby={group ? part("note") : `${part("note")} ${part("reason")} ${part("marks")}`}
-      tabIndex={tabStop ? 0 : -1}
-      data-key={node.key}
-      data-return-focus={tabStop ? "results-tree" : undefined}
-      style={{ transform: `translateY(${String(top)}px)`, height: group ? GROUP_HEIGHT : ITEM_HEIGHT }}
-      className={`${GRID} absolute inset-x-0 top-0 pr-3 -outline-offset-2 ${inDetails ? "bg-selected" : "hover:bg-hover"} ${muted ? "text-text-secondary" : ""}`}
-      onFocus={() => {
-        onFocus(node);
-      }}
-      onMouseDown={(event) => {
-        // A cell under the mouse must not take the focus.
-        event.preventDefault();
-        event.currentTarget.focus({ preventScroll: true });
-      }}
-      onClick={() => {
-        if (!group) {
-          onDetails(node);
-        } else if (open !== undefined) {
-          onOpen(node, !open);
-        }
-      }}
-    >
-      {/* The whole cell is the target: at least 24 × 24 px. */}
-      <span
-        role="gridcell"
-        className="grid h-full place-items-center"
-        onClick={(event) => {
-          stop(event);
-          onToggle(node);
-        }}
-      >
-        <TriCheckbox checked={checked} disabled={disabled} labelledBy={part("title")} />
-      </span>
-      <span
-        role="gridcell"
-        className="flex min-w-0 items-center pr-3"
-        style={{ paddingLeft: (level - 1) * 20 }}
-      >
-        <span
-          aria-hidden
-          className="grid h-6 w-5 shrink-0 place-items-center"
-          onClick={(event) => {
-            if (open !== undefined) {
-              stop(event);
-              onOpen(node, !open);
-            }
-          }}
-        >
-          {open !== undefined && <Chevron className="size-4" />}
-        </span>
-        {createElement(iconOf(node), {
-          "aria-hidden": true,
-          className: "mr-2 size-4 shrink-0 text-text-secondary",
-        })}
-        <span id={part("title")} title={title} className={`truncate ${level === 1 ? "font-semibold" : ""}`}>
-          {title}
-        </span>
-        {!group && (
-          <span id={part("state")} className="sr-only">
-            {t(`screen.results.${checked === true ? "selected" : "not_selected"}`)}
-          </span>
-        )}
-        <span
-          id={part("note")}
-          className="ml-3 min-w-0 shrink-[4] truncate text-caption text-text-secondary empty:hidden"
-        >
+    <RowFrame
+      {...frame}
+      id={id}
+      grid={GRID}
+      returnFocus="results-tree"
+      about={group ? ["note"] : ["note", "reason", "marks"]}
+      muted={category !== undefined && isRestorable(category)}
+      icon={iconOf(node)}
+      state={
+        group ? undefined : t(`screen.results.${frame.checked === true ? "selected" : "not_selected"}`)
+      }
+      note={
+        <>
           {hidden > 0 && t("screen.results.group.hidden", { count: hidden })}
           {partOf !== undefined &&
             t(`screen.results.${node.kind === "item" && node.alternative ? "instead_of" : "part_of"}`, {
               parent: partOf,
             })}
-        </span>
-      </span>
+        </>
+      }
+    >
       {node.kind === "group" ? (
-        numbers && <GroupCells id={part} numbers={numbers} />
+        numbers && <GroupCells id={id} numbers={numbers} />
       ) : (
-        <ItemCells id={part} item={node} reason={reason} />
+        <ItemCells id={id} item={node} reason={reason} />
       )}
-    </div>
+    </RowFrame>
   );
 });
 
